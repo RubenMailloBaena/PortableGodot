@@ -96,6 +96,7 @@ function textura(n) {
 function paso(n) { enviar("paso", n); }
 function medida(datos) { enviar("medida", datos); }
 
+function formas(datos) { enviar("formas", datos); } // Ver js/colisiones.js.
 function modelo(i, escena, datos) { enviar("modelo", { i, escena, datos }); } // Ver js/modelos.js.
 
 function completado() { enviar("completado"); }

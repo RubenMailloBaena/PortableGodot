@@ -427,3 +427,37 @@ body.teclado.programando :is(header, #barra-script) { display: none; }
 
 /* Un motor que trabaja sin que se vea (js/modelos.js y js/revisor.js). */
 .motor-auxiliar { position: fixed; top: 0; left: 0; z-index: -1; width: 64px; height: 64px; overflow: hidden; opacity: 0; pointer-events: none; }
+
+/* ---------- Guía ---------- */
+/* Todo se mide en em: el tamaño lo cambian dos dedos (js/vista_guia.js). */
+dialog.guia { height: var(--alto, 100%); border-radius: 0; padding-bottom: max(8px, calc(env(safe-area-inset-bottom) - var(--franja, 0px))); }
+.guia > input { flex: none; }
+.guia .cuerpo { flex: 1; min-height: 0; overflow: auto; border-radius: 10px; background: var(--hueco); touch-action: pan-x pan-y; }
+.guia .lista { overflow: visible; }
+.guia .lista button { min-height: 3.4em; padding-block: .4em; font-size: 1em; }
+.guia .lista h3 { font-size: .82em; }
+.guia .lista small { font-size: .85em; }
+.guia article { padding: 1em; line-height: 1.55; user-select: text; -webkit-user-select: text; }
+.guia article h3 { display: flex; align-items: center; gap: .5em; margin: 0 0 .7em; font-size: 1.4em; line-height: 1.25; }
+.guia article h4 { margin: 1.6em 0 .6em; padding-top: 1em; border-top: 1px solid var(--linea); font-size: 1.12em; color: var(--acento); }
+.guia .icono { width: 1.3em; height: 1.3em; }
+.guia article p { margin: .7em 0; color: inherit; }
+.guia :is(ol, ul) { margin: .7em 0; padding: 0; list-style: none; counter-reset: paso; }
+.guia li { display: flex; gap: .7em; margin: .6em 0; }
+.guia li > div { flex: 1; min-width: 0; }
+.guia ol > li::before {
+  counter-increment: paso; content: counter(paso); flex: none; width: 1.75em; height: 1.75em; border-radius: 50%;
+  background: var(--elegido); font-size: .88em; font-weight: 600; line-height: 1.75em; text-align: center;
+}
+.guia ul > li::before { content: "•"; flex: none; color: var(--acento); }
+.guia .boton {
+  display: inline-flex; align-items: center; gap: .3em; padding: 0 .5em; border-radius: .4em; background: var(--boton);
+  font-size: .92em; font-weight: 600; line-height: 1.6; vertical-align: baseline;
+}
+.guia .boton .icono { width: 1.1em; height: 1.1em; }
+.guia code { padding: .1em .35em; border-radius: .3em; background: var(--linea); font: .9em var(--mono); overflow-wrap: anywhere; }
+.guia pre { margin: .8em 0; padding: .8em; border-radius: .5em; background: #191d24; font: .84em/1.5 var(--mono); white-space: pre; overflow-x: auto; }
+.guia article .ojo { padding: .7em .9em; border-left: 3px solid var(--acento); border-radius: .3em; background: var(--linea); }
+.guia .enlace { min-height: 0; padding: 0; background: none; color: var(--acento); font: inherit; font-weight: 600; text-decoration: underline; }
+.guia .saltos { display: flex; flex-wrap: wrap; gap: .5em; margin-bottom: .5em; }
+.guia .saltos button { flex: none; max-width: 100%; min-height: 2.6em; padding: 0 .8em; font-size: .88em; }

@@ -14,6 +14,7 @@ import { abrirModoIA } from "./modo_ia.js";
 import { describirPaso, informe3D, PASOS, SCRIPT_3D } from "./prueba3d.js";
 import { crearRevisor } from "./revisor.js";
 import { crearVista } from "./vista.js";
+import { abrirGuia } from "./vista_guia.js";
 import { abrirAcciones } from "./vista_acciones.js";
 import { crearVistaArchivos } from "./vista_archivos.js";
 import { lineaDe } from "./senales.js";
@@ -345,7 +346,8 @@ $("menu").addEventListener("click", () => {
   const cerrar = abrirHoja("PhoneGodot", [
     elemento("p", { textContent: conexion }),
     elemento("div", { className: "lista" },
-      fila("Help", "Documentación", () => { cerrar(); abrirDocumentacion(pagina); }, titulo),
+      fila("Info", "Guía de la app", () => { cerrar(); abrirGuia(); }, "Cómo se usa cada cosa, sin conexión"),
+      fila("Help", "Documentación de Godot", () => { cerrar(); abrirDocumentacion(pagina); }, titulo),
       fila("HelpSearch", "Modo IA de Google", () => { cerrar(); preguntar(); }, "Con tu script, tu escena o los errores"),
       fila("ImageTexture", "Imágenes", () => { cerrar(); recursos.abrir("Texture2D"); }),
       fila("AudioStreamPlayer", "Sonidos", () => { cerrar(); recursos.abrir("AudioStream"); }),

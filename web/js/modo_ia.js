@@ -23,7 +23,8 @@ async function copiar(texto, hoja) {
 /** @param {{ archivos: Object<string, string|Uint8Array>, guion: string|null, escena: string, errores: string[] }} proyecto */
 export function abrirModoIA({ archivos, guion, escena, errores }) {
   const otros = [...guionesDe(archivos), ...escenasDe(archivos)].filter((r) => r !== guion && r !== escena);
-  const bloque = (titulo, texto, lenguaje = "") => `${titulo}:\n\`\`\`${lenguaje}\n${texto.trimEnd()}\n\`\`\``;
+  // Sin los puntos de las colisiones: son miles de números y no le dicen nada.
+  const bloque = (titulo, texto, lenguaje = "") => `${titulo}:\n\`\`\`${lenguaje}\n${texto.trimEnd().replace(/(PackedVector3Array)\([^)]{500,}\)/g, "$1(…)")}\n\`\`\``;
   const archivo = (ruta) => (ruta.endsWith(".gd") ? bloque(`Script ${ruta}`, archivos[ruta], "gdscript") : bloque(`Escena ${ruta}`, archivos[ruta]));
   // Lo que se puede enseñar: [clave, etiqueta, texto]
   const partes = [

@@ -24,8 +24,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    teclas de símbolos, zoom con los dedos y errores en rojo: hecho. Autocompletado y botón de funciones enteras: hecho.
    Documentación de Godot y Modo IA de Google, en ⋮: hecho.
 8. 3D. El usuario quiere programarlo todo: nada de scripts, mecánicas ni jugadores ya montados. Joystick, botones en pantalla y
-   acciones: hecho. SIGUIENTE: colisiones automáticas para modelos y figuras; luego, montar niveles más rápido (colocar donde se toca,
-   apoyar en el suelo, paso de la cuadrícula) y cielo, luz ambiental y niebla.
+   acciones: hecho. Colisiones automáticas para modelos y figuras 3D: hecho. Guía de la app, en ⋮: hecho. SIGUIENTE: montar niveles
+   más rápido (colocar donde se toca, apoyar en el suelo, paso de la cuadrícula); luego, cielo, luz ambiental y niebla.
 9. Tilemaps: aplazados.
 
 ## Cómo funciona
@@ -56,6 +56,11 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Controles en pantalla: `js/controles.js` pone un `VirtualJoystick` o un botón en una capa `Controles`, anclados a una esquina porque la
   pantalla del juego cambia de forma. El botón es un `TouchScreenButton` dentro de un Label: un `Button` solo hace caso al primer dedo.
   Las acciones que pulsan están en `[input]`, en `project.godot` (`js/acciones.js`; sus hojas, en `js/vista_acciones.js`).
+- Colisiones automáticas (en Añadir, con una figura 3D o un modelo elegido): `js/colisiones.js`. Las figuras básicas usan la forma igual de
+  Godot; las demás se calculan en un motor aparte (`datos/colisiones.gd`). La exacta va escrita en la escena, con un máximo de triángulos.
+  `conMotorAparte` (`js/modelos.js`) no debe llamarse con una conversión de modelos dentro: se esperarían la una a la otra.
+- Guía de la app (⋮): el texto está en `datos/guia.txt` y `js/vista_guia.js` lo dibuja. Al añadir o cambiar una función, actualiza la guía;
+  su código tiene que aceptarlo Godot.
 - Node3D: Godot guarda posición, giro y escala juntos en `transform`; `js/espacio.js` los traduce.
 - Los `.import` de las imágenes y los modelos no son del proyecto: en el PC los crea el editor. Los de los sonidos
   sí, porque guardan el bucle; en el `.pck` va otro en su lugar.

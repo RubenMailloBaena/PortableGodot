@@ -1,6 +1,6 @@
 // Guardado en IndexedDB: un único almacén clave → valor.
 // Claves: "archivos" (los textos del proyecto), "archivo:ruta" (cada imagen o sonido),
-// "modelo:…" (cada modelo 3D ya convertido, ver modelos.js), "github" (la copia, ver vista_copia.js), "letra" (el tamaño de la del editor), "memoria" y "prueba3d" (último resultado de cada test) y "script" (de la primera versión, que solo tenía uno).
+// "modelo:…" (cada modelo 3D ya convertido, ver modelos.js), "github" (la copia, ver vista_copia.js), "letra" y "letraGuia" (el tamaño de la del editor y la de la guía), "memoria" y "prueba3d" (último resultado de cada test) y "script" (de la primera versión, que solo tenía uno).
 
 const BASE = "phonegodot";
 const ALMACEN = "datos";

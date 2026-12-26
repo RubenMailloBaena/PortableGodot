@@ -1,0 +1,349 @@
+# Empezar
+
+## Node | Cómo se organiza la app | Las cinco pestañas y el menú
+Un juego de Godot es un árbol de **nodos**. Cada nodo hace una cosa: dibujar, chocar, sonar… Un **script** le dice a un nodo cómo comportarse.
+### Las pestañas
+- [Escena] El árbol de nodos: añadir, ordenar, borrar.
+- [Vista] La escena dibujada: elegir y mover con el dedo.
+- [Inspector] Las propiedades y las señales del nodo elegido.
+- [Script] El editor de código.
+- [Salida] Los errores y lo que escribe `print`.
+El nodo que eliges en una pestaña es el mismo en las demás.
+### Siempre a mano
+- [Play] guarda, abre el juego y lo ejecuta. [Stop] vuelve a donde estabas.
+- [GuiTabMenuHl|] Las imágenes, los sonidos, los modelos, las acciones, la copia y las ayudas.
+> Todo se guarda solo, en el móvil, con cada cambio.
+
+## Play | Tu primer juego en 3D | De cero a algo que se mueve
+### Montar la escena
+1. En [Escena], abre [GuiTabMenuHl|] a la derecha del nombre, toca [Add|Escena nueva] y elige `Node3D`.
+2. Con la raíz elegida, toca [Add|Añadir] y elige [PlaneMesh|Plano]. Será el suelo.
+3. Con el plano elegido, [Add|Añadir] otra vez y, en «Colisión para Plano», [CollisionShape3D|Exacta].
+4. Elige la raíz y añade un `CharacterBody3D`. Dentro de él, una [CapsuleMesh|Cápsula], y a la cápsula, su colisión.
+5. Añade a la raíz una `Camera3D` y una `DirectionalLight3D`.
+### Colocar
+1. En [Vista], arriba, elige [3D].
+2. Toca cada nodo y arrastra sus flechas. Sube el personaje y la cámara, y aleja la cámara.
+3. Agranda el suelo con [ToolScale|Escalar].
+### Programar
+1. En [Escena], elige el `CharacterBody3D` y toca [Script].
+2. Crea el script y escribe tu código. Para saber cómo leer los controles, mira [[Controles en pantalla]].
+3. En [GuiTabMenuHl|] junto al nombre de la escena, márcala como la que arranca con [Play|Play].
+
+# Montar el juego
+
+## Add | Nodos | Añadir, ordenar, duplicar y borrar
+### Añadir
+1. Toca el nodo que lo va a contener.
+2. Toca [Add|Añadir] y elige, o escribe el nombre en el buscador.
+En esa lista también están las figuras 2D y 3D, tus otras escenas, tus modelos, los controles en pantalla y las colisiones.
+### Cambiar
+- [Rename|Renombrar] cambia el nombre. Es el que usas en el código: `$Jugador`.
+- [Reparent|Mover] lo sube, lo baja o lo mete dentro de otro nodo.
+- [Duplicate|Duplicar] copia el nodo con todo lo que lleva dentro.
+- [Remove|Borrar] lo quita, también con todo lo de dentro.
+- [UndoRedo|Deshacer] vuelve atrás. Cada escena recuerda sus propios cambios.
+### Llegar a un nodo desde el código
+```Node
+# Un hijo de este nodo
+var arma = $Arma
+# Un nodo que está dentro de otro
+var punta = $Arma/Punta
+# El nodo que contiene a este
+var padre = get_parent()
+```
+
+## PackedScene | Varias escenas | Enemigos, niveles y copias
+Haz una escena por cada cosa que se repite: un enemigo, una moneda, una bala.
+### Crear y abrir
+1. En [Escena], toca [GuiTabMenuHl|] junto al nombre.
+2. Elige [Add|Escena nueva], escribe el nombre y elige el nodo raíz.
+Para cambiar de una a otra, toca el nombre de la escena. La que pone «(Play)» es la que arranca.
+### Poner copias dentro de otra
+1. Elige un nodo, toca [Add|Añadir] y busca tu escena en «Tus escenas y modelos».
+2. Si cambias la escena original, cambian todas sus copias.
+Lo que cambies en una copia desde el Inspector es solo de esa copia.
+### Crear copias mientras se juega
+```Node3D
+@export var bala: PackedScene
+
+func disparar():
+    var nueva = bala.instantiate()
+    get_tree().current_scene.add_child(nueva)
+    nueva.global_position = global_position
+```
+Elige la escena `bala` en el Inspector del nodo que lleva este script.
+
+## GuiTabMenuHl | Inspector | Propiedades y variables con @export
+### Propiedades
+- Toca un número para escribirlo. El botón ± le cambia el signo.
+- [ReloadSmall|] aparece en lo que has cambiado y lo devuelve a su valor normal.
+- El buscador filtra por nombre, en inglés, como en Godot.
+- «Vacío: tocar para crear» crea un recurso dentro del nodo: una malla, una forma, un material.
+### Tus variables en el Inspector
+Las que llevan `@export` salen arriba, y cada nodo puede tener su valor:
+```Node
+@export var vida := 3
+@export var velocidad := 5.0
+@export_range(0, 10) var fuerza := 2.0
+@export var color := Color.RED
+@export var objetivo: Node3D
+```
+### Cambiar el color de una figura 3D
+1. Elige la figura. En **Mesh**, busca **Material** y toca «Vacío: tocar para crear».
+2. Elige `StandardMaterial3D` y cambia **Albedo > Color**.
+
+## ToolMove | Vista 2D y 3D | Gestos y herramientas
+### Gestos
+- **Tocar** un nodo lo elige. Si vuelves a tocar en el mismo sitio, elige el que hay debajo.
+- **Dos dedos**: acercar, alejar y desplazar.
+- **Un dedo, en 3D**: gira la cámara. **En 2D**: desplaza, o arrastra el nodo si hay uno elegido.
+- [CenterView|] enseña el nodo elegido, o la escena entera.
+### Herramientas
+- [ToolMove|Mover]: en 3D, cada flecha es un eje y cada cuadrado, dos a la vez.
+- [ToolRotate|Rotar] y [ToolScale|Escalar].
+- [SnapGrid|Cuadrícula]: todo va a pasos fijos, para que las piezas encajen. En 3D, de 1 metro, 15° y 0,1 de escala. En 2D, de 16 píxeles.
+- [Animation|Animar]: abre la línea de tiempo.
+### Colores de los ejes
+X es rojo, Y es verde y Z es azul. En 3D, Y es hacia arriba y el frente de un nodo es -Z. En 2D, Y es hacia abajo.
+> Si una escena 3D no tiene luz, Vista pone una de prueba. En el juego hace falta añadir una, por ejemplo `DirectionalLight3D`.
+
+## CollisionShape3D | Colisiones | Que las cosas choquen
+Para chocar hace falta un **cuerpo** con una **forma** dentro. Lo que se ve y lo que choca son cosas distintas.
+### Qué cuerpo usar
+- `StaticBody3D`: suelos y paredes. No se mueve.
+- `CharacterBody3D`: personajes que mueves tú desde el código.
+- `RigidBody3D`: objetos que mueve la física: cajas, pelotas.
+- `Area3D`: no choca, pero avisa de lo que entra: monedas, zonas.
+En 2D son los mismos, acabados en `2D`.
+### Colisión automática, en 3D
+1. Elige una figura o un modelo `.glb` y toca [Add|Añadir].
+2. Arriba, en «Colisión para…», elige el tipo.
+- **Con su misma forma**: para cubos, esferas, cilindros y cápsulas.
+- **Exacta**: copia cada triángulo. Para suelos y escenarios que no se mueven.
+- **Simplificada**: envuelve cada pieza sin huecos. Para lo que se mueve o tiene muchos triángulos.
+Si la figura no está en ningún cuerpo, se crea un `StaticBody3D` dentro. Si ya está en uno, la forma va a ese cuerpo.
+> ¿Quieres que se mueva? Pon antes la figura dentro de un `CharacterBody3D` o un `RigidBody3D`, y crea después la colisión.
+> La colisión no cambia sola: si luego cambias la malla, bórrala y créala otra vez.
+### A mano
+Añade un `CollisionShape3D` o `CollisionShape2D` dentro del cuerpo y, en el Inspector, crea su **Shape**.
+### Saber con qué has chocado
+```CharacterBody3D
+func _physics_process(_delta):
+    move_and_slide()
+    for i in get_slide_collision_count():
+        print(get_slide_collision(i).get_collider().name)
+```
+
+# Controles y código
+
+## VirtualJoystick | Controles en pantalla | Joystick, botones y acciones
+### Ponerlos
+1. En [Escena], toca [Add|Añadir] y busca «Controles en pantalla».
+2. [VirtualJoystick|Joystick] sale abajo a la izquierda. El segundo, a la derecha.
+3. [TouchScreenButton|Botón] pregunta qué **acción** pulsa y sale abajo a la derecha.
+Van en una capa, `Controles`, para que la cámara no los mueva. Para cambiarlos de sitio, usa [Vista] en [2D].
+### Leer el joystick
+```CharacterBody3D
+func _physics_process(_delta):
+    var direccion = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+    print(direccion)
+```
+`direccion` es un `Vector2`: `x` va de -1 (izquierda) a 1 (derecha), e `y`, de -1 (arriba) a 1 (abajo). En 3D, lo normal es usar `y` como `z`.
+### Leer un botón
+```Node
+func _process(_delta):
+    if Input.is_action_just_pressed("saltar"):
+        print("justo al pulsar")
+    if Input.is_action_pressed("correr"):
+        print("mientras está pulsado")
+    if Input.is_action_just_released("cargar"):
+        print("justo al soltar")
+```
+### Acciones
+Una acción es un nombre, como `saltar`. El botón la pulsa y el script pregunta por ella. Es el «Mapa de entrada» de Godot.
+- Para crearlas o borrarlas: [GuiTabMenuHl|] y [InputEventAction|Acciones].
+- Para cambiar la de un botón: elige su nodo `Toque` y, en el Inspector, **Action**.
+### Dos joysticks
+El segundo pulsa las mismas acciones que el primero. Para separarlos:
+1. Crea cuatro acciones, por ejemplo `mirar_izquierda`, `mirar_derecha`, `mirar_arriba` y `mirar_abajo`.
+2. Elige el segundo joystick y ponlas en **Action Left**, **Right**, **Up** y **Down**.
+> Las acciones que creas responden con más suavidad que las `ui_`: empiezan a notarse antes al mover el joystick.
+### El dedo que no toca ningún control
+Sirve, por ejemplo, para girar la cámara. El dedo del joystick no llega aquí:
+```Node3D
+func _unhandled_input(event):
+    if event is InputEventScreenDrag:
+        print("se ha movido ", event.relative)
+    if event is InputEventScreenTouch and event.pressed:
+        print("ha tocado en ", event.position)
+```
+
+## Script | Editor de código | Teclas, zoom y errores
+### Crear un script
+1. En [Escena], elige el nodo y toca [Script].
+2. «Crear un script nuevo», o usa uno que ya existe: varios nodos pueden compartirlo.
+### Teclas
+- La fila de signos escribe `( )`, `:`, `"` y los demás sin cambiar de teclado.
+- ⇥ y ⇤ meten o sacan las líneas elegidas.
+- Las flechas mueven el cursor. Si las mantienes pulsadas, siguen.
+- **Dos dedos**: cambia el tamaño de la letra.
+### Autocompletado
+Sale solo mientras escribes: toca una sugerencia para ponerla. Conoce tus nodos, funciones, acciones y archivos. Dentro de los paréntesis de una función, te dice qué datos pide.
+### El botón ƒ
+Pone bloques enteros. Los colores dicen qué son: control (`if`, `for`), funciones, variables y señales, movimiento y acciones.
+### Errores
+Mientras escribes, Godot revisa el script. La línea mala sale en rojo y el mensaje, encima de las teclas. Toca el mensaje para ir a la línea.
+### Lo que más se usa
+```Node
+func _ready():
+    print("una vez, al empezar")
+
+func _process(delta):
+    print("en cada fotograma, ", delta, " segundos después")
+
+func _physics_process(_delta):
+    print("60 veces por segundo: aquí va el movimiento")
+```
+
+## MemberSignal | Señales | Que un nodo avise a otro
+Una señal es un aviso: «me han pulsado», «algo ha entrado en mi zona».
+### Conectar
+1. Elige el nodo que avisa y, en [Inspector], toca [Señales].
+2. Toca la señal, por ejemplo `body_entered`.
+3. Elige el nodo que la recibe. Tiene que tener script.
+4. Toca [Conectar]. Si la función no existe, se crea y se abre.
+### Las más útiles
+- `body_entered`, de `Area3D` y `Area2D`: ha entrado un cuerpo.
+- `pressed`, de `Button`: lo han pulsado.
+- `timeout`, de `Timer`: ha pasado el tiempo.
+- `animation_finished`, de `AnimationPlayer`: ha acabado una animación.
+### Crear las tuyas
+```Node
+signal vida_cambiada(vida)
+
+var vida := 3
+
+func recibir_golpe():
+    vida -= 1
+    vida_cambiada.emit(vida)
+```
+Sale en [Señales] como las demás.
+
+# Animar
+
+## Animation | Animaciones con línea de tiempo | Puertas, plataformas, efectos
+Sirven para cambiar cualquier propiedad con el tiempo: posición, giro, color…
+### Crear una
+1. En [Vista], toca [Animation|Animar] y escribe un nombre. Se crea un `AnimationPlayer`.
+2. Toca la regla de arriba para elegir un momento.
+3. Mueve, gira o escala un nodo. Se guarda ahí una **clave** ◆.
+4. Elige otro momento y vuelve a moverlo. Godot calcula lo de en medio.
+5. [Play|] la reproduce y [Close|] la cierra. Al cerrarla, la escena vuelve a como estaba.
+### Otras propiedades
+Con la animación abierta, en [Inspector] sale una llave [Key|] junto a cada propiedad. Tócala para poner una clave.
+### Cambiar una clave
+- Arrástrala para cambiarla de momento.
+- Tócala dos veces para ver su valor, copiarla o borrarla.
+### Ajustes
+En [GuiTabMenuHl|] están la duración, la repetición y «Arranca sola».
+### Desde el código
+```Node3D
+func abrir():
+    $AnimationPlayer.play("abrir")
+    await $AnimationPlayer.animation_finished
+    print("ya está abierta")
+```
+
+## SpriteFrames | Animaciones de sprites | Fotograma a fotograma, en 2D
+### Crear una
+1. Añade un `AnimatedSprite2D` y, en [Inspector], toca **Sprite Frames**.
+2. Toca [Añadir animación] y escribe un nombre, por ejemplo `correr`.
+3. Pon los fotogramas: [Añadir imágenes] si están sueltos u [Hoja de sprites] si van juntos en una imagen.
+4. En una hoja, pon cuántas columnas y filas tiene, y toca los fotogramas en orden.
+5. Ajusta los fotogramas por segundo y la repetición.
+### Desde el código
+```AnimatedSprite2D
+func _process(_delta):
+    var x = Input.get_axis("ui_left", "ui_right")
+    play("correr" if x else "quieto")
+    if x:
+        flip_h = x < 0
+```
+
+# Archivos
+
+## ImageTexture | Imágenes | Fotos, sprites y texturas
+### Añadir
+1. [GuiTabMenuHl|], [ImageTexture|Imágenes] y [Añadir imágenes].
+2. Si son grandes, te pregunta a qué tamaño reducirlas.
+### Usarlas
+- En 2D: añade un `Sprite2D` y elige la imagen en **Texture**.
+- En 3D: en el material de la figura, **Albedo > Texture**.
+> Lo que cuenta es el tamaño en píxeles, no lo que ocupa el archivo. Una de 1024 × 1024 gasta 4 MB al jugar o algo más.
+
+## AudioStreamPlayer | Sonidos | Música y efectos
+### Añadir
+1. [GuiTabMenuHl|], [AudioStreamPlayer|Sonidos] y [Añadir sonidos]. Valen MP3 y WAV.
+2. Toca uno para oírlo o para marcar «Repetir en bucle».
+### Usarlos
+1. Añade un `AudioStreamPlayer` y elige el sonido en **Stream**.
+2. Marca **Autoplay** para que suene al empezar, o hazlo sonar desde el código:
+```Node
+func golpe():
+    $AudioStreamPlayer.play()
+```
+Con `AudioStreamPlayer3D` suena más fuerte cuanto más cerca está.
+> En el iPhone, el juego no suena hasta que tocas la pantalla del juego. Es una norma de Safari.
+
+## MeshInstance3D | Modelos 3D | Archivos .glb
+### Añadir
+1. Guarda el `.glb` en la app Archivos del iPhone.
+2. [GuiTabMenuHl|], [MeshInstance3D|Modelos 3D] y [Añadir modelos .glb].
+3. En [Escena], toca [Add|Añadir] y búscalo en «Tus escenas y modelos».
+4. Vuelve a tocar [Add|Añadir] sobre él para hacerle una colisión.
+### Sus animaciones
+Toca el icono a la derecha del modelo, en el árbol, para ver cómo se llaman.
+```Node3D
+func _ready():
+    $Personaje/AnimationPlayer.play("andar")
+```
+`Personaje` es el nombre del nodo del modelo.
+> No valen los `.glb` comprimidos con Draco o Meshopt. En Blender, exporta sin marcar la compresión.
+
+# Probar y guardar
+
+## Stop | Probar el juego y arreglar errores | Play, Salida y rendimiento
+### Ver qué pasa
+```Node3D
+func _process(_delta):
+    print("posición: ", global_position)
+```
+Lo que escribe `print` sale debajo del juego y en [Salida], junto con los errores.
+### Problemas corrientes
+- **Todo negro o gris en 3D**: falta una `Camera3D`, o no mira hacia la escena.
+- **Todo muy oscuro**: falta una luz.
+- **El personaje atraviesa el suelo**: a uno de los dos le falta la colisión.
+- **No se mueve**: su script tiene que llamar a `move_and_slide()`.
+- **No suena**: toca la pantalla del juego.
+- **`null instance`**: el nombre después de `$` no coincide con el del árbol.
+### Cuánto aguanta tu iPhone
+- En 3D, unos 300 objetos a la vista con sombras, o 800 sin ellas, a 60 fotogramas por segundo.
+- No pases de 300 o 400 MB entre imágenes, sonidos y modelos.
+
+## Save | Copia en GitHub | Guardar fuera del móvil
+Si borras la app, se borra el proyecto. Una copia lo evita.
+### Preparar, una sola vez
+1. Crea en GitHub un repositorio **privado** para el juego.
+2. En [GuiTabMenuHl|], abre [Save|Copia en GitHub] y sigue los pasos para crear la clave.
+### Después
+- [Guardar copia] sube el proyecto.
+- [Recuperar copia] cambia lo que hay en el móvil por lo de GitHub.
+> La clave se guarda en el móvil sin cifrar. Dale permiso solo para ese repositorio.
+### Seguir en el PC
+El proyecto es de Godot 4.8 normal. Descarga el repositorio y ábrelo con el editor.
+
+## Help | Más ayuda | Documentación de Godot y Modo IA
+En [GuiTabMenuHl|] hay dos ayudas más, que necesitan conexión:
+- [Help|Documentación de Godot]: la página de Godot sobre lo que hay en el cursor del script, o sobre el nodo elegido.
+- [HelpSearch|Modo IA de Google]: escribe una pregunta y elige qué enseñarle. La app la copia para que la pegues allí.

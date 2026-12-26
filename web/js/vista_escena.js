@@ -2,6 +2,7 @@
 import * as proyecto from "./archivos.js";
 import { conRutas } from "./animaciones.js";
 import { CREABLES, HABITUALES, hereda, icono } from "./clases.js";
+import { colisionesPara, ponerColision } from "./colisiones.js";
 import { aplicarAjuste } from "./control.js";
 import { ponerBoton, ponerJoystick } from "./controles.js";
 import * as escena from "./escena.js";
@@ -15,6 +16,12 @@ import { elegirAccion } from "./vista_acciones.js";
 // Mallas básicas de Godot: clase, cómo se llama aquí y nombre del nodo (sin tildes, para usarlo con $).
 const FIGURAS_3D = [["BoxMesh", "Cubo", "Cubo"], ["SphereMesh", "Esfera", "Esfera"], ["CylinderMesh", "Cilindro", "Cilindro"],
   ["CapsuleMesh", "Cápsula", "Capsula"], ["PlaneMesh", "Plano", "Plano"], ["PrismMesh", "Prisma", "Prisma"], ["TorusMesh", "Anillo", "Anillo"]];
+
+const COLISIONES = {
+  igual: "Con su misma forma",
+  exacta: "Exacta, para suelos y escenarios que no se mueven",
+  simplificada: "Simplificada, para lo que se mueve o tiene muchos triángulos",
+};
 
 /** Puntos de una circunferencia, empezando por arriba. `radio` depende del número de punto. */
 const vuelta = (cuantos, radio) => Array.from({ length: cuantos }, (_, i) => {
@@ -159,6 +166,19 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       doc.cambio();
     };
     const en3D = hereda(padre.tipo, "Node3D");
+    const colisionar = async (clase) => {
+      let seguir = true;
+      const cerrar = clase === "igual" ? () => {} : abrirHoja("Calculando la colisión…", [elemento("p", { textContent: "Godot está midiendo la forma. Son unos segundos." })], () => { seguir = false; });
+      const { raiz, ruta } = doc;
+      try {
+        const nodo = await ponerColision(archivos, raiz, padre, clase, () => seguir && doc.raiz === raiz && doc.ruta === ruta);
+        cerrar();
+        if (nodo) puesto(nodo);
+      } catch (e) {
+        cerrar();
+        abrirHoja("No se ha podido hacer la colisión", [elemento("p", { textContent: e.message })]);
+      }
+    };
     // Una escena no puede contener otra en la que ya está ella.
     const escenas = proyecto.escenasDe(archivos).filter((r) => !proyecto.dependencias(archivos, r).has(doc.ruta));
     elegirNodo(`Añadir a ${padre.nombre}`, (clase) => {
@@ -166,6 +186,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       if (hereda(clase, "Control") && !hereda(padre.tipo, "Container")) darTamano(nodo);
       poner(nodo);
     }, [
+      { titulo: `Colisión para ${padre.nombre}`, opciones: colisionesPara(doc.raiz, padre).map((c) => ["CollisionShape3D", COLISIONES[c], () => colisionar(c)]) },
       { titulo: "Tus escenas y modelos", opciones: [...escenas, ...modelosEn(archivos)].map((instancia) =>
         [esModelo(instancia) ? "MeshInstance3D" : "PackedScene", instancia, () => {
           const { nombre, tipo, base, guion } = proyecto.original(archivos, instancia);

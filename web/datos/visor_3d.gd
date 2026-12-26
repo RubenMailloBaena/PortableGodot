@@ -146,6 +146,9 @@ func tocar(a):
         # Al tocar algo de un cuerpo se elige antes el cuerpo: es lo que se suele querer mover.
         var cuerpo = n.get_parent()
         var suyos = [cuerpo, n] if cuerpo is CollisionObject3D and cuerpo != escena else [n]
+        var de = cuerpo.get_parent() if suyos.size() == 2 else null
+        if de != escena and (de is MeshInstance3D or de and de.scene_file_path.ends_with(".glb")): # Una colisión hecha con su forma.
+            suyos.push_front(de)
         hallados.append({"encima": encima, "distancia": origen.distance_to(lugar), "nodos": suyos})
     hallados.sort_custom(func(x, y): return x.distancia < y.distancia if x.encima == y.encima else x.encima)
     var rutas = []
@@ -438,6 +441,12 @@ func malla_de_forma(forma):
         else:
             m.top_radius = forma.radius
             m.bottom_radius = forma.radius
+    elif forma is ConcavePolygonShape3D: # La de debug son líneas, y hacen falta caras para saber qué se toca.
+        var datos = []
+        datos.resize(Mesh.ARRAY_MAX)
+        datos[Mesh.ARRAY_VERTEX] = forma.get_faces()
+        m = ArrayMesh.new()
+        m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, datos)
     elif not forma is WorldBoundaryShape3D: # No tiene fin.
         m = forma.get_debug_mesh()
     return m

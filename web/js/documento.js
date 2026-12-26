@@ -5,6 +5,7 @@ import { buscarRuta, rutaDe } from "./escena.js";
 import { escribirTscn } from "./tscn.js";
 
 const MAX_HISTORIAL = 100;
+const MAX_LETRAS = 3e7; // Una escena con colisiones exactas puede ocupar mucho.
 
 /** @param {Record<string, string>} archivos los del proyecto; aquí se escribe la escena */
 export function crearDocumento(archivos, inicial, alGuardar) {
@@ -65,7 +66,7 @@ export function crearDocumento(archivos, inicial, alGuardar) {
       const texto = escribirTscn(raiz);
       if (texto !== archivos[ruta]) {
         pasado.push(archivos[ruta]);
-        if (pasado.length > MAX_HISTORIAL) pasado.shift();
+        while (pasado.length > MAX_HISTORIAL || (pasado.length > 1 && pasado.length * texto.length > MAX_LETRAS)) pasado.shift();
         futuro.length = 0;
         guardar(texto);
       }

@@ -35,34 +35,35 @@ async function claveDe(bytes) {
   return PREFIJO + Array.from(resumen, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Abre un motor y convierte los modelos de uno en uno. Los que no lleguen quedan sin resultado. */
-async function conMotor(modelos) {
-  const guion = await (await fetch("datos/conversor.gd")).text();
+/** Abre un motor que no se ve, con un script de datos/ y los archivos que necesite. Devuelve la función que lo cierra. */
+export async function conMotorAparte(guion, archivos, alRecibir) {
+  const codigo = await (await fetch(`datos/${guion}.gd`)).text();
   const pck = crearPck({
-    "project.godot": 'config_version=5\n\n[application]\n\nrun/main_scene="res://conversor.tscn"\n\n' +
+    "project.godot": 'config_version=5\n\n[application]\n\nrun/main_scene="res://aparte.tscn"\n\n' +
       '[audio]\n\ndriver/driver="Dummy"\n\n[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n',
-    "conversor.tscn": '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://conversor.gd" id="1"]\n\n' +
-      '[node name="Conversor" type="Node"]\nscript = ExtResource("1")\n',
-    "conversor.gd": guion,
-    "cuantos.txt": String(modelos.length),
-    ...Object.fromEntries(modelos.map((bytes, i) => [`${i}.glb`, bytes])),
+    "aparte.tscn": '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://aparte.gd" id="1"]\n\n' +
+      '[node name="Aparte" type="Node"]\nscript = ExtResource("1")\n',
+    "aparte.gd": codigo,
+    ...archivos,
   });
   // Tiene que estar en pantalla, aunque no se vea: oculto del todo, el motor no avanza.
   const lugar = document.createElement("div");
   lugar.className = "motor-auxiliar";
   document.body.append(lugar);
-  return new Promise((resolver) => {
+  const motor = ejecutar(lugar, pck, alRecibir);
+  return () => { motor.cerrar(); lugar.remove(); };
+}
+
+/** Abre un motor y convierte los modelos de uno en uno. Los que no lleguen quedan sin resultado. */
+function conMotor(modelos) {
+  return new Promise((resolver, rechazar) => {
     const resultados = [];
     let plazo;
-    const acabar = () => {
-      clearTimeout(plazo);
-      motor.cerrar();
-      lugar.remove();
-      resolver(resultados);
-    };
+    let cerrar = () => {};
+    const acabar = () => { clearTimeout(plazo); cerrar(); resolver(resultados); };
     const esperar = () => { clearTimeout(plazo); plazo = setTimeout(acabar, ESPERA); };
     esperar();
-    const motor = ejecutar(lugar, pck, (tipo, dato) => {
+    conMotorAparte("conversor", { "cuantos.txt": String(modelos.length), ...Object.fromEntries(modelos.map((bytes, i) => [`${i}.glb`, bytes])) }, (tipo, dato) => {
       if (tipo === "agotado" || tipo === "terminado") return acabar();
       if (tipo !== "modelo") return;
       resultados[dato.i] = dato.escena
@@ -70,7 +71,7 @@ async function conMotor(modelos) {
         : { error: "Godot no ha podido leerlo" };
       if (dato.i === modelos.length - 1) acabar();
       else esperar();
-    });
+    }).then((f) => { cerrar = f; }, (e) => { clearTimeout(plazo); rechazar(e); });
   });
 }
 
@@ -106,7 +107,7 @@ const VACIA = '[gd_scene format=3]\n\n[node name="Modelo" type="Node3D"]\n';
 
 /** Lo que va en el .pck en lugar de los modelos.
  *  @param {boolean} vacios para la vista 2D, que no los dibuja */
-export async function escenasDeModelos(archivos, alFallar, vacios) {
+export async function escenasDeModelos(archivos, alFallar = () => {}, vacios = false) {
   const rutas = modelosEn(archivos);
   const salida = {};
   const poner = (ruta, destino, contenido) => {
@@ -122,7 +123,7 @@ export async function escenasDeModelos(archivos, alFallar, vacios) {
     if (error) alFallar(`No se puede usar el modelo ${rutas[i]}: ${error}`);
     else poner(rutas[i], `.godot/imported/m${i}.scn`, escena);
   }
-  // Lo convertido que ya no es de ningún modelo del proyecto, sobra.
-  await borrarSalvo("modelo:", await Promise.all(rutas.map((ruta) => claveDe(archivos[ruta]))));
+  // Lo convertido que ya no es de ningún modelo, sobra. Sin project.godot, no son todos los del proyecto.
+  if (archivos["project.godot"]) await borrarSalvo("modelo:", await Promise.all(rutas.map((ruta) => claveDe(archivos[ruta]))));
   return salida;
 }
