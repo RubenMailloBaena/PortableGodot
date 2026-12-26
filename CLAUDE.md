@@ -42,6 +42,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   `.glb` en una escena, y guarda el resultado en IndexedDB por su SHA-1 (`modelo:…`, fuera del
   proyecto). En una escena, un modelo es un nodo con `instancia`, de tipo Node3D. Sale igual que
   en el editor, salvo los sufijos de nodos (`-col`, `-noimp`…) y los niveles de detalle, que no se hacen.
+- Figuras básicas (`js/vista_escena.js`): las 2D son `Polygon2D` con sus puntos, porque Godot no trae
+  figuras 2D; las 3D, `MeshInstance3D` con una malla de Godot, y su color está en el material de la malla.
 - Node3D: Godot guarda posición, giro y escala juntos en `transform`; `js/espacio.js` los traduce.
 - Los `.import` de las imágenes y los modelos no son del proyecto: en el PC los crea el editor. Los de los sonidos
   sí, porque guardan el bucle; en el `.pck` va otro en su lugar.

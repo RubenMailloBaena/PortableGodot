@@ -20,7 +20,7 @@ const ORIGEN = "inspector";
  */
 export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo) {
   // Grupos desplegados. Se recuerdan al cambiar de nodo.
-  const abiertos = new Set(["Node2D/Transform", "Node3D/Transform", "Control/Layout", "Control/Layout / Transform"]);
+  const abiertos = new Set(["Node2D/Transform", "Node3D/Transform", "BaseMaterial3D/Albedo", "Control/Layout", "Control/Layout / Transform"]);
   let filas = []; // Para refrescar los valores sin volver a dibujar (y sin cerrar el teclado).
 
   const cabecera = elemento("div", { className: "cabecera" });
@@ -133,9 +133,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo) {
       }, "restaurar");
       const dentro = elemento("div", { className: "recurso" },
         elemento("p", {}, icono(actual.tipo), actual.tipo));
-      for (const seccion of seccionesDe(actual.tipo)) {
-        for (const q of seccion.props) dentro.append(crearPropiedad(actual, q));
-      }
+      for (const seccion of seccionesDe(actual.tipo)) ponerFilas(dentro, seccion, (q) => crearPropiedad(actual, q));
       f.append(quitar, dentro);
     } else if (typeof objeto.base?.[p.nombre] === "object") {
       f.append(elemento("small", { textContent: `Se cambia en ${objeto.instancia}` }));
@@ -217,12 +215,17 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo) {
 
   // ---------- Dibujo ----------
 
-  function pintarSeccion(nodo, { titulo, icono: nombreIcono, props }) {
-    const seccion = elemento("section", {}, elemento("h3", {}, icono(nombreIcono), titulo));
+  function pintarSeccion(nodo, seccion) {
+    const crear = hereda(nodo.tipo, "Control") ? filaDeControl : hereda(nodo.tipo, "Node3D") ? filaDe3D : crearPropiedad;
+    return ponerFilas(elemento("section", {}, elemento("h3", {}, icono(seccion.icono), seccion.titulo)),
+      seccion, (p) => crear(nodo, p));
+  }
+
+  /** Añade las filas de una sección, dentro de sus grupos plegables. */
+  function ponerFilas(seccion, { titulo, props }, crear) {
     const grupos = new Map();
     for (const p of props) {
-      const f = hereda(nodo.tipo, "Control") ? filaDeControl(nodo, p)
-        : hereda(nodo.tipo, "Node3D") ? filaDe3D(nodo, p) : crearPropiedad(nodo, p);
+      const f = crear(p);
       if (!f) continue;
       if (!p.grupo) {
         seccion.append(f);
@@ -247,13 +250,18 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo) {
 
   function filtrar() {
     const busqueda = filtro.value.trim().toLowerCase();
-    for (const f of lista.querySelectorAll(".propiedad")) {
-      // Las propiedades de un recurso se ven o se ocultan con él.
-      if (!f.parentElement.closest(".propiedad")) f.hidden = !f.dataset.busqueda.includes(busqueda);
+    const todas = [...lista.querySelectorAll(".propiedad")];
+    // Las propiedades de un recurso (una malla, su material) están dentro de la del recurso.
+    const halladas = new Set(todas.filter((f) => f.dataset.busqueda.includes(busqueda)));
+    const visibles = new Set();
+    for (const f of halladas) {
+      for (const dentro of f.querySelectorAll(".propiedad")) visibles.add(dentro);
+      for (let m = f; m; m = m.parentElement.closest(".propiedad")) visibles.add(m);
     }
+    for (const f of todas) f.hidden = !visibles.has(f);
     for (const d of lista.querySelectorAll("details")) {
       d.hidden = !d.querySelector(".propiedad:not([hidden])");
-      d.open = busqueda ? true : abiertos.has(d.dataset.clave);
+      d.open = busqueda ? [...d.querySelectorAll(".propiedad")].some((f) => halladas.has(f)) : abiertos.has(d.dataset.clave);
     }
     for (const s of lista.querySelectorAll("section")) {
       s.hidden = !s.querySelector(":scope > .propiedad:not([hidden]), :scope > details:not([hidden])");

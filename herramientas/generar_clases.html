@@ -16,9 +16,11 @@ import { crearPck } from "/js/pck.js";
 //   tema     {colors, constants, font_sizes} que se pueden sustituir en cada Control
 const GD = `extends Node
 
-# Recursos que se pueden crear desde el inspector.
+# Recursos que se pueden crear desde el inspector, y las clases de las que heredan.
 const RECURSOS = ["RectangleShape2D", "CircleShape2D", "CapsuleShape2D", "SegmentShape2D",
-    "WorldBoundaryShape2D", "SeparationRayShape2D", "Shape2D", "PhysicsMaterial"]
+    "WorldBoundaryShape2D", "SeparationRayShape2D", "Shape2D", "PhysicsMaterial",
+    "BoxMesh", "SphereMesh", "CylinderMesh", "CapsuleMesh", "PlaneMesh", "PrismMesh", "TorusMesh", "QuadMesh",
+    "PrimitiveMesh", "Mesh", "StandardMaterial3D", "BaseMaterial3D", "Material"]
 
 
 func _ready():

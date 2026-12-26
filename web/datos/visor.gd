@@ -415,6 +415,11 @@ func medida(n):
         r = n.shape.get_rect()
     elif n is Sprite2D and n.texture:
         r = n.get_rect()
+    elif n is Polygon2D and n.polygon:
+        r = Rect2(n.polygon[0], Vector2.ZERO)
+        for p in n.polygon:
+            r = r.expand(p)
+        r.position += n.offset
     return r if r.size != Vector2.ZERO else null
 
 

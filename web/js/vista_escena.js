@@ -9,6 +9,26 @@ import { ordenar } from "./propiedades.js";
 import { plantillaScript } from "./proyecto.js";
 import { escribirTscn } from "./tscn.js";
 
+// Mallas básicas de Godot: clase, cómo se llama aquí y nombre del nodo (sin tildes, para usarlo con $).
+const FIGURAS_3D = [["BoxMesh", "Cubo", "Cubo"], ["SphereMesh", "Esfera", "Esfera"], ["CylinderMesh", "Cilindro", "Cilindro"],
+  ["CapsuleMesh", "Cápsula", "Capsula"], ["PlaneMesh", "Plano", "Plano"], ["PrismMesh", "Prisma", "Prisma"], ["TorusMesh", "Anillo", "Anillo"]];
+
+/** Puntos de una circunferencia, empezando por arriba. `radio` depende del número de punto. */
+const vuelta = (cuantos, radio) => Array.from({ length: cuantos }, (_, i) => {
+  const angulo = (i / cuantos) * 2 * Math.PI - Math.PI / 2;
+  return [radio(i) * Math.cos(angulo), radio(i) * Math.sin(angulo)];
+});
+// Godot no trae figuras 2D: son nodos Polygon2D con sus puntos, de unos 100 píxeles y centrados.
+const FIGURAS_2D = [
+  ["Cuadrado", [[-50, -50], [50, -50], [50, 50], [-50, 50]]],
+  ["Círculo", vuelta(48, () => 50)],
+  ["Triángulo", [[0, -50], [50, 50], [-50, 50]]],
+  ["Cápsula", vuelta(48, () => 30).map(([x, y], i) => [x, y + (i <= 12 || i >= 36 ? -20 : 20)])],
+  ["Hexágono", vuelta(6, () => 50)],
+  ["Estrella", vuelta(10, (i) => (i % 2 ? 22 : 50))],
+];
+const sinTildes = (t) => t.normalize("NFD").replace(/\p{M}/gu, "");
+
 /**
  * @param {ReturnType<import("./documento.js").crearDocumento>} doc
  * @param {{
@@ -93,8 +113,10 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   /** Como el editor de Godot: 40 × 40, para que un ColorRect nuevo se vea. */
   const darTamano = (nodo) => Object.assign(nodo.props, { offset_right: "40.0", offset_bottom: "40.0" });
 
-  /** Hoja para elegir un tipo de nodo o, si se pasan, una de las escenas o los modelos. */
-  function elegirNodo(titulo, alElegir, escenas = [], alElegirEscena) {
+  /** Hoja para elegir un tipo de nodo.
+   *  @param {{titulo: string, alFinal?: boolean, opciones: [string, string, () => void][]}[]} extras
+   *    otras secciones; cada opción es icono, texto y acción */
+  function elegirNodo(titulo, alElegir, extras = []) {
     const lista = elemento("div", { className: "lista" });
     const buscador = elemento("input", { type: "search", placeholder: "Buscar entre todos los nodos", autocomplete: "off", spellcheck: false });
     buscador.setAttribute("autocapitalize", "off");
@@ -105,13 +127,14 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       filas.length ? [elemento("h3", { textContent: nombre }), ...filas] : [];
     const mostrar = () => {
       const busqueda = buscador.value.trim().toLowerCase();
-      const propias = escenas.filter((r) => r.toLowerCase().includes(busqueda))
-        .map((r) => fila(esModelo(r) ? "MeshInstance3D" : "PackedScene", r, () => { cerrar(); alElegirEscena(r); }));
+      const propias = (alFinal) => extras.filter((e) => Boolean(e.alFinal) === alFinal).flatMap((e) =>
+        seccion(e.titulo, e.opciones.filter(([, texto]) => texto.toLowerCase().includes(busqueda))
+          .map(([nombreIcono, texto, accion]) => fila(nombreIcono, texto, () => { cerrar(); accion(); }))));
       const hallados = CREABLES.filter(({ clase }) => clase.toLowerCase().includes(busqueda));
-      const grupos = ["2D", "Interfaz", "Otros", "3D"].flatMap((g) =>
-        seccion(g, hallados.filter((c) => c.grupo === g).map((c) => opcion(c.clase))));
-      lista.replaceChildren(...seccion("Tus escenas y modelos", propias),
-        ...(busqueda ? [] : seccion("Habituales", HABITUALES.map(opcion))), ...grupos);
+      const grupo = (g) => seccion(g, hallados.filter((c) => c.grupo === g).map((c) => opcion(c.clase)));
+      lista.replaceChildren(...propias(false),
+        ...(busqueda ? [] : seccion("Habituales", HABITUALES.map(opcion))),
+        ...["2D", "Interfaz", "Otros"].flatMap(grupo), ...propias(true), ...grupo("3D"));
       if (!lista.children.length) lista.append(elemento("h3", { textContent: "Ningún nodo coincide." }));
       lista.scrollTop = 0;
     };
@@ -127,16 +150,33 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       doc.elegir(nodo);
       doc.cambio();
     };
+    const en3D = hereda(padre.tipo, "Node3D");
     // Una escena no puede contener otra en la que ya está ella.
     const escenas = proyecto.escenasDe(archivos).filter((r) => !proyecto.dependencias(archivos, r).has(doc.ruta));
     elegirNodo(`Añadir a ${padre.nombre}`, (clase) => {
       const nodo = escena.crearNodo(clase);
       if (hereda(clase, "Control") && !hereda(padre.tipo, "Container")) darTamano(nodo);
       poner(nodo);
-    }, [...escenas, ...modelosEn(archivos)], (instancia) => {
-      const { nombre, tipo, base, guion } = proyecto.original(archivos, instancia);
-      poner({ ...escena.crearNodo(tipo, nombre), instancia, base, guion });
-    });
+    }, [
+      { titulo: "Tus escenas y modelos", opciones: [...escenas, ...modelosEn(archivos)].map((instancia) =>
+        [esModelo(instancia) ? "MeshInstance3D" : "PackedScene", instancia, () => {
+          const { nombre, tipo, base, guion } = proyecto.original(archivos, instancia);
+          poner({ ...escena.crearNodo(tipo, nombre), instancia, base, guion });
+        }]) },
+      // Las que pegan con lo que se está montando, arriba; las otras, abajo.
+      { titulo: "Figuras 2D", alFinal: en3D, opciones: FIGURAS_2D.map(([nombre, puntos]) =>
+        ["Polygon2D", nombre, () => {
+          const nodo = escena.crearNodo("Polygon2D", sinTildes(nombre));
+          nodo.props.polygon = `PackedVector2Array(${puntos.flat().map((v) => Number(v.toFixed(2)) || 0).join(", ")})`;
+          poner(nodo);
+        }]) },
+      { titulo: "Figuras 3D", alFinal: !en3D, opciones: FIGURAS_3D.map(([tipo, texto, nombre]) =>
+        [tipo, `${texto} (${tipo})`, () => {
+          const nodo = escena.crearNodo("MeshInstance3D", nombre);
+          nodo.props.mesh = { tipo, props: {} };
+          poner(nodo);
+        }]) },
+    ]);
   }
 
   async function renombrar() {
