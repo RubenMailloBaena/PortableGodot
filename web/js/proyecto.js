@@ -1,7 +1,8 @@
-// El proyecto: un conjunto de archivos de Godot de verdad, ruta → texto (o bytes, las imágenes).
+// El proyecto: un conjunto de archivos de Godot de verdad, ruta → texto (o bytes, las imágenes y los sonidos).
 // Se guarda así en IndexedDB y así se empaqueta en cada Play.
-import { esImagen, texturasDe } from "./imagenes.js";
 import { crearPck } from "./pck.js";
+import { esBinario, importar } from "./recursos.js";
+import { esAjusteDeSonido } from "./sonidos.js";
 
 const ESCENA = "principal.tscn";
 
@@ -99,11 +100,11 @@ function cacheDeClases(archivos) {
   return `list=[${lista.join(", ")}]\n`;
 }
 
-/** @param {(texto: string) => void} alFallar avisos sobre imágenes que no se pueden leer */
+/** @param {(texto: string) => void} alFallar avisos sobre imágenes y sonidos que no se pueden leer */
 export const empaquetar = async (archivos, alFallar) => crearPck({
   ".godot/global_script_class_cache.cfg": cacheDeClases(archivos),
-  ...Object.fromEntries(Object.entries(archivos).filter(([ruta]) => !esImagen(ruta))),
-  ...await texturasDe(archivos, alFallar),
+  ...Object.fromEntries(Object.entries(archivos).filter(([ruta]) => !esBinario(ruta) && !esAjusteDeSonido(ruta))),
+  ...await importar(archivos, alFallar),
 });
 
 /** El visor de la pestaña 2D: un proyecto aparte con su script y las imágenes del usuario. */
@@ -114,5 +115,5 @@ export const empaquetarVisor = async (guion, { ancho, alto }, archivos, alFallar
   ".godot/global_script_class_cache.cfg": cacheDeClases({}),
   "visor.tscn": ESCENA_INICIAL.replace("principal.gd", "visor.gd").replace('type="Node2D"', 'type="Node"'),
   "visor.gd": guion,
-  ...await texturasDe(archivos, alFallar),
+  ...await importar(archivos, alFallar, true),
 });

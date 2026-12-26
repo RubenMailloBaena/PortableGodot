@@ -5,8 +5,9 @@
 //   .godot/imported/….ctex   la textura: una cabecera y un PNG
 // Formato del .ctex: scene/resources/compressed_texture.cpp, load_image_from_file.
 
+import { conLimite, enteros, extension, juntar, texto } from "./bytes.js";
+
 const TIPOS = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", svg: "image/svg+xml" };
-const extension = (ruta) => ruta.match(/\.(\w+)$/)?.[1].toLowerCase();
 
 export const esImagen = (ruta) => extension(ruta) in TIPOS;
 export const imagenesDe = (archivos) => Object.keys(archivos).filter(esImagen).sort();
@@ -14,10 +15,6 @@ export const comoBlob = (ruta, bytes) => new Blob([bytes], { type: TIPOS[extensi
 
 /** Memoria de una imagen dentro del juego: 4 bytes por píxel. */
 export const megas = (ancho, alto) => ancho * alto * 4 / 2 ** 20;
-
-/** Falla si la promesa tarda demasiado: nada puede dejar Play esperando para siempre. */
-const conLimite = (promesa, segundos) => Promise.race([promesa,
-  new Promise((_, fallar) => { setTimeout(() => fallar(new Error("tarda demasiado")), segundos * 1000); })]);
 
 /** Blob → <img> ya cargada. Falla si el navegador no sabe leerla.
  *  Sin img.decode(): hay versiones de Safari en las que a veces no contesta nunca. */
@@ -68,25 +65,10 @@ export async function convertir(archivo, img, lado) {
 
 // ---------- Preparar para el motor ----------
 
-const texto = (t) => new TextEncoder().encode(t);
-
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
   return n;
 });
-
-function juntar(...partes) {
-  const todo = new Uint8Array(partes.reduce((n, p) => n + p.length, 0));
-  let i = 0;
-  for (const p of partes) { todo.set(p, i); i += p.length; }
-  return todo;
-}
-
-const enteros = (lista, bigEndian = false) => {
-  const v = new DataView(new ArrayBuffer(lista.length * 4));
-  lista.forEach((n, i) => v.setInt32(i * 4, n, !bigEndian));
-  return new Uint8Array(v.buffer);
-};
 
 function trozo(tipo, datos) {
   const cuerpo = juntar(texto(tipo), datos);

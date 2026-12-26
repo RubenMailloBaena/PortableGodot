@@ -36,7 +36,7 @@ const boton = (vista) => document.querySelector(`nav [data-vista="${vista}"]`);
 let vistaActual = "escena";
 let inspector = null;
 let vista2d = null;
-let imagenes = null;
+let recursos = null; // Las hojas de imágenes y sonidos.
 
 function mostrarVista(vista) {
   soltarCampo();
@@ -61,7 +61,7 @@ for (const v of VISTAS) boton(v).addEventListener("click", () => mostrarVista(v)
 
 // ---------- Proyecto y guardado automático ----------
 
-let archivos = null; // Ruta → contenido: los archivos .tscn y .gd del proyecto y sus imágenes.
+let archivos = null; // Ruta → contenido: los archivos .tscn y .gd del proyecto sus imágenes y sus sonidos.
 let abierto = null; // Script que se ve en el editor.
 let doc = null; // La escena abierta.
 let guardando = null; // Escritura en curso, si la hay.
@@ -296,7 +296,8 @@ $("menu").addEventListener("click", () => {
   const cerrar = abrirHoja("PhoneGodot", [
     elemento("p", { textContent: conexion }),
     elemento("div", { className: "lista" },
-      fila("ImageTexture", "Imágenes", () => { cerrar(); imagenes.abrir(); }),
+      fila("ImageTexture", "Imágenes", () => { cerrar(); recursos.abrir("Texture2D"); }),
+      fila("AudioStreamPlayer", "Sonidos", () => { cerrar(); recursos.abrir("AudioStream"); }),
       fila("Save", "Copia en GitHub", () => { cerrar(); abrirCopia(archivos, sustituirProyecto); }),
       fila("GPUParticles2D", "Test de memoria", () => { cerrar(); testDeMemoria(); }),
       fila("MeshInstance3D", "Test 3D (1 minuto)", () => { cerrar(); test3D(); })),
@@ -386,8 +387,8 @@ async function empezar() {
     return;
   }
   doc = crearDocumento(archivos, principalDe(archivos), guardarProyecto);
-  imagenes = crearVistaArchivos(archivos, guardarProyecto, cambiarArchivos);
-  inspector = crearVistaInspector($("vista-inspector"), doc, archivos, imagenes.elegir);
+  recursos = crearVistaArchivos(archivos, guardarProyecto, cambiarArchivos);
+  inspector = crearVistaInspector($("vista-inspector"), doc, archivos, recursos.elegir);
   vista2d = crearVista2D($("vista-2d"), doc, archivos);
   crearVistaEscena(doc, {
     barra: $("escenas"),

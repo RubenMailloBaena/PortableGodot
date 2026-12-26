@@ -1,6 +1,7 @@
-// Operaciones sobre los archivos del proyecto (ruta → texto, o bytes en las imágenes) y las relaciones entre ellos.
+// Operaciones sobre los archivos del proyecto (ruta → texto, o bytes en imágenes y sonidos) y las relaciones entre ellos.
 import { recorrer, quitar } from "./escena.js";
-import { esImagen } from "./imagenes.js";
+import { esBinario } from "./recursos.js";
+import { esAjusteDeSonido } from "./sonidos.js";
 import { escribirTscn, leerTscn } from "./tscn.js";
 
 const PROYECTO = "project.godot";
@@ -63,11 +64,11 @@ export function usosDe(archivos, ruta) {
   };
 }
 
-/** Quita una imagen de un nodo o recurso, y de los recursos que lleva dentro. */
-function quitarImagen(objeto, ruta) {
+/** Quita una imagen o un sonido de un nodo o recurso, y de los recursos que lleva dentro. */
+function quitarRecurso(objeto, ruta) {
   for (const [clave, valor] of Object.entries(objeto.props)) {
     if (valor.ruta === ruta) delete objeto.props[clave];
-    else if (valor.props) quitarImagen(valor, ruta);
+    else if (valor.props) quitarRecurso(valor, ruta);
   }
 }
 
@@ -78,15 +79,16 @@ export function borrarArchivo(archivos, ruta) {
   for (const [r, raiz] of abiertas) {
     for (const { nodo } of [...recorrer(raiz)]) {
       if (nodo.script === ruta) nodo.script = null;
-      quitarImagen(nodo, ruta);
+      quitarRecurso(nodo, ruta);
       if (nodo.instancia === ruta && nodo !== raiz) quitar(raiz, nodo);
     }
     archivos[r] = escribirTscn(raiz);
   }
   delete archivos[ruta];
+  delete archivos[`${ruta}.import`];
 }
 
-/** Cambia el nombre de una escena o una imagen y lo corrige en las escenas que la usan. */
+/** Cambia el nombre de una escena, una imagen o un sonido y lo corrige en las escenas que la usan. */
 export function renombrarArchivo(archivos, ruta, nueva) {
   for (const r of usosDe(archivos, ruta).escenas) {
     archivos[r] = archivos[r].replaceAll(` path="res://${ruta}"`, () => ` path="res://${nueva}"`);
@@ -94,13 +96,18 @@ export function renombrarArchivo(archivos, ruta, nueva) {
   if (principalDe(archivos) === ruta) ponerPrincipal(archivos, nueva);
   archivos[nueva] = archivos[ruta];
   delete archivos[ruta];
+  const ajustes = archivos[`${ruta}.import`];
+  if (ajustes) { // Se conservan las opciones; las rutas las vuelve a escribir el editor.
+    archivos[`${nueva}.import`] = ajustes.replace(/^path=.*\n/m, "").replace(/^\[deps\][^]*?(?=^\[)/m, "");
+    delete archivos[`${ruta}.import`];
+  }
 }
 
 // ---------- Proyectos que vienen de fuera ----------
 
 /** Archivos que la app entiende. Los demás se quedan en GitHub. */
 export const esDelProyecto = (ruta) =>
-  ruta === "project.godot" || ((/\.(tscn|gd)$/.test(ruta) || esImagen(ruta)) && !ruta.split("/").some((p) => p.startsWith(".")));
+  ruta === "project.godot" || ((/\.(tscn|gd)$/.test(ruta) || esBinario(ruta) || esAjusteDeSonido(ruta)) && !ruta.split("/").some((p) => p.startsWith(".")));
 
 /** Adapta un proyecto guardado con el editor de Godot y comprueba que se puede abrir.
  *  Devuelve { proyecto, problemas: frases }. */

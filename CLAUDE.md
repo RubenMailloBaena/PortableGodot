@@ -15,16 +15,15 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 3. Vista 2D táctil (elegir, mover, rotar, escalar, tiradores de tamaño, cuadrícula): hecha.
 4. Varias escenas y copias de unas dentro de otras: hecho. Copia en GitHub con una clave de acceso
    limitada a un repositorio (la API admite CORS; iniciar sesión con OAuth, no): hecha.
-5. Imágenes: hecha. SIGUIENTE: sonidos (MP3 y WAV). Después, modelos `.glb` y vista 3D: en el
+5. Imágenes y sonidos (MP3 y WAV): hecha. SIGUIENTE: modelos `.glb` y después vista 3D: en el
    iPhone el 3D aguanta unos 300 objetos a la vista con sombras, u 800 sin ellas, a 60 fps.
-   Comprobado en el PC: un sonido puede ir como recurso de texto (`AudioStreamWAV/MP3` con
-   `data`), y `GLTFDocument` en el propio motor convierte un `.glb` en `PackedScene`.
+   Comprobado en el PC: `GLTFDocument` en el propio motor convierte un `.glb` en `PackedScene`.
 6. Señales, animaciones, tilemaps.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
 - El proyecto son archivos de Godot de verdad (`project.godot`, `.tscn` y `.gd`), guardados
-  en IndexedDB como un objeto ruta → texto (las imágenes, aparte). En el PC deben poder abrirse con Godot.
+  en IndexedDB como un objeto ruta → texto (imágenes y sonidos, aparte). En el PC deben poder abrirse con Godot.
 - `js/app.js` coordina la interfaz. `js/documento.js` es la escena abierta (árbol, nodo
   elegido e historial), que comparten las pestañas Escena (`js/vista_escena.js`, sobre las
   operaciones de `js/escena.js`) e Inspector. `js/hojas.js`, los diálogos.
@@ -36,10 +35,14 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   clave está sin cifrar en IndexedDB: nunca en Salida, en el proyecto ni en los commits.
 - Un proyecto recuperado puede venir del editor: `prepararRecuperado` lo adapta, y lo que no
   se sepa conservar se rechaza sin cambiar nada (`leerTscn` lanza un error).
-- Imágenes: en `archivos` son bytes, no texto, y cada una tiene su entrada en IndexedDB
-  (`js/almacen.js`). `js/imagenes.js` hace en cada Play lo que haría el importador de Godot
-  (`.import` y `.ctex`); esos archivos no son del proyecto: en el PC los crea el editor. En una
-  escena, una imagen es `{ tipo: "Texture2D", ruta }`. Las hojas, en `js/vista_archivos.js`.
+- Imágenes y sonidos: en `archivos` son bytes, no texto, y cada uno tiene su entrada en IndexedDB
+  (`js/almacen.js`). `js/imagenes.js` y `js/sonidos.js` hacen en cada Play lo que haría el
+  importador de Godot (`js/recursos.js` los reúne). En una escena son `{ tipo, ruta }`. Las hojas, en
+  `js/vista_archivos.js`.
+- Los `.import` de las imágenes no son del proyecto: en el PC los crea el editor. Los de los sonidos
+  sí, porque guardan el bucle; en el `.pck` va otro en su lugar.
+- Nada que haga esperar a Play puede quedarse sin límite de tiempo (`conLimite`): en Safari,
+  `img.decode()` o `CompressionStream` dejaron la app cargando para siempre.
 - Un cambio de archivos que afecte a escenas pasa por `cambiarArchivos` (`js/app.js`).
 - Inspector: `js/vista_inspector.js` dibuja, `js/propiedades.js` dice qué propiedades hay
   (y lee los `@export`), `js/campos.js` crea el campo de cada tipo, `js/valores.js` convierte

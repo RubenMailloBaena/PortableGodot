@@ -6,7 +6,8 @@ import { padreDe } from "./escena.js";
 import { abrirHoja, botonIcono, elemento, fila } from "./hojas.js";
 import { exportadas, heredado, ordenar, recursosPara, seccionesDe } from "./propiedades.js";
 import { sonIguales, T } from "./valores.js";
-import { miniatura } from "./vista_archivos.js";
+import { tipoDe } from "./recursos.js";
+import { muestra } from "./vista_archivos.js";
 
 const ORIGEN = "inspector";
 
@@ -14,9 +15,9 @@ const ORIGEN = "inspector";
  * @param {HTMLElement} contenedor
  * @param {ReturnType<import("./documento.js").crearDocumento>} doc
  * @param {Record<string, string | Uint8Array>} archivos
- * @param {(titulo: string, alElegir: (ruta: string) => void) => void} elegirImagen
+ * @param {(clase: string, titulo: string, alElegir: (ruta: string) => void) => void} elegirArchivo
  */
-export function crearVistaInspector(contenedor, doc, archivos, elegirImagen) {
+export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo) {
   // Grupos desplegados. Se recuerdan al cambiar de nodo.
   const abiertos = new Set(["Node2D/Transform", "Control/Layout", "Control/Layout / Transform"]);
   let filas = []; // Para refrescar los valores sin volver a dibujar (y sin cerrar el teclado).
@@ -93,8 +94,8 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirImagen) {
     };
   };
 
-  /** Una imagen del proyecto. */
-  function filaImagen(objeto, p) {
+  /** Una imagen o un sonido del proyecto. */
+  function filaArchivo(objeto, p) {
     const propia = objeto.props[p.nombre]?.ruta;
     const ruta = propia ?? objeto.base?.[p.nombre]?.ruta;
     const quitar = botonIcono(objeto.base?.[p.nombre] ? "ReloadSmall" : "Remove", `Quitar ${p.etiqueta}`, () => {
@@ -106,20 +107,20 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirImagen) {
     if (p.nota) nombre.append(elemento("small", { textContent: ` ${p.nota}` }));
     const f = elemento("div", { className: "propiedad ancha" }, nombre, quitar,
       elemento("button", {
-        className: "imagen",
-        onclick: () => elegirImagen(p.etiqueta, (elegida) => {
-          objeto.props[p.nombre] = { tipo: "Texture2D", ruta: elegida };
+        className: "archivo",
+        onclick: () => elegirArchivo(p.texto.match(/^\w+/)[0], p.etiqueta, (elegida) => {
+          objeto.props[p.nombre] = { tipo: tipoDe(elegida), ruta: elegida };
           ordenar(objeto);
           doc.cambio();
         }),
-      }, ...(ruta ? [miniatura(archivos, ruta), elemento("span", { textContent: ruta })] : ["Vacío: tocar para elegir"])));
+      }, ...(ruta ? [muestra(archivos, ruta), elemento("span", { textContent: ruta })] : ["Vacío: tocar para elegir"])));
     f.dataset.busqueda = `${p.nombre} ${p.etiqueta}`.toLowerCase();
     return f;
   }
 
   /** Recurso dentro del nodo, como la forma de una colisión. */
   function filaRecurso(objeto, p) {
-    if (/^Texture2D\b/.test(p.texto) && !(objeto.props[p.nombre] ?? objeto.base?.[p.nombre])?.props) return filaImagen(objeto, p);
+    if (/^(Texture2D|AudioStream)\b/.test(p.texto) && !(objeto.props[p.nombre] ?? objeto.base?.[p.nombre])?.props) return filaArchivo(objeto, p);
     const actual = objeto.props[p.nombre];
     const creables = recursosPara(p.texto);
     const f = elemento("div", { className: "propiedad ancha" }, elemento("span", { className: "etiqueta", textContent: p.etiqueta }));

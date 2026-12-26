@@ -3,7 +3,7 @@
 // Se escribe con la API de Git (árbol, commit y rama), para que cada copia sea un solo
 // commit. Los archivos del repositorio que no son del proyecto no se tocan.
 import { esDelProyecto } from "./archivos.js";
-import { esImagen } from "./imagenes.js";
+import { esBinario } from "./recursos.js";
 
 const API = "https://api.github.com";
 
@@ -107,7 +107,7 @@ export async function subir(cuenta, archivos, conocidos, sustituir = false) {
   const cambios = Object.keys(alli.archivos).filter((r) => !(r in aqui)).map((path) => ({ path, ...comun, sha: null })); // Borrados.
   for (const path of Object.keys(aqui).filter((r) => aqui[r] !== alli.archivos[r])) {
     const contenido = archivos[path];
-    // Un texto puede ir dentro del árbol; una imagen hay que subirla antes, por separado.
+    // Un texto puede ir dentro del árbol; una imagen o un sonido hay que subirlo antes, por separado.
     cambios.push({ path, ...comun, ...(typeof contenido === "string" ? { content: contenido }
       : { sha: (await pedir(cuenta, "/git/blobs", { content: enBase64(contenido), encoding: "base64" })).sha }) });
   }
@@ -123,7 +123,7 @@ export async function bajar(cuenta) {
   const archivos = Object.fromEntries(await Promise.all(Object.entries(conocidos).map(async ([ruta, sha]) => {
     const { content } = await pedir(cuenta, `/git/blobs/${sha}`);
     const bytes = Uint8Array.from(atob(content.replace(/\s/g, "")), (c) => c.charCodeAt(0));
-    return [ruta, esImagen(ruta) ? bytes : new TextDecoder().decode(bytes)];
+    return [ruta, esBinario(ruta) ? bytes : new TextDecoder().decode(bytes)];
   })));
   return { archivos, conocidos };
 }

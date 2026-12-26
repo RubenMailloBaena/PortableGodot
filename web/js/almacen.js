@@ -1,6 +1,6 @@
 // Guardado en IndexedDB: un único almacén clave → valor.
-// Claves: "archivos" (los textos del proyecto), "archivo:ruta" (cada imagen), "github" (la copia, ver vista_copia.js), "memoria"
-// y "prueba3d" (último resultado de cada test) y "script" (de la primera versión, que solo tenía uno).
+// Claves: "archivos" (los textos del proyecto), "archivo:ruta" (cada imagen o sonido),
+// "github" (la copia, ver vista_copia.js), "memoria" y "prueba3d" (último resultado de cada test) y "script" (de la primera versión, que solo tenía uno).
 
 const BASE = "phonegodot";
 const ALMACEN = "datos";
@@ -42,8 +42,8 @@ export const leer = (clave) => transaccion("readonly", (a) => a.get(clave));
 export const guardar = (clave, valor) => transaccion("readwrite", (a) => a.put(valor, clave));
 
 // ---------- Proyecto ----------
-// Los textos van juntos y se escriben enteros en cada cambio. Las imágenes, cada una en su
-// entrada, y solo se escriben cuando son nuevas.
+// Los textos van juntos y se escriben enteros en cada cambio. Las imágenes y los sonidos, cada uno en su
+// entrada, y solo se escriben cuando son nuevos.
 
 const ARCHIVO = "archivo:";
 let guardadas = new Map(); // Ruta → bytes que ya están en la base.
@@ -61,11 +61,11 @@ export async function leerProyecto() {
 export async function guardarProyecto(archivos) {
   const esTexto = ([, contenido]) => typeof contenido === "string";
   const textos = Object.fromEntries(Object.entries(archivos).filter(esTexto));
-  const imagenes = new Map(Object.entries(archivos).filter((a) => !esTexto(a)));
+  const binarios = new Map(Object.entries(archivos).filter((a) => !esTexto(a)));
   await transaccion("readwrite", (a) => {
-    for (const [ruta, bytes] of imagenes) if (guardadas.get(ruta) !== bytes) a.put(bytes, ARCHIVO + ruta);
-    for (const ruta of guardadas.keys()) if (!imagenes.has(ruta)) a.delete(ARCHIVO + ruta);
+    for (const [ruta, bytes] of binarios) if (guardadas.get(ruta) !== bytes) a.put(bytes, ARCHIVO + ruta);
+    for (const ruta of guardadas.keys()) if (!binarios.has(ruta)) a.delete(ARCHIVO + ruta);
     return a.put(textos, "archivos");
   });
-  guardadas = imagenes;
+  guardadas = binarios;
 }

@@ -6,7 +6,7 @@
 // valor tal como lo escribe Godot ("Vector2(1, 2)"), sin interpretarlo. La excepción son
 // los recursos propios de la escena (una forma de colisión), que son { tipo, props }.
 //
-// Una imagen del proyecto es { tipo: "Texture2D", ruta }.
+// Una imagen o un sonido del proyecto es { tipo, ruta }; por ejemplo, tipo "Texture2D".
 //
 // Un nodo que es una copia de otra escena lleva además { instancia, base, guion }: la ruta
 // de esa escena y las propiedades y el script que toma de ella. Su tipo también sale de allí.
@@ -15,7 +15,7 @@
 // sus grupos, en `otros`, y el uid de la escena en la raíz. Lo que no se sabría conservar es
 // un error: mejor no abrir una escena que estropearla.
 
-import { esImagen } from "./imagenes.js";
+import { esBinario, tipoDe } from "./recursos.js";
 
 export const comillas = (t) => `"${t.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 export const sinComillas = (t) => t.slice(1, -1).replace(/\\(.)/gs, "$1");
@@ -80,9 +80,9 @@ export function leerTscn(texto, original) {
   const enlazar = (props) => {
     for (const [clave, valor] of Object.entries(props)) {
       const id = valor.match(/^SubResource\("(.+)"\)$/)?.[1];
-      const imagen = recursos[valor.match(/^ExtResource\("(.+)"\)$/)?.[1]];
+      const archivo = recursos[valor.match(/^ExtResource\("(.+)"\)$/)?.[1]];
       if (id) props[clave] = propios[id];
-      else if (imagen && esImagen(imagen)) props[clave] = { tipo: "Texture2D", ruta: imagen };
+      else if (archivo && esBinario(archivo)) props[clave] = { tipo: tipoDe(archivo), ruta: archivo };
       else if (/\b(Ext|Sub)Resource\(/.test(valor.replace(/"(?:[^"\\]|\\.)*"/gs, '""'))) {
         throw new Error(`usa un recurso que aún no se admite (${clave})`);
       }
@@ -150,7 +150,7 @@ export function escribirTscn(raiz, carpeta = "res://") {
   let subrecursos = "";
   let nodos = "";
   const escribirValor = (valor) => (typeof valor !== "object" ? valor
-    : valor.ruta ? externo(valor.tipo, valor.ruta, "res://") // Las imágenes no cambian de carpeta.
+    : valor.ruta ? externo(valor.tipo, valor.ruta, "res://") // Imágenes y sonidos no cambian de carpeta.
       : `SubResource("${idDe(valor)}")`);
   const escribirProps = (props) => Object.entries(props).map(([clave, valor]) => `${clave} = ${escribirValor(valor)}\n`).join("");
   const idDe = (recurso) => {
