@@ -1,57 +1,23 @@
 // Pestaña Escena: árbol de nodos y sus acciones.
-import { CREABLES, HABITUALES, icono } from "./clases.js";
+import { CREABLES, HABITUALES, hereda, icono } from "./clases.js";
 import * as escena from "./escena.js";
 import { abrirHoja, elemento, fila, pedirTexto } from "./hojas.js";
 import { plantillaScript } from "./proyecto.js";
-import { escribirTscn, leerTscn } from "./tscn.js";
-
-const MAX_HISTORIAL = 50;
 
 /**
+ * @param {ReturnType<import("./documento.js").crearDocumento>} doc
  * @param {{
- *   arbol: HTMLElement, acciones: HTMLElement, texto: string,
+ *   arbol: HTMLElement, acciones: HTMLElement,
  *   scripts: () => string[],
- *   alCambiar: (tscn: string) => void,
  *   crearScript: (ruta: string, texto: string) => void,
  *   abrirScript: (ruta: string) => void,
  * }} opciones
  */
-export function crearVistaEscena({ arbol, acciones, texto, scripts, alCambiar, crearScript, abrirScript }) {
-  let raiz = leerTscn(texto);
-  let elegido = raiz;
-  let actual = texto; // La escena tal como está guardada.
-  const pasado = [];
-  const futuro = [];
-
-  // ---------- Cambios, deshacer y rehacer ----------
-
-  function cambio() {
-    const nuevo = escribirTscn(raiz);
-    if (nuevo !== actual) {
-      pasado.push(actual);
-      if (pasado.length > MAX_HISTORIAL) pasado.shift();
-      futuro.length = 0;
-      actual = nuevo;
-      alCambiar(actual);
-    }
-    pintar();
-  }
-
-  function viajar(desde, hacia) {
-    if (!desde.length) return;
-    hacia.push(actual);
-    actual = desde.pop();
-    const ruta = escena.rutaDe(raiz, elegido);
-    raiz = leerTscn(actual);
-    elegido = escena.buscarRuta(raiz, ruta) ?? raiz;
-    alCambiar(actual);
-    pintar();
-  }
-
+export function crearVistaEscena(doc, { arbol, acciones, scripts, crearScript, abrirScript }) {
   // ---------- Acciones ----------
 
   function anadir() {
-    const padre = elegido;
+    const padre = doc.elegido;
     const lista = elemento("div", { className: "lista" });
     const buscador = elemento("input", { type: "search", placeholder: "Buscar entre todos los nodos", autocomplete: "off", spellcheck: false });
     buscador.setAttribute("autocapitalize", "off");
@@ -59,9 +25,14 @@ export function crearVistaEscena({ arbol, acciones, texto, scripts, alCambiar, c
     buscador.setAttribute("aria-label", "Buscar nodo");
     const opcion = (clase) => fila(clase, clase, () => {
       cerrar();
-      elegido = escena.crearNodo(clase);
-      escena.anadir(padre, elegido);
-      cambio();
+      const nodo = escena.crearNodo(clase);
+      if (hereda(clase, "Control") && !hereda(padre.tipo, "Container")) {
+        // Como el editor de Godot: 40 × 40, para que un ColorRect nuevo se vea.
+        Object.assign(nodo.props, { offset_right: "40.0", offset_bottom: "40.0" });
+      }
+      escena.anadir(padre, nodo);
+      doc.elegir(nodo);
+      doc.cambio();
     });
     const seccion = (titulo, clases) =>
       clases.length ? [elemento("h3", { textContent: titulo }), ...clases.map(opcion)] : [];
@@ -80,21 +51,21 @@ export function crearVistaEscena({ arbol, acciones, texto, scripts, alCambiar, c
   }
 
   async function renombrar() {
-    const nodo = elegido;
+    const nodo = doc.elegido;
     const nombre = escena.limpiarNombre(await pedirTexto("Renombrar nodo", nodo.nombre, "Aceptar") ?? "");
     if (!nombre) return;
-    nodo.nombre = escena.nombreLibre(escena.padreDe(raiz, nodo), nombre, nodo);
-    cambio();
+    nodo.nombre = escena.nombreLibre(escena.padreDe(doc.raiz, nodo), nombre, nodo);
+    doc.cambio();
   }
 
   function mover() {
-    const nodo = elegido;
-    const actualPadre = escena.padreDe(raiz, nodo);
+    const nodo = doc.elegido;
+    const actualPadre = escena.padreDe(doc.raiz, nodo);
     // La hoja tapa parte del árbol: la posición se dice con palabras.
     const posicion = elemento("p");
     const desplazar = (paso) => () => {
-      escena.desplazar(raiz, nodo, paso);
-      cambio();
+      escena.desplazar(doc.raiz, nodo, paso);
+      doc.cambio();
       actualizar();
     };
     const subir = fila("MoveUp", "Subir", desplazar(-1));
@@ -107,16 +78,16 @@ export function crearVistaEscena({ arbol, acciones, texto, scripts, alCambiar, c
       bajar.disabled = i === hijos.length - 1;
     };
     actualizar();
-    const destinos = [...escena.recorrer(raiz)]
+    const destinos = [...escena.recorrer(doc.raiz)]
       .filter(({ nodo: n }) => n !== actualPadre && !escena.contiene(nodo, n));
     const lista = elemento("div", { className: "lista" }, subir, bajar);
     if (destinos.length) lista.append(elemento("h3", { textContent: "Meter dentro de" }));
     for (const { nodo: destino, nivel } of destinos) {
       const boton = fila(destino.tipo, destino.nombre, () => {
         cerrar();
-        escena.quitar(raiz, nodo);
+        escena.quitar(doc.raiz, nodo);
         escena.anadir(destino, nodo);
-        cambio();
+        doc.cambio();
       });
       boton.style.paddingLeft = `${12 + nivel * 20}px`;
       lista.append(boton);
@@ -125,21 +96,21 @@ export function crearVistaEscena({ arbol, acciones, texto, scripts, alCambiar, c
   }
 
   function duplicar() {
-    elegido = escena.duplicar(raiz, elegido);
-    cambio();
+    doc.elegir(escena.duplicar(doc.raiz, doc.elegido));
+    doc.cambio();
   }
 
   function borrar() {
-    elegido = escena.quitar(raiz, elegido);
-    cambio();
+    doc.elegir(escena.quitar(doc.raiz, doc.elegido));
+    doc.cambio();
   }
 
   function script() {
-    const nodo = elegido;
+    const nodo = doc.elegido;
     const asignar = (ruta) => {
       cerrar();
       nodo.script = ruta;
-      cambio();
+      doc.cambio();
     };
     const lista = elemento("div", { className: "lista" });
     if (nodo.script) {
@@ -157,7 +128,7 @@ export function crearVistaEscena({ arbol, acciones, texto, scripts, alCambiar, c
       for (let n = 2; scripts().includes(ruta); n++) ruta = `${base}_${n}.gd`;
       crearScript(ruta, plantillaScript(nodo.tipo));
       nodo.script = ruta;
-      cambio();
+      doc.cambio();
       abrirScript(ruta);
     }));
     const otros = scripts().filter((s) => s !== nodo.script);
@@ -178,17 +149,17 @@ export function crearVistaEscena({ arbol, acciones, texto, scripts, alCambiar, c
   boton("Script", "Script", script);
   boton("Renombrar", "Rename", renombrar);
   const noEnRaiz = [boton("Mover", "Reparent", mover), boton("Duplicar", "Duplicate", duplicar), boton("Borrar", "Remove", borrar)];
-  const bDeshacer = boton("Deshacer", "UndoRedo", () => viajar(pasado, futuro));
-  const bRehacer = boton("Rehacer", "UndoRedo", () => viajar(futuro, pasado), "rehacer");
+  const bDeshacer = boton("Deshacer", "UndoRedo", doc.deshacer);
+  const bRehacer = boton("Rehacer", "UndoRedo", doc.rehacer, "rehacer");
 
   function pintar() {
-    arbol.replaceChildren(...[...escena.recorrer(raiz)].map(({ nodo, nivel }) => {
+    arbol.replaceChildren(...[...escena.recorrer(doc.raiz)].map(({ nodo, nivel }) => {
       const nombre = elemento("button", {
         className: "nombre",
-        onclick: () => { elegido = nodo; pintar(); },
+        onclick: () => doc.elegir(nodo),
       }, icono(nodo.tipo), elemento("span", { textContent: nodo.nombre }));
-      nombre.setAttribute("aria-pressed", nodo === elegido);
-      const linea = elemento("div", { className: nodo === elegido ? "nodo elegido" : "nodo" }, nombre);
+      nombre.setAttribute("aria-pressed", nodo === doc.elegido);
+      const linea = elemento("div", { className: nodo === doc.elegido ? "nodo elegido" : "nodo" }, nombre);
       linea.style.setProperty("--nivel", nivel);
       if (nodo.script) {
         const abrir = elemento("button", { className: "abrir-script", onclick: () => abrirScript(nodo.script) }, icono("Script"));
@@ -198,10 +169,11 @@ export function crearVistaEscena({ arbol, acciones, texto, scripts, alCambiar, c
       return linea;
     }));
     arbol.querySelector(".elegido").scrollIntoView({ block: "nearest" });
-    for (const b of noEnRaiz) b.disabled = elegido === raiz;
-    bDeshacer.disabled = !pasado.length;
-    bRehacer.disabled = !futuro.length;
+    for (const b of noEnRaiz) b.disabled = doc.elegido === doc.raiz;
+    bDeshacer.disabled = !doc.puedeDeshacer;
+    bRehacer.disabled = !doc.puedeRehacer;
   }
 
+  doc.alCambiar(pintar);
   pintar();
 }

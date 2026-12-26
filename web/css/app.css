@@ -92,6 +92,52 @@ main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; 
 }
 .rehacer .icono { transform: scaleX(-1); }
 
+/* ---------- Inspector ---------- */
+.cabecera { display: flex; gap: 6px; align-items: center; }
+.cabecera .nombre { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding-left: 6px; font-weight: 600; }
+.cabecera .nombre span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cabecera small { display: block; color: var(--tenue); font-weight: 400; }
+.propiedades { flex: 1; min-height: 0; overflow: auto; border-radius: 10px; background: var(--hueco); }
+.propiedades h3 {
+  position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 12px;
+  display: flex; align-items: center; gap: 8px; font-size: 14px; background: var(--boton);
+}
+.propiedades summary { padding: 13px 12px; font-weight: 600; color: var(--tenue); border-top: 1px solid var(--linea); }
+.propiedad {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
+  min-height: 52px; padding: 4px 12px; border-top: 1px solid var(--linea);
+}
+details > .propiedad { padding-left: 22px; }
+.propiedad .etiqueta { flex: 1; min-width: 30%; }
+.propiedad small { color: var(--tenue); }
+.propiedad.sin-campo .etiqueta { color: var(--tenue); }
+.propiedad.ancha > :last-child { flex: 1 0 100%; margin-bottom: 6px; }
+.propiedad input, .propiedad select, .propiedad textarea { min-height: 44px; min-width: 0; background: var(--fondo); font: 16px system-ui, sans-serif; }
+.propiedad textarea { flex: none; width: 100%; white-space: pre-wrap; }
+.propiedad input[type=checkbox] { flex: none; width: 28px; height: 28px; min-height: 0; margin: 8px; accent-color: var(--acento); }
+button.restaurar { flex: 0 0 44px; min-height: 40px; background: none; }
+.numero { display: flex; width: 150px; min-width: 0; }
+.numero input { flex: 1; width: 0; }
+.numero input:not(:only-child) { border-radius: 10px 0 0 10px; }
+.numero button { flex: 0 0 38px; min-height: 44px; border-radius: 0 10px 10px 0; }
+.partes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.partes > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.partes .numero { flex: 1; width: auto; }
+.eje { flex: none; font-weight: 600; color: var(--tenue); }
+.eje-x { color: #ff8f84; }
+.eje-y { color: #a5e35c; }
+.bits { display: flex; flex-wrap: wrap; gap: 6px; }
+.bits button { flex: 0 0 auto; min-height: 40px; padding: 0 12px; font-weight: 400; font-size: 14px; }
+.bits.capas { display: grid; grid-template-columns: repeat(8, 1fr); }
+.bits.capas button { padding: 0; }
+.bits button[aria-pressed=true] { background: var(--acento); color: var(--sobre-color); }
+.color { display: flex; align-items: center; gap: 10px; }
+.color input[type=color] { flex: 0 0 72px; padding: 4px; }
+.color input[type=range] { flex: 1; padding: 0; background: none; accent-color: var(--acento); }
+.cifra { flex: 0 0 52px; text-align: right; font-variant-numeric: tabular-nums; }
+.recurso { border-left: 3px solid var(--acento); border-radius: 6px; background: var(--linea); }
+.recurso p { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; font-weight: 600; }
+
 /* ---------- Script ---------- */
 #sin-scripts { margin: 0; padding: 16px; color: var(--tenue); }
 textarea {

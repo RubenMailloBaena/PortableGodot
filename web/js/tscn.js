@@ -3,10 +3,11 @@
 // Escena en memoria: el nodo raíz. Cada nodo es
 //   { nombre, tipo, script, props, hijos }
 // donde script es una ruta ("principal.gd") o null, y props guarda el texto de cada
-// valor tal como lo escribe Godot ("Vector2(1, 2)"), sin interpretarlo.
+// valor tal como lo escribe Godot ("Vector2(1, 2)"), sin interpretarlo. La excepción son
+// los recursos propios de la escena (una forma de colisión), que son { tipo, props }.
 
-const comillas = (t) => `"${t.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
-const sinComillas = (t) => t.slice(1, -1).replace(/\\(.)/gs, "$1");
+export const comillas = (t) => `"${t.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+export const sinComillas = (t) => t.slice(1, -1).replace(/\\(.)/gs, "$1");
 
 /** Avanza desde i hasta el primer carácter que cumpla `fin`, sin contar los que
  *  estén dentro de textos entre comillas o de (), [] y {}. */
@@ -61,11 +62,22 @@ function secciones(texto) {
 
 export function leerTscn(texto) {
   const recursos = {}; // id → ruta sin "res://"
+  const propios = {}; // id → { tipo, props }
+  // Godot escribe cada recurso antes de usarlo, así que ya está leído.
+  const enlazar = (props) => {
+    for (const [clave, valor] of Object.entries(props)) {
+      const id = valor.match(/^SubResource\("(.+)"\)$/)?.[1];
+      if (id) props[clave] = propios[id];
+    }
+    return props;
+  };
   let raiz = null;
   for (const { tipo, atributos, props } of secciones(texto)) {
     if (tipo === "gd_scene") continue;
     if (tipo === "ext_resource") {
       recursos[sinComillas(atributos.id)] = sinComillas(atributos.path).replace("res://", "");
+    } else if (tipo === "sub_resource") {
+      propios[sinComillas(atributos.id)] = { tipo: sinComillas(atributos.type), props: enlazar(props) };
     } else if (tipo === "node") {
       const { script, ...resto } = props;
       const id = script?.match(/^ExtResource\("(.+)"\)$/)?.[1];
@@ -73,7 +85,7 @@ export function leerTscn(texto) {
         nombre: sinComillas(atributos.name),
         tipo: sinComillas(atributos.type),
         script: id ? recursos[id] : null,
-        props: resto,
+        props: enlazar(resto),
         hijos: [],
       };
       if (!atributos.parent) {
@@ -95,7 +107,20 @@ export function leerTscn(texto) {
 
 export function escribirTscn(raiz) {
   const scripts = [];
+  const propios = new Map(); // recurso → id
+  let subrecursos = "";
   let nodos = "";
+  const escribirProps = (props) => Object.entries(props).map(([clave, valor]) =>
+    `${clave} = ${typeof valor === "object" ? `SubResource("${idDe(valor)}")` : valor}\n`).join("");
+  const idDe = (recurso) => {
+    if (!propios.has(recurso)) {
+      const dentro = escribirProps(recurso.props); // Antes, los recursos que usa este.
+      const id = `${recurso.tipo}_${propios.size + 1}`;
+      propios.set(recurso, id);
+      subrecursos += `\n[sub_resource type=${comillas(recurso.tipo)} id="${id}"]\n${dentro}`;
+    }
+    return propios.get(recurso);
+  };
   const visitar = (nodo, padre) => {
     nodos += `\n[node name=${comillas(nodo.nombre)} type=${comillas(nodo.tipo)}`;
     nodos += padre === null ? "]\n" : ` parent=${comillas(padre)}]\n`;
@@ -103,12 +128,12 @@ export function escribirTscn(raiz) {
       if (!scripts.includes(nodo.script)) scripts.push(nodo.script);
       nodos += `script = ExtResource("${scripts.indexOf(nodo.script) + 1}")\n`;
     }
-    for (const [clave, valor] of Object.entries(nodo.props)) nodos += `${clave} = ${valor}\n`;
+    nodos += escribirProps(nodo.props);
     const ruta = padre === null ? "." : padre === "." ? nodo.nombre : `${padre}/${nodo.nombre}`;
     for (const hijo of nodo.hijos) visitar(hijo, ruta);
   };
   visitar(raiz, null);
   const recursos = scripts.map((s, i) =>
     `[ext_resource type="Script" path=${comillas("res://" + s)} id="${i + 1}"]\n`).join("");
-  return `[gd_scene format=3]\n${recursos && "\n" + recursos}${nodos}`;
+  return `[gd_scene format=3]\n${recursos && "\n" + recursos}${subrecursos}${nodos}`;
 }

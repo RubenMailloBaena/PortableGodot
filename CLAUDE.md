@@ -11,23 +11,28 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 
 1. Prueba técnica: hecha. En el iPhone aguantó 20 Play seguidos y 260-325 texturas de
    1024×1024 (1040-1300 MB) antes de cerrarse. Presupuesto prudente: 300-400 MB por juego.
-2. Árbol de nodos y varios scripts: hecho. SIGUIENTE: inspector de propiedades, sacando
-   de ClassDB las propiedades, tipos, límites y valores por defecto (probado: funciona).
-3. Vista 2D táctil. 4. Varias escenas y copia en GitHub. 5. Imágenes y sonidos (incierto:
+2. Árbol de nodos, varios scripts e inspector de propiedades: hecho.
+3. SIGUIENTE: vista 2D táctil. 4. Varias escenas y copia en GitHub. 5. Imágenes y sonidos (incierto:
    importar es tarea del editor de Godot, que aquí no está). 6. Señales, animaciones, tilemaps.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
 - El proyecto son archivos de Godot de verdad (`principal.tscn` y varios `.gd`), guardados
   en IndexedDB como un objeto ruta → texto. En el PC deben poder abrirse con Godot.
-- `js/app.js` coordina la interfaz; `js/vista_escena.js` es el árbol y sus acciones, sobre
-  las operaciones de `js/escena.js`; `js/hojas.js`, los diálogos.
+- `js/app.js` coordina la interfaz. `js/documento.js` es la escena abierta (árbol, nodo
+  elegido e historial), que comparten las pestañas Escena (`js/vista_escena.js`, sobre las
+  operaciones de `js/escena.js`) e Inspector. `js/hojas.js`, los diálogos.
+- Inspector: `js/vista_inspector.js` dibuja, `js/propiedades.js` dice qué propiedades hay
+  (y lee los `@export`), `js/campos.js` crea el campo de cada tipo, `js/valores.js` convierte
+  valores y texto, y `js/control.js` traduce posición y anclas de los Control a `offset_*`.
+- Las propiedades se guardan en el orden de Godot (`ordenar`): al cargar, el orden importa.
 - `js/tscn.js` lee y escribe escenas. Guarda el valor de cada propiedad como texto, sin
-  interpretarlo. Deshacer funciona guardando el texto de la escena entera.
+  interpretarlo; los recursos propios (formas de colisión) son `{ tipo, props }`. Deshacer funciona guardando el texto de la escena entera.
 - `js/proyecto.js` añade `project.godot` y la caché de `class_name`; `js/pck.js` empaqueta
   todo en un `.pck` (formato 4, sin cifrar).
-- `datos/clases.json` (nodos) sale del motor con `herramientas/generar_clases.html`, e
-  `iconos.json` del repositorio de Godot con `herramientas/generar_iconos.py`.
+- `datos/clases.json` y `propiedades.json` salen del motor: `herramientas/generar_clases.html`
+  (con el servidor en marcha, abrir `/__clases.html`). No se editan a mano.
+  `iconos.json` sale del repositorio de Godot con `herramientas/generar_iconos.py`.
 - `js/ejecutor.js` crea un iframe con `juego.html` por cada Play y lo destruye en Stop,
   para liberar memoria. Se comunican con `postMessage`.
 - `js/memoria.js`: cada textura espera a que su número esté guardado en IndexedDB.

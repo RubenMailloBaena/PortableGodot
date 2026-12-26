@@ -16,7 +16,9 @@ ARBOL = f"https://api.github.com/repos/godotengine/godot/git/trees/{VERSION}?rec
 DATOS = Path(__file__).resolve().parent.parent / "web" / "datos"
 # Iconos de los botones de la interfaz.
 INTERFAZ = ["Add", "Script", "ScriptCreate", "ScriptRemove", "Rename", "Reparent", "Duplicate",
-            "Remove", "UndoRedo", "MoveUp", "MoveDown", "GuiTabMenuHl", "PackedScene", "Output"]
+            "Remove", "UndoRedo", "MoveUp", "MoveDown", "GuiTabMenuHl", "ReloadSmall"]
+# Recursos que se crean desde el inspector.
+RECURSOS = [c for c, d in json.loads((DATOS / "propiedades.json").read_text("utf-8")).items() if "padre" in d]
 
 
 def abrir(url):
@@ -37,7 +39,7 @@ def bajar(nombre):
 
 clases = json.loads((DATOS / "clases.json").read_text("utf-8"))
 with ThreadPoolExecutor(8) as grupo:
-    iconos = dict(grupo.map(bajar, sorted({*clases, *INTERFAZ})))
+    iconos = dict(grupo.map(bajar, sorted({*clases, *INTERFAZ, *RECURSOS})))
 print("Interfaz sin icono:", [n for n in INTERFAZ if not iconos[n]])
 print("Nodos sin icono:", [n for n in clases if not iconos[n]])
 lineas = [f"{json.dumps(n)}: {json.dumps(s)}" for n, s in iconos.items() if s]

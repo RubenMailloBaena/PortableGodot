@@ -1,11 +1,13 @@
 import { guardar, leer } from "./almacen.js";
 import { icono } from "./clases.js";
+import { crearDocumento } from "./documento.js";
 import { ejecutar } from "./ejecutor.js";
 import { abrirHoja, elemento, fila } from "./hojas.js";
 import { MB_POR_TEXTURA, MAXIMO, SCRIPT_MEMORIA } from "./memoria.js";
 import { crearPanel } from "./panel.js";
 import { archivosIniciales, empaquetar, ESCENA } from "./proyecto.js";
 import { crearVistaEscena } from "./vista_escena.js";
+import { crearVistaInspector } from "./vista_inspector.js";
 
 const $ = (id) => document.getElementById(id);
 const codigo = $("codigo");
@@ -24,11 +26,13 @@ addEventListener("unhandledrejection", (e) => escribir("[app] " + mensaje(e.reas
 
 // ---------- Pestañas ----------
 
-const VISTAS = ["escena", "script", "salida"];
+const VISTAS = ["escena", "inspector", "script", "salida"];
 const boton = (vista) => document.querySelector(`nav [data-vista=${vista}]`);
 let vistaActual = "escena";
+let inspector = null;
 
 function mostrarVista(vista) {
+  soltarCampo();
   vistaActual = vista;
   for (const v of VISTAS) {
     $(`vista-${v}`).hidden = v !== vista;
@@ -36,6 +40,12 @@ function mostrarVista(vista) {
   }
   boton(vista).setAttribute("aria-current", "page");
   if (vista === "salida") boton("salida").classList.remove("con-errores");
+  if (vista === "inspector") inspector?.pintar(); // El script puede tener @export nuevos.
+}
+
+/** Cierra el teclado. De paso, el campo que se estaba editando guarda su valor. */
+function soltarCampo() {
+  document.activeElement?.blur();
 }
 for (const v of VISTAS) boton(v).addEventListener("click", () => mostrarVista(v));
 
@@ -124,7 +134,6 @@ function esRuidoDeCierre(texto) {
 }
 
 function iniciar(proyecto, alRecibir) {
-  codigo.blur(); // Cierra el teclado.
   panel.limpiar();
   huboErrores = parando = ruido = false;
   boton("salida").classList.remove("con-errores");
@@ -139,6 +148,7 @@ function iniciar(proyecto, alRecibir) {
 }
 
 $("play").addEventListener("click", () => {
+  soltarCampo(); // Antes de empaquetar, para incluir lo último que se ha escrito.
   guardarProyecto();
   iniciar(archivos, (tipo) => {
     if (tipo === "arrancado") estado("En marcha");
@@ -300,15 +310,15 @@ async function empezar() {
     mostrarVista("salida");
     return;
   }
-  crearVistaEscena({
+  const doc = crearDocumento(archivos[ESCENA], (tscn) => {
+    archivos[ESCENA] = tscn;
+    guardarProyecto();
+  });
+  inspector = crearVistaInspector($("vista-inspector"), doc, (ruta) => archivos[ruta] ?? "");
+  crearVistaEscena(doc, {
     arbol: $("arbol"),
     acciones: $("acciones"),
-    texto: archivos[ESCENA],
     scripts,
-    alCambiar(tscn) {
-      archivos[ESCENA] = tscn;
-      guardarProyecto();
-    },
     crearScript(ruta, texto) {
       archivos[ruta] = texto;
       guardarProyecto();

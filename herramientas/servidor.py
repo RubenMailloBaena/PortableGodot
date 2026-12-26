@@ -27,12 +27,15 @@ class Manejador(SimpleHTTPRequestHandler):
     }
 
     def do_PUT(self):
-        # Único archivo que se puede escribir: el que crea generar_clases.html.
+        # Lo único que se puede escribir: los datos que crea generar_clases.html.
         if self.path != "/__clases":
             return self.send_error(405)
-        clases = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        lineas = [f"{json.dumps(c)}: {json.dumps(d)}" for c, d in sorted(clases.items())]
-        (RAIZ / "datos" / "clases.json").write_text("{\n" + ",\n".join(lineas) + "\n}\n", "utf-8", newline="\n")
+        datos = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        for nombre in ("clases", "propiedades"):
+            lineas = [f"{json.dumps(c)}: {json.dumps(d, ensure_ascii=False, separators=(',', ':'))}"
+                      for c, d in sorted(datos[nombre].items())]
+            texto = "{\n" + ",\n".join(lineas) + "\n}\n"
+            (RAIZ / "datos" / f"{nombre}.json").write_text(texto, "utf-8", newline="\n")
         self.send_response(204)
         self.end_headers()
 

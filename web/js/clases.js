@@ -1,11 +1,11 @@
 // Catálogo de nodos (sacado del motor) e iconos oficiales del editor de Godot.
 
-const leer = async (ruta) => {
+export const leerDatos = async (ruta) => {
   const r = await fetch(ruta);
   if (!r.ok) throw new Error(`No se pudo cargar ${ruta}`);
   return r.json();
 };
-const [clases, iconos] = await Promise.all([leer("datos/clases.json"), leer("datos/iconos.json")]);
+const [clases, iconos] = await Promise.all([leerDatos("datos/clases.json"), leerDatos("datos/iconos.json")]);
 
 export function hereda(clase, base) {
   for (let c = clase; c; c = clases[c]?.[0]) if (c === base) return true;

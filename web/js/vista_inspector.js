@@ -1,0 +1,254 @@
+// Pestaña Inspector: las propiedades del nodo elegido.
+import { crearCampo, unidadDe } from "./campos.js";
+import { hereda, icono } from "./clases.js";
+import * as control from "./control.js";
+import { padreDe } from "./escena.js";
+import { abrirHoja, elemento, fila } from "./hojas.js";
+import { exportadas, ordenar, porDefecto, recursosPara, seccionesDe } from "./propiedades.js";
+import { sonIguales, T } from "./valores.js";
+
+const ORIGEN = "inspector";
+
+/**
+ * @param {HTMLElement} contenedor
+ * @param {ReturnType<import("./documento.js").crearDocumento>} doc
+ * @param {(ruta: string) => string} leerScript
+ */
+export function crearVistaInspector(contenedor, doc, leerScript) {
+  // Grupos desplegados. Se recuerdan al cambiar de nodo.
+  const abiertos = new Set(["Node2D/Transform", "Control/Layout", "Control/Layout / Transform"]);
+  let filas = []; // Para refrescar los valores sin volver a dibujar (y sin cerrar el teclado).
+
+  const cabecera = elemento("div", { className: "cabecera" });
+  const filtro = elemento("input", { type: "search", placeholder: "Filtrar propiedades", autocomplete: "off", spellcheck: false });
+  filtro.setAttribute("autocapitalize", "off");
+  filtro.setAttribute("autocorrect", "off");
+  filtro.setAttribute("aria-label", "Filtrar propiedades");
+  const lista = elemento("div", { className: "propiedades" });
+  contenedor.replaceChildren(cabecera, filtro, lista);
+
+  // Tocar un botón no siempre quita el foco al campo que se está editando (en iOS, casi
+  // nunca): se suelta antes, para que guarde su valor y no se pierda.
+  contenedor.addEventListener("click", (e) => {
+    const campo = document.activeElement;
+    if (!contenedor.contains(campo) || campo.contains(e.target)) return;
+    const esSuSigno = e.target.closest(".numero")?.contains(campo);
+    if (!esSuSigno && e.target.closest("button, select, summary, input")) campo.blur();
+  }, true);
+
+  const nombreNodo = elemento("div", { className: "nombre" });
+  const botonIcono = (nombre, texto, accion, clase = "") => {
+    const b = elemento("button", { onclick: accion, className: `cuadrado ${clase}` }, icono(nombre));
+    b.setAttribute("aria-label", texto);
+    return b;
+  };
+  const deshacer = botonIcono("UndoRedo", "Deshacer", doc.deshacer);
+  const rehacer = botonIcono("UndoRedo", "Rehacer", doc.rehacer, "rehacer");
+  cabecera.append(nombreNodo, deshacer, rehacer);
+
+  // ---------- Una propiedad ----------
+
+  /** `acceso` = { leer(), poner(texto), quitar(), cambiada() } sobre un valor de `objeto`. */
+  function crearFila(objeto, p, acceso) {
+    const guardar = (texto) => {
+      acceso.poner(texto);
+      ordenar(objeto);
+      doc.cambio(ORIGEN);
+    };
+    const campo = crearCampo(p, guardar);
+    const unidad = unidadDe(p);
+    const nombre = elemento("span", { className: "etiqueta", textContent: p.etiqueta });
+    if (unidad) nombre.append(elemento("small", { textContent: ` ${unidad}` }));
+    if (p.nota) nombre.append(elemento("small", { textContent: ` ${p.nota}` }));
+    const restaurar = botonIcono("ReloadSmall", `Restaurar ${p.etiqueta}`, () => {
+      acceso.quitar();
+      doc.cambio(ORIGEN);
+    }, "restaurar");
+    const f = elemento("div", { className: "propiedad" }, nombre);
+    f.dataset.busqueda = `${p.nombre} ${p.etiqueta}`.toLowerCase();
+    if (campo) {
+      f.classList.toggle("ancha", Boolean(campo.ancho));
+      f.append(restaurar, campo.elemento);
+    } else {
+      f.classList.add("sin-campo");
+      f.append(elemento("small", { textContent: "Todavía no se edita aquí" }));
+    }
+    const refrescar = () => {
+      campo?.mostrar(acceso.leer());
+      restaurar.hidden = !acceso.cambiada();
+    };
+    refrescar();
+    filas.push(refrescar);
+    return f;
+  }
+
+  /** Acceso a una propiedad normal: si queda igual que por defecto, no se guarda. */
+  const accesoNormal = (objeto, p) => {
+    const defecto = p.defecto ?? porDefecto(objeto.tipo, p.nombre);
+    return {
+      leer: () => objeto.props[p.nombre] ?? defecto,
+      poner(texto) {
+        if (sonIguales(p.tipo, texto, defecto)) delete objeto.props[p.nombre];
+        else objeto.props[p.nombre] = texto;
+      },
+      quitar: () => { delete objeto.props[p.nombre]; },
+      cambiada: () => p.nombre in objeto.props,
+    };
+  };
+
+  /** Recurso dentro del nodo, como la forma de una colisión. */
+  function filaRecurso(objeto, p) {
+    const actual = objeto.props[p.nombre];
+    const creables = recursosPara(p.texto);
+    const f = elemento("div", { className: "propiedad ancha" }, elemento("span", { className: "etiqueta", textContent: p.etiqueta }));
+    f.dataset.busqueda = `${p.nombre} ${p.etiqueta}`.toLowerCase();
+    if (typeof actual === "object") {
+      const quitar = botonIcono("Remove", `Quitar ${p.etiqueta}`, () => {
+        delete objeto.props[p.nombre];
+        doc.cambio();
+      }, "restaurar");
+      const dentro = elemento("div", { className: "recurso" },
+        elemento("p", {}, icono(actual.tipo), actual.tipo));
+      for (const seccion of seccionesDe(actual.tipo)) {
+        for (const q of seccion.props) dentro.append(crearPropiedad(actual, q));
+      }
+      f.append(quitar, dentro);
+    } else if (creables.length) {
+      f.append(elemento("button", {
+        textContent: "Vacío: tocar para crear",
+        onclick: () => {
+          const cerrar = abrirHoja(p.etiqueta, [elemento("div", { className: "lista" }, ...creables.map((tipo) =>
+            fila(tipo, tipo, () => {
+              cerrar();
+              objeto.props[p.nombre] = { tipo, props: {} };
+              ordenar(objeto);
+              doc.cambio();
+            })))]);
+        },
+      }));
+    } else {
+      f.classList.add("sin-campo");
+      f.classList.remove("ancha");
+      f.append(elemento("small", { textContent: "Todavía no se edita aquí" }));
+    }
+    return f;
+  }
+
+  const crearPropiedad = (objeto, p) =>
+    p.tipo === T.OBJECT ? filaRecurso(objeto, p) : crearFila(objeto, p, accesoNormal(objeto, p));
+
+  /** Position, Size y las anclas de un Control no son propiedades corrientes. */
+  function filaDeControl(nodo, p) {
+    const padre = padreDe(doc.raiz, nodo);
+    if (padre && hereda(padre.tipo, "Container")) {
+      // Lo coloca su contenedor: lo que se cambiara aquí no tendría efecto.
+      if (/^(anchor|offset_(left|top|right|bottom)|grow_|layout_mode|size$|position$)/.test(p.nombre)) return null;
+    }
+    if (p.nombre === "layout_mode") return null; // Lo escribe el ajuste de anclas.
+    if (p.nombre === "anchors_preset") {
+      return crearFila(nodo, p, {
+        leer: () => control.ajusteActual(nodo),
+        // Cambia qué filas hay, así que se vuelve a dibujar todo.
+        poner: (texto) => { control.aplicarAjuste(nodo, texto, Boolean(padre && hereda(padre.tipo, "Control"))); setTimeout(pintar); },
+        quitar: () => { control.aplicarAjuste(nodo, "0", false); setTimeout(pintar); },
+        cambiada: () => control.ajusteActual(nodo) !== "0",
+      });
+    }
+    if (p.nombre === "size" || p.nombre === "position") {
+      if (p.nombre === "size" ? !control.tieneTamano(nodo) : !control.tienePosicion(nodo)) return null;
+      return crearFila(nodo, p, {
+        leer: () => control.leerRect(nodo, p.nombre),
+        poner: (texto) => control.escribirRect(nodo, p.nombre, texto.match(/-?[\d.]+(?:e-?\d+)?/g).slice(-2).map(Number)),
+        quitar: () => control.escribirRect(nodo, p.nombre, [0, 0]),
+        cambiada: () => control.leerRect(nodo, p.nombre) !== "Vector2(0, 0)",
+      });
+    }
+    if (p.nombre.startsWith("anchor_")) {
+      // Al mover un ancla pueden aparecer o desaparecer Position y Size.
+      const acceso = accesoNormal(nodo, p);
+      return crearFila(nodo, p, { ...acceso,
+        poner: (texto) => { acceso.poner(texto); setTimeout(pintar); },
+        quitar: () => { acceso.quitar(); setTimeout(pintar); } });
+    }
+    return crearPropiedad(nodo, p);
+  }
+
+  // ---------- Dibujo ----------
+
+  function pintarSeccion(nodo, { titulo, icono: nombreIcono, props }) {
+    const seccion = elemento("section", {}, elemento("h3", {}, icono(nombreIcono), titulo));
+    const grupos = new Map();
+    for (const p of props) {
+      const f = hereda(nodo.tipo, "Control") ? filaDeControl(nodo, p) : crearPropiedad(nodo, p);
+      if (!f) continue;
+      if (!p.grupo) {
+        seccion.append(f);
+        continue;
+      }
+      if (!grupos.has(p.grupo)) {
+        const clave = `${titulo}/${p.grupo}`;
+        const detalles = elemento("details", { open: abiertos.has(clave) }, elemento("summary", { textContent: p.grupo }));
+        detalles.ontoggle = () => {
+          if (filtro.value) return; // Al filtrar se abren solos.
+          if (detalles.open) abiertos.add(clave);
+          else abiertos.delete(clave);
+        };
+        detalles.dataset.clave = clave;
+        grupos.set(p.grupo, detalles);
+        seccion.append(detalles);
+      }
+      grupos.get(p.grupo).append(f);
+    }
+    return seccion;
+  }
+
+  function filtrar() {
+    const busqueda = filtro.value.trim().toLowerCase();
+    for (const f of lista.querySelectorAll(".propiedad")) {
+      // Las propiedades de un recurso se ven o se ocultan con él.
+      if (!f.parentElement.closest(".propiedad")) f.hidden = !f.dataset.busqueda.includes(busqueda);
+    }
+    for (const d of lista.querySelectorAll("details")) {
+      d.hidden = !d.querySelector(".propiedad:not([hidden])");
+      d.open = busqueda ? true : abiertos.has(d.dataset.clave);
+    }
+    for (const s of lista.querySelectorAll("section")) {
+      s.hidden = !s.querySelector(":scope > .propiedad:not([hidden]), :scope > details:not([hidden])");
+    }
+  }
+  filtro.oninput = filtrar;
+
+  let pintado = null;
+
+  function pintar() {
+    if (contenedor.hidden) return;
+    const nodo = doc.elegido;
+    const altura = pintado === nodo.nombre + nodo.tipo ? lista.scrollTop : 0;
+    pintado = nodo.nombre + nodo.tipo;
+    filas = [];
+    nombreNodo.replaceChildren(icono(nodo.tipo),
+      elemento("span", {}, nodo.nombre, elemento("small", { textContent: nodo.tipo })));
+    const secciones = seccionesDe(nodo.tipo);
+    if (nodo.script) {
+      const props = exportadas(leerScript(nodo.script));
+      if (props.length) secciones.unshift({ titulo: nodo.script, icono: "Script", props });
+    }
+    lista.replaceChildren(...secciones.map((s) => pintarSeccion(nodo, s)));
+    filtrar();
+    lista.scrollTop = altura;
+    pintarHistorial();
+  }
+
+  function pintarHistorial() {
+    deshacer.disabled = !doc.puedeDeshacer;
+    rehacer.disabled = !doc.puedeRehacer;
+  }
+
+  doc.alCambiar((origen) => {
+    if (origen !== ORIGEN) return pintar();
+    for (const refrescar of filas) refrescar();
+    pintarHistorial();
+  });
+
+  return { pintar };
+}
