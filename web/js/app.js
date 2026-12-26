@@ -10,6 +10,7 @@ import { actualizarProyecto, archivosIniciales, empaquetar } from "./proyecto.js
 import { describirPaso, informe3D, PASOS, SCRIPT_3D } from "./prueba3d.js";
 import { crearVista } from "./vista.js";
 import { crearVistaArchivos } from "./vista_archivos.js";
+import { lineaDe } from "./senales.js";
 import { sonidosEn } from "./sonidos.js";
 import { abrirCopia } from "./vista_copia.js";
 import { avisosDeBorrado, crearVistaEscena } from "./vista_escena.js";
@@ -124,6 +125,14 @@ function abrirScript(ruta) {
   $("sin-scripts").hidden = Boolean(ruta);
   codigo.value = ruta ? archivos[ruta] : "";
   codigo.scrollTo(0, 0);
+}
+
+/** Abre un script por una de sus funciones. No enfoca el editor, para que no salga el teclado. */
+function abrirFuncion(ruta, funcion) {
+  abrirScript(ruta);
+  mostrarVista("script");
+  const alto = parseFloat(getComputedStyle(codigo).lineHeight);
+  codigo.scrollTop = (lineaDe(archivos[ruta], funcion) - 2) * alto;
 }
 $("archivo").addEventListener("change", (e) => abrirScript(e.target.value));
 $("borrar-script").append(icono("Remove"));
@@ -405,7 +414,13 @@ async function empezar() {
   }
   doc = crearDocumento(archivos, principalDe(archivos), guardarProyecto);
   recursos = crearVistaArchivos(archivos, guardarProyecto, cambiarArchivos, sinVista);
-  inspector = crearVistaInspector($("vista-inspector"), doc, archivos, recursos.elegir);
+  inspector = crearVistaInspector($("vista-inspector"), doc, archivos, recursos.elegir, {
+    abrir: abrirFuncion,
+    escribir(ruta, texto) {
+      archivos[ruta] = texto;
+      guardarProyecto();
+    },
+  });
   vista = crearVista($("vista-vista"), doc, archivos);
   crearVistaEscena(doc, {
     barra: $("escenas"),

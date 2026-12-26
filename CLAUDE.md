@@ -18,7 +18,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 5. Imágenes, sonidos (MP3 y WAV) y modelos `.glb`: hecha. En el
    iPhone el 3D aguanta unos 300 objetos a la vista con sombras, u 800 sin ellas, a 60 fps.
    Vista 3D táctil (ver, elegir, mover, rotar, escalar, cuadrícula): hecha.
-6. SIGUIENTE: señales, animaciones, tilemaps.
+6. Señales: hecho. SIGUIENTE: animaciones; después, tilemaps.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -56,6 +56,9 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Inspector: `js/vista_inspector.js` dibuja, `js/propiedades.js` dice qué propiedades hay
   (y lee los `@export`), `js/campos.js` crea el campo de cada tipo, `js/valores.js` convierte
   valores y texto, y `js/control.js` traduce posición y anclas de los Control a `offset_*`.
+- Señales: `js/vista_senales.js` es el apartado del Inspector y `js/senales.js` lee de los scripts las
+  señales y las funciones. Una conexión está en el nodo que la envía y apunta al nodo que la recibe, no a su
+  ruta (`conexiones`, en `js/tscn.js`). Godot no avisa si falta la función; la app sí.
 - Pestaña Vista: `js/vista.js` abre un segundo motor en un iframe, que dibuja la escena sin scripts ni
   física, y atiende los gestos. Lo propio de cada vista está en `js/vista_2d.js` y `js/vista_3d.js`, con
   `datos/visor_2d.gd` y `datos/visor_3d.gd`, que heredan de `datos/visor.gd`. El visor calcula y aplica cada
@@ -69,7 +72,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   interpretarlo; los recursos propios (formas de colisión) son `{ tipo, props }`. Deshacer funciona guardando el texto de la escena entera.
 - `js/proyecto.js` añade `project.godot` y la caché de `class_name`; `js/pck.js` empaqueta
   todo en un `.pck` (formato 4, sin cifrar).
-- `datos/clases.json` y `propiedades.json` salen del motor: `herramientas/generar_clases.html`
+- `datos/clases.json`, `propiedades.json` y `senales.json` salen del motor: `herramientas/generar_clases.html`
   (con el servidor en marcha, abrir `/__clases.html`). No se editan a mano.
   `iconos.json` sale del repositorio de Godot con `herramientas/generar_iconos.py`.
 - `js/ejecutor.js` crea un iframe con `juego.html` por cada Play y lo destruye en Stop,

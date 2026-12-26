@@ -1,4 +1,4 @@
-// Pestaña Inspector: las propiedades del nodo elegido.
+// Pestaña Inspector: las propiedades y las señales del nodo elegido.
 import { crearCampo, unidadDe } from "./campos.js";
 import { hereda, icono } from "./clases.js";
 import * as control from "./control.js";
@@ -9,6 +9,7 @@ import { exportadas, heredado, ordenar, recursosPara, seccionesDe } from "./prop
 import { sonIguales, T } from "./valores.js";
 import { tipoDe } from "./recursos.js";
 import { muestra } from "./vista_archivos.js";
+import { crearSenales } from "./vista_senales.js";
 
 const ORIGEN = "inspector";
 
@@ -17,19 +18,23 @@ const ORIGEN = "inspector";
  * @param {ReturnType<import("./documento.js").crearDocumento>} doc
  * @param {Record<string, string | Uint8Array>} archivos
  * @param {(clase: string, titulo: string, alElegir: (ruta: string) => void) => void} elegirArchivo
+ * @param {Parameters<typeof crearSenales>[2]} guiones
  */
-export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo) {
+export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, guiones) {
   // Grupos desplegados. Se recuerdan al cambiar de nodo.
   const abiertos = new Set(["Node2D/Transform", "Node3D/Transform", "BaseMaterial3D/Albedo", "Control/Layout", "Control/Layout / Transform"]);
   let filas = []; // Para refrescar los valores sin volver a dibujar (y sin cerrar el teclado).
 
   const cabecera = elemento("div", { className: "cabecera" });
-  const filtro = elemento("input", { type: "search", placeholder: "Filtrar propiedades", autocomplete: "off", spellcheck: false });
+  const senales = crearSenales(doc, archivos, guiones);
+  let modo = "Propiedades";
+  const modos = elemento("div", { className: "modos" }, ...["Propiedades", "Señales"].map((textContent) =>
+    elemento("button", { textContent, onclick: () => { modo = textContent; filtro.value = ""; pintar(); } })));
+  const filtro = elemento("input", { type: "search", autocomplete: "off", spellcheck: false });
   filtro.setAttribute("autocapitalize", "off");
   filtro.setAttribute("autocorrect", "off");
-  filtro.setAttribute("aria-label", "Filtrar propiedades");
   const lista = elemento("div", { className: "propiedades" });
-  contenedor.replaceChildren(cabecera, filtro, lista);
+  contenedor.replaceChildren(cabecera, modos, filtro, lista);
 
   // Tocar un botón no siempre quita el foco al campo que se está editando (en iOS, casi
   // nunca): se suelta antes, para que guarde su valor y no se pierda.
@@ -274,21 +279,29 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo) {
   function pintar() {
     if (contenedor.hidden) return;
     const nodo = doc.elegido;
-    const altura = pintado === doc.ruta + nodo.nombre + nodo.tipo ? lista.scrollTop : 0;
-    pintado = doc.ruta + nodo.nombre + nodo.tipo;
+    const ahora = modo + doc.ruta + nodo.nombre + nodo.tipo;
+    const altura = pintado === ahora ? lista.scrollTop : 0;
+    pintado = ahora;
     filas = [];
     nombreNodo.replaceChildren(icono(nodo.tipo),
       elemento("span", {}, nodo.nombre, elemento("small", { textContent: nodo.instancia ?? nodo.tipo })));
+    for (const b of modos.children) b.setAttribute("aria-pressed", b.textContent === modo);
+    filtro.placeholder = `Filtrar ${modo.toLowerCase()}`;
+    filtro.setAttribute("aria-label", filtro.placeholder);
+    lista.replaceChildren(...(modo === "Señales" ? senales(nodo) : pintarPropiedades(nodo)));
+    filtrar();
+    lista.scrollTop = altura;
+    pintarHistorial();
+  }
+
+  function pintarPropiedades(nodo) {
     const secciones = seccionesDe(nodo.tipo);
     const guion = nodo.script ?? nodo.guion;
     if (guion) {
       const props = exportadas(archivos[guion] ?? "");
       if (props.length) secciones.unshift({ titulo: guion, icono: "Script", props });
     }
-    lista.replaceChildren(...secciones.map((s) => pintarSeccion(nodo, s)));
-    filtrar();
-    lista.scrollTop = altura;
-    pintarHistorial();
+    return secciones.map((s) => pintarSeccion(nodo, s));
   }
 
   function pintarHistorial() {

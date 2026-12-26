@@ -51,8 +51,15 @@ export function quitar(raiz, nodo) {
 
 export function duplicar(raiz, nodo) {
   const padre = padreDe(raiz, nodo);
-  const copia = structuredClone(nodo);
+  const sinConexiones = ({ conexiones, hijos, ...resto }) => ({ ...resto, hijos: hijos.map(sinConexiones) });
+  const copia = structuredClone(sinConexiones(nodo));
   for (const { nodo: n } of recorrer(copia)) delete n.otros?.unique_id; // Godot le dará otro.
+  // Como Godot: la copia conecta sus señales con lo mismo, o con su copia si también se ha duplicado.
+  const copias = [...recorrer(copia)].map((r) => r.nodo);
+  const pareja = new Map([...recorrer(nodo)].map((r, i) => [r.nodo, copias[i]]));
+  for (const [antes, ahora] of pareja) {
+    ahora.conexiones = antes.conexiones?.map((c) => ({ ...c, hacia: pareja.get(c.hacia) ?? c.hacia, otros: { ...c.otros } }));
+  }
   anadir(padre, copia, padre.hijos.indexOf(nodo) + 1);
   return copia;
 }

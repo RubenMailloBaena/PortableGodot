@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
 <title>Generar catálogo de nodos</title>
-<!-- Pregunta al propio motor qué nodos existen y guarda clases.json y
-     propiedades.json en web/datos.
+<!-- Pregunta al propio motor qué nodos existen y guarda clases.json,
+     propiedades.json y senales.json en web/datos.
      Uso: con servidor.py en marcha, abre /__clases.html. Repetir al cambiar de versión de Godot. -->
 <div id="juego" style="width:200px;height:300px"></div><p id="estado">Generando…</p>
 <script type="module">
@@ -14,6 +14,7 @@ import { crearPck } from "/js/pck.js";
 //            o ["#", grupo, prefijo] y ["##", subgrupo, prefijo]
 //   valores  valores por defecto que cambian respecto a la clase padre
 //   tema     {colors, constants, font_sizes} que se pueden sustituir en cada Control
+// senales: {clase: {señal: "dato: Tipo, dato: Tipo"}}, sin las heredadas
 const GD = `extends Node
 
 # Recursos que se pueden crear desde el inspector, y las clases de las que heredan.
@@ -27,17 +28,31 @@ const RECURSOS = ["RectangleShape2D", "CircleShape2D", "CapsuleShape2D", "Segmen
 func _ready():
     var clases = {}
     var propiedades = {}
+    var senales = {}
     for c in ClassDB.get_class_list():
         var es_nodo = c == "Node" or ClassDB.is_parent_class(c, "Node")
         if es_nodo:
             clases[c] = [ClassDB.get_parent_class(c) if c != "Node" else "", ClassDB.can_instantiate(c)]
+            var suyas = {}
+            for s in ClassDB.class_get_signal_list(c, true):
+                if not s.name.begins_with("_"): # Las internas.
+                    suyas[s.name] = ", ".join(s.args.map(func(a): return a.name + ": " + tipo_de(a)))
+            if suyas:
+                suyas.sort()
+                senales[c] = suyas
         if es_nodo or c in RECURSOS:
             propiedades[c] = describir(c)
             if not es_nodo:
                 propiedades[c].padre = ClassDB.get_parent_class(c)
                 propiedades[c].crear = ClassDB.can_instantiate(c)
-    JavaScriptBridge.get_interface("window").datos = JSON.stringify({"clases": clases, "propiedades": propiedades})
+    JavaScriptBridge.get_interface("window").datos = JSON.stringify({"clases": clases, "propiedades": propiedades, "senales": senales})
     print("LISTO")
+
+
+func tipo_de(dato):
+    if dato.type == TYPE_NIL:
+        return "Variant"
+    return dato.class_name if dato.type == TYPE_OBJECT and dato.class_name else type_string(dato.type)
 
 
 func describir(c):

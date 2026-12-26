@@ -11,6 +11,9 @@
 // Un nodo que es una copia de otra escena, o de un modelo .glb, lleva además { instancia, base, guion }: la ruta
 // de esa escena y las propiedades y el script que toma de ella. Su tipo también sale de allí.
 //
+// Las señales conectadas de un nodo van en `conexiones`: { senal, hacia: nodo, metodo, otros }. Apuntan al
+// nodo y no a su ruta, así que lo siguen si cambia de nombre o de sitio. Si se quita, no se escriben.
+//
 // Lo que la app no usa pero Godot escribe se conserva: los demás atributos de cada nodo, como
 // sus grupos, en `otros`, y el uid de la escena en la raíz. Lo que no se sabría conservar es
 // un error: mejor no abrir una escena que estropearla.
@@ -55,8 +58,10 @@ function secciones(texto) {
         while (j < dentro.length && esEspacio(dentro[j])) j++;
         const igual = dentro.indexOf("=", j);
         if (igual < 0) break;
-        const hasta = saltar(dentro, igual + 1, esEspacio);
-        seccion.atributos[dentro.slice(j, igual)] = dentro.slice(igual + 1, hasta);
+        let desde = igual + 1;
+        while (esEspacio(dentro[desde] ?? "")) desde++; // Godot escribe "binds= [1]".
+        const hasta = saltar(dentro, desde, esEspacio);
+        seccion.atributos[dentro.slice(j, igual)] = dentro.slice(desde, hasta);
         j = hasta;
       }
       lista.push(seccion);
@@ -90,6 +95,11 @@ export function leerTscn(texto, original) {
     return props;
   };
   let raiz = null;
+  const buscar = (ruta) => (ruta === "." ? raiz : ruta.split("/").reduce((n, nombre) => {
+    const hijo = n?.hijos.find((h) => h.nombre === nombre);
+    if (!hijo && n?.instancia) throw new Error(`usa algo de dentro de ${n.nombre}, que es otra escena, y eso aún no se admite`);
+    return hijo;
+  }, raiz));
   let uid;
   for (const { tipo, atributos, props } of secciones(texto)) {
     if (tipo === "gd_scene") {
@@ -125,11 +135,21 @@ export function leerTscn(texto, original) {
         if (uid) raiz.uid = uid;
       } else {
         const ruta = sinComillas(atributos.parent);
-        const padre = ruta === "." ? raiz : ruta.split("/").reduce(
-          (n, nombre) => n?.hijos.find((h) => h.nombre === nombre), raiz);
+        const padre = buscar(ruta);
         if (!padre) throw new Error(`Escena .tscn no válida: falta el nodo ${ruta}`);
         padre.hijos.push(nodo);
       }
+    } else if (tipo === "connection") {
+      const { signal, from, to, method, ...otros } = atributos;
+      const senal = sinComillas(signal);
+      if (/\b(Ext|Sub)Resource\(/.test(Object.values(otros).join())) {
+        throw new Error(`la conexión de ${senal} lleva un recurso, y eso aún no se admite`);
+      }
+      const [desde, hacia] = [from, to].map((r) => buscar(sinComillas(r)));
+      // Si falta alguno de los dos nodos, Godot tampoco la hace.
+      if (!desde || !hacia) continue;
+      desde.conexiones ??= [];
+      desde.conexiones.push({ senal, hacia, metodo: sinComillas(method), otros });
     } else {
       throw new Error(`tiene una sección que aún no se admite (${tipo})`);
     }
@@ -149,6 +169,7 @@ export function escribirTscn(raiz, carpeta = "res://") {
   const propios = new Map(); // recurso → id
   let subrecursos = "";
   let nodos = "";
+  const rutas = new Map(); // nodo → ruta
   const escribirValor = (valor) => (typeof valor !== "object" ? valor
     : valor.ruta ? externo(valor.tipo, valor.ruta, "res://") // Lo que no es texto no cambia de carpeta.
       : `SubResource("${idDe(valor)}")`);
@@ -172,9 +193,18 @@ export function escribirTscn(raiz, carpeta = "res://") {
     if (nodo.script) nodos += `script = ${externo("Script", nodo.script)}\n`;
     nodos += escribirProps(nodo.props);
     const ruta = padre === null ? "." : padre === "." ? nodo.nombre : `${padre}/${nodo.nombre}`;
+    rutas.set(nodo, ruta);
     for (const hijo of nodo.hijos) visitar(hijo, ruta);
   };
   visitar(raiz, null);
+  let conexiones = "";
+  for (const [nodo, ruta] of rutas) {
+    for (const { senal, hacia, metodo, otros } of nodo.conexiones ?? []) {
+      if (!rutas.has(hacia)) continue;
+      conexiones += `[connection signal=${comillas(senal)} from=${comillas(ruta)} to=${comillas(rutas.get(hacia))} method=${comillas(metodo)}`
+        + Object.entries(otros).map(([clave, valor]) => ` ${clave}=${valor}`).join("") + "]\n";
+    }
+  }
   const recursos = externos.map((linea, i) => `${linea} id="${i + 1}"]\n`).join("");
-  return `[gd_scene format=3${raiz.uid ? ` uid=${raiz.uid}` : ""}]\n${recursos && "\n" + recursos}${subrecursos}${nodos}`;
+  return `[gd_scene format=3${raiz.uid ? ` uid=${raiz.uid}` : ""}]\n${recursos && "\n" + recursos}${subrecursos}${nodos}${conexiones && "\n" + conexiones}`;
 }

@@ -31,7 +31,7 @@ class Manejador(SimpleHTTPRequestHandler):
         if self.path != "/__clases":
             return self.send_error(405)
         datos = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        for nombre in ("clases", "propiedades"):
+        for nombre in ("clases", "propiedades", "senales"):
             lineas = [f"{json.dumps(c)}: {json.dumps(d, ensure_ascii=False, separators=(',', ':'))}"
                       for c, d in sorted(datos[nombre].items())]
             texto = "{\n" + ",\n".join(lineas) + "\n}\n"

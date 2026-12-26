@@ -15,7 +15,8 @@ const ORIGEN = "vista";
 const UMBRAL = 8; // Puntos que tiene que moverse el dedo para que no sea un toque.
 const MARGEN_TOQUE = 22; // Un dedo no acierta en algo más pequeño.
 
-const sinScripts = (nodo) => ({ ...nodo, script: null, hijos: nodo.hijos.map(sinScripts) });
+// Sin scripts, tampoco hay funciones que reciban señales.
+const sinScripts = (nodo) => ({ ...nodo, script: null, conexiones: [], hijos: nodo.hijos.map(sinScripts) });
 
 const CARPETA = "/tmp/escena/"; // Dentro del visor: "res://" no se puede escribir.
 
