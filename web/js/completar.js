@@ -2,6 +2,7 @@
 //
 // Los tipos son textos: "=enum:A,B", una enumeración con sus valores; "Node2D" es un nodo de esa clase; "=Node2D", la propia clase (para sus constantes y new());
 // "res:enemigo.gd", algo que lleva ese script; "escena:bala.tscn", esa escena cargada; y "", no se sabe.
+import { accionesDe, DE_GODOT } from "./acciones.js";
 import { abrirEscena, escenasDe, guionesDe } from "./archivos.js";
 import { animacionesDe, rutaEntre } from "./animaciones.js";
 import { leerDatos } from "./clases.js";
@@ -446,8 +447,7 @@ export function crearAyudante(archivos, ruta) {
       return { prefijo: m[1], lista: enTexto(rutas.map((r) => `res://${r}`)) };
     }
     if ((m = linea.match(/\b(?:is_action\w*|get_action_\w+|action_\w+|get_axis|get_vector)\((?:[^()]*,\s*)?&?"([^"]*)$/))) {
-      const suyas = [...seccion("input").matchAll(/^(\w+)=\{/gm)].map((a) => a[1]);
-      return { prefijo: m[1], lista: enTexto([...new Set([...suyas, "ui_accept", "ui_left", "ui_right", "ui_up", "ui_down", "ui_cancel", "ui_select"])]) };
+      return { prefijo: m[1], lista: enTexto([...new Set([...accionesDe(archivos), ...DE_GODOT])]) };
     }
     if ((m = linea.match(/^(.*)\.play(?:_backwards)?\(&?"([^"]*)$/))) return { prefijo: m[2], lista: enTexto(animacionesEn(m[1], ambito)) };
     return null;

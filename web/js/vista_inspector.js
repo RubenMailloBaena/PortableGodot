@@ -1,5 +1,6 @@
 // Pestaña Inspector: las propiedades y las señales del nodo elegido.
 import { enSegundos } from "./animador.js";
+import { accionesDe, DE_GODOT } from "./acciones.js";
 import { crearCampo, unidadDe } from "./campos.js";
 import { hereda, icono } from "./clases.js";
 import * as control from "./control.js";
@@ -8,7 +9,7 @@ import { padreDe } from "./escena.js";
 import { animacionesDe } from "./animaciones.js";
 import { leerAnimaciones } from "./fotogramas.js";
 import { abrirHoja, botonIcono, conEtiqueta, elemento, fila, soltarAlTocar } from "./hojas.js";
-import { exportadas, heredado, ordenar, recursosPara, seccionesDe } from "./propiedades.js";
+import { exportadas, heredado, ordenar, PISTA, recursosPara, seccionesDe } from "./propiedades.js";
 import { leerValor, sonIguales, T } from "./valores.js";
 import { tipoDe } from "./recursos.js";
 import { muestra } from "./vista_archivos.js";
@@ -83,6 +84,10 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
 
   /** `acceso` = { leer(), poner(texto), quitar(), cambiada() } sobre un valor de `objeto`. */
   function crearFila(objeto, p, acceso) {
+    if (p.pista === PISTA.ACCION) { // Se elige de la lista, aunque la que tenga ya no exista.
+      const nombres = new Set(["", ...accionesDe(archivos), ...DE_GODOT, leerValor(p.tipo, acceso.leer()) ?? ""]);
+      p = { ...p, pista: PISTA.OPCIONES, texto: [...nombres].join(",") };
+    }
     const guardar = (texto) => {
       acceso.poner(texto);
       ordenar(objeto);

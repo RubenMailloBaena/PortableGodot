@@ -3,12 +3,14 @@ import * as proyecto from "./archivos.js";
 import { conRutas } from "./animaciones.js";
 import { CREABLES, HABITUALES, hereda, icono } from "./clases.js";
 import { aplicarAjuste } from "./control.js";
+import { ponerBoton, ponerJoystick } from "./controles.js";
 import * as escena from "./escena.js";
 import { abrirHoja, botonIcono, confirmar, elemento, fila, pedirTexto } from "./hojas.js";
 import { esModelo, modelosEn } from "./modelos.js";
 import { ordenar } from "./propiedades.js";
 import { plantillaScript } from "./proyecto.js";
 import { escribirTscn } from "./tscn.js";
+import { elegirAccion } from "./vista_acciones.js";
 
 // Mallas básicas de Godot: clase, cómo se llama aquí y nombre del nodo (sin tildes, para usarlo con $).
 const FIGURAS_3D = [["BoxMesh", "Cubo", "Cubo"], ["SphereMesh", "Esfera", "Esfera"], ["CylinderMesh", "Cilindro", "Cilindro"],
@@ -146,6 +148,11 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
 
   function anadir() {
     const padre = doc.elegido;
+    const puesto = (nodo) => {
+      for (const { nodo: n } of escena.recorrer(nodo)) ordenar(n);
+      doc.elegir(nodo);
+      doc.cambio();
+    };
     const poner = (nodo) => {
       escena.anadir(padre, nodo);
       doc.elegir(nodo);
@@ -164,6 +171,10 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
           const { nombre, tipo, base, guion } = proyecto.original(archivos, instancia);
           poner({ ...escena.crearNodo(tipo, nombre), instancia, base, guion });
         }]) },
+      { titulo: "Controles en pantalla", opciones: [
+        ["VirtualJoystick", "Joystick", () => puesto(ponerJoystick(doc.raiz, padre))],
+        ["TouchScreenButton", "Botón", () => elegirAccion(archivos, guardar, (accion) => puesto(ponerBoton(doc.raiz, padre, accion)))],
+      ] },
       // Las que pegan con lo que se está montando, arriba; las otras, abajo.
       { titulo: "Figuras 2D", alFinal: en3D, opciones: FIGURAS_2D.map(([nombre, puntos]) =>
         ["Polygon2D", nombre, () => {

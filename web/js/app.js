@@ -14,6 +14,7 @@ import { abrirModoIA } from "./modo_ia.js";
 import { describirPaso, informe3D, PASOS, SCRIPT_3D } from "./prueba3d.js";
 import { crearRevisor } from "./revisor.js";
 import { crearVista } from "./vista.js";
+import { abrirAcciones } from "./vista_acciones.js";
 import { crearVistaArchivos } from "./vista_archivos.js";
 import { lineaDe } from "./senales.js";
 import { sonidosEn } from "./sonidos.js";
@@ -349,6 +350,7 @@ $("menu").addEventListener("click", () => {
       fila("ImageTexture", "Imágenes", () => { cerrar(); recursos.abrir("Texture2D"); }),
       fila("AudioStreamPlayer", "Sonidos", () => { cerrar(); recursos.abrir("AudioStream"); }),
       fila("MeshInstance3D", "Modelos 3D", () => { cerrar(); recursos.abrir("PackedScene"); }),
+      fila("InputEventAction", "Acciones", () => { cerrar(); abrirAcciones(archivos, guardarProyecto); }, "Lo que pulsan los botones de la pantalla"),
       fila("Save", "Copia en GitHub", () => { cerrar(); abrirCopia(archivos, sustituirProyecto); }),
       fila("GPUParticles2D", "Test de memoria", () => { cerrar(); testDeMemoria(); }),
       fila("Camera3D", "Test 3D (1 minuto)", () => { cerrar(); test3D(); })),

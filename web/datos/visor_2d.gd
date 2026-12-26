@@ -58,9 +58,10 @@ func tocar(a):
         var cerca = local.clamp(r.position, r.end) if r != null else Vector2.ZERO
         if not dentro and (t * cerca).distance_to(toque) > a[2]:
             continue
-        # Al tocar una forma se elige antes su cuerpo: es lo que se suele querer mover.
+        # Al tocar una forma se elige antes su cuerpo, y en un botón táctil, lo que lo ancla: es lo que se suele querer mover.
         var cuerpo = n.get_parent()
-        var nodos = [cuerpo, n] if n is CollisionShape2D and cuerpo is CollisionObject2D and cuerpo != escena else [n]
+        var de_otro = n is CollisionShape2D and cuerpo is CollisionObject2D or n is TouchScreenButton and cuerpo is Control
+        var nodos = [cuerpo, n] if de_otro and cuerpo != escena else [n]
         var lista = exactos if dentro or r == null else cercanos
         lista.append({"altura": altura(n) + [i], "nodos": nodos})
     var hallados = exactos if exactos else cercanos

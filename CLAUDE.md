@@ -22,7 +22,11 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    con una línea de tiempo en Vista: hecho.
 7. Programar cómodo desde el móvil, porque el uso principal serán prototipos para practicar mecánicas. Editor con colores,
    teclas de símbolos, zoom con los dedos y errores en rojo: hecho. Autocompletado y botón de funciones enteras: hecho.
-   Documentación de Godot y Modo IA de Google, en ⋮: hecho. SIGUIENTE: tilemaps.
+   Documentación de Godot y Modo IA de Google, en ⋮: hecho.
+8. 3D. El usuario quiere programarlo todo: nada de scripts, mecánicas ni jugadores ya montados. Joystick, botones en pantalla y
+   acciones: hecho. SIGUIENTE: colisiones automáticas para modelos y figuras; luego, montar niveles más rápido (colocar donde se toca,
+   apoyar en el suelo, paso de la cuadrícula) y cielo, luz ambiental y niebla.
+9. Tilemaps: aplazados.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -49,6 +53,9 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   en el editor, salvo los sufijos de nodos (`-col`, `-noimp`…) y los niveles de detalle, que no se hacen.
 - Figuras básicas (`js/vista_escena.js`): las 2D son `Polygon2D` con sus puntos, porque Godot no trae
   figuras 2D; las 3D, `MeshInstance3D` con una malla de Godot, y su color está en el material de la malla.
+- Controles en pantalla: `js/controles.js` pone un `VirtualJoystick` o un botón en una capa `Controles`, anclados a una esquina porque la
+  pantalla del juego cambia de forma. El botón es un `TouchScreenButton` dentro de un Label: un `Button` solo hace caso al primer dedo.
+  Las acciones que pulsan están en `[input]`, en `project.godot` (`js/acciones.js`; sus hojas, en `js/vista_acciones.js`).
 - Node3D: Godot guarda posición, giro y escala juntos en `transform`; `js/espacio.js` los traduce.
 - Los `.import` de las imágenes y los modelos no son del proyecto: en el PC los crea el editor. Los de los sonidos
   sí, porque guardan el bucle; en el `.pck` va otro en su lugar.
