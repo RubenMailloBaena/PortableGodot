@@ -23,7 +23,7 @@ El nodo que eliges en una pestaña es el mismo en las demás.
 5. Añade a la raíz una `Camera3D` y una `DirectionalLight3D`.
 ### Colocar
 1. En [Vista], arriba, elige [3D].
-2. Toca cada nodo y arrastra sus flechas. Sube el personaje y la cámara, y aleja la cámara.
+2. Toca cada nodo y arrastra sus flechas. Apoya el personaje con [MoveDown|Apoyar], y sube y aleja la cámara.
 3. Agranda el suelo con [ToolScale|Escalar].
 ### Programar
 1. En [Escena], elige el `CharacterBody3D` y toca [Script].
@@ -102,8 +102,16 @@ Las que llevan `@export` salen arriba, y cada nodo puede tener su valor:
 ### Herramientas
 - [ToolMove|Mover]: en 3D, cada flecha es un eje y cada cuadrado, dos a la vez.
 - [ToolRotate|Rotar] y [ToolScale|Escalar].
-- [SnapGrid|Cuadrícula]: todo va a pasos fijos, para que las piezas encajen. En 3D, de 1 metro, 15° y 0,1 de escala. En 2D, de 16 píxeles.
+- [SnapGrid|Cuadrícula]: eliges un paso y todo va de ese paso en ese paso, para que las piezas encajen. Los giros van entonces de 15° en 15°.
 - [Animation|Animar]: abre la línea de tiempo.
+### Montar un nivel deprisa, en 3D
+1. Elige un paso en [SnapGrid|Cuadrícula]: con cubos de 1 metro, `1 m`.
+2. Toca [Add|Colocar] y elige qué poner: una figura, un modelo, una escena o copias del nodo elegido.
+3. Toca donde lo quieras. Cada toque pone uno: encima de lo que toques o pegado a su lado.
+4. Mientras tanto puedes girar la vista. Al acabar, toca [Terminar].
+- [MoveDown|Apoyar] baja el nodo elegido hasta lo que tenga debajo. Si no hay nada, lo deja en el suelo de la cuadrícula.
+- Para agruparlo todo, añade un `Node3D` y elígelo antes de tocar [Add|Colocar]: lo nuevo irá dentro.
+> Las copias llevan todo lo del original, también su colisión. Hazle la colisión al primero y coloca copias.
 ### Colores de los ejes
 X es rojo, Y es verde y Z es azul. En 3D, Y es hacia arriba y el frente de un nodo es -Z. En 2D, Y es hacia abajo.
 > Si una escena 3D no tiene luz, Vista pone una de prueba. En el juego hace falta añadir una, por ejemplo `DirectionalLight3D`.

@@ -11,7 +11,8 @@ var luz = DirectionalLight3D.new() # De prueba, para las escenas que no tienen n
 var entorno = Environment.new() # El de la luz de prueba: aclara las sombras.
 var suelo = MeshInstance3D.new() # La cuadrícula de y = 0.
 var cuadros = Vector4.ZERO # Con qué separación y centro está hecha.
-var cuadricula = false # Ajustar a pasos fijos.
+var cuadricula = 0 # Los metros de cada paso, o 0 si no se ajusta a nada.
+var mirada = [Vector3.ZERO, 10.0] # A dónde mira la cámara y desde qué distancia.
 var iconos = {} # Clase → textura.
 var puntos = [] # Los nodos que se dibujan con un icono.
 var caja = null # Lo que rodea al elegido, en sus coordenadas, o null.
@@ -20,7 +21,8 @@ var triangulos = {} # Malla → TriangleMesh, para saber si se ha tocado.
 
 
 func publicas():
-    return ["cargar", "encuadrar", "tocar", "elegir", "medir", "dibujos", "tirador", "empezar", "arrastrar", "soltar", "cancelar"]
+    return ["cargar", "encuadrar", "tocar", "elegir", "medir", "dibujos", "tirador", "empezar", "arrastrar", "soltar", "cancelar",
+        "apoyar", "lugar", "asentar"]
 
 
 func iniciar(_capa):
@@ -100,7 +102,8 @@ func encuadrar(a):
     camara.far = maxf(a[5] * 20, 2000)
     camara.transform = Transform3D(base, centro + base.z * a[5])
     punto = a[6]
-    cuadricular(centro, a[5])
+    mirada = [centro, a[5]]
+    cuadricular()
     lienzo.queue_redraw()
 
 
@@ -136,7 +139,8 @@ func tocar(a):
         if medida(n) != null:
             var zona = zona_en_pantalla(n)
             encima = zona != null and zona.size.x < a[2] * 2 and zona.size.y < a[2] * 2 and zona.grow(a[2] / 2).has_point(toque)
-            lugar = n.global_transform * medida(n).get_center() if encima else choque(n, origen, rayo)
+            var dado = null if encima else choque(n, origen, rayo)
+            lugar = n.global_transform * medida(n).get_center() if encima else dado.lugar if dado else null
         elif n in puntos and not camara.is_position_behind(n.global_position):
             if camara.unproject_position(n.global_position).distance_to(toque) < a[2]:
                 encima = true
@@ -164,6 +168,7 @@ func tocar(a):
 func elegir(a):
     herramienta = a[1]
     cuadricula = a[2]
+    cuadricular()
     elegido = escena.get_node_or_null(NodePath(a[0]))
     if elegido == escena or not elegido is Node3D or not elegido.is_visible_in_tree():
         elegido = null
@@ -235,6 +240,103 @@ func cancelar(_a):
     lienzo.queue_redraw()
 
 
+# ---------- Montar ----------
+
+# La malla más cercana que toca un rayo, sin contar la de unos nodos: {lugar, normal}, o null.
+# Las formas de colisión no cuentan: en el juego no se ven, y una zona puede ocupar medio nivel.
+func superficie(origen, rayo, mallas):
+    var mejor = null
+    for n in mallas:
+        var dado = choque(n, origen, rayo)
+        if dado and (mejor == null or origen.distance_squared_to(dado.lugar) < origen.distance_squared_to(mejor.lugar)):
+            mejor = dado
+    return mejor
+
+
+func mallas_salvo(excluidos):
+    return nodos(escena).filter(func(n): return not n is CollisionShape3D and not n in excluidos and medida(n) != null)
+
+
+# La caja, recta, que rodea lo que se ve de un nodo; si no se ve nada, su punto.
+func caja_recta(n):
+    var total = null
+    for solo_mallas in [true, false]:
+        for m in nodos(n):
+            if medida(m) != null and (not solo_mallas or not m is CollisionShape3D):
+                var suya = m.global_transform * medida(m)
+                total = total.merge(suya) if total != null else suya
+        if total != null:
+            return total
+    return AABB(n.global_position, Vector3.ZERO)
+
+
+func responder_lugar(n, donde):
+    n.position = padre_de(n).affine_inverse() * donde
+    lienzo.queue_redraw()
+    responder([n.position.x, n.position.y, n.position.z])
+
+
+# Lleva el nodo elegido, en vertical, a lo más alto que tenga debajo; si no hay nada, a y = 0. → su posición
+func apoyar(_a):
+    if not elegido or padre_de(elegido).basis.determinant() == 0:
+        return
+    var c = caja_recta(elegido)
+    var debajo = mallas_salvo(nodos(elegido)).filter(func(n):
+        var suya = n.global_transform * medida(n)
+        return suya.position.y <= c.end.y and suya.grow(0.001).intersects(AABB(Vector3(c.position.x, suya.position.y, c.position.z), Vector3(c.size.x, suya.size.y, c.size.z))))
+    var suelo_aqui = null
+    for i in 5:
+        for j in 5: # Desde su parte de arriba, por si está medio hundido, y sin llegar al borde, donde puede haber una pared.
+            var desde = Vector3(c.position.x + c.size.x * (0.02 + 0.24 * i), c.end.y + 0.001, c.position.z + c.size.z * (0.02 + 0.24 * j))
+            var dado = superficie(desde, Vector3.DOWN, debajo)
+            if dado and (suelo_aqui == null or dado.lugar.y > suelo_aqui):
+                suelo_aqui = dado.lugar.y
+    responder_lugar(elegido, elegido.global_position + Vector3.UP * ((suelo_aqui if suelo_aqui != null else 0.0) - c.position.y))
+
+
+# [x, y] → [x, y, z, y hacia dónde mira la superficie] de lo que hay bajo el dedo o, si no hay nada, del plano y = 0
+func lugar(a):
+    var toque = Vector2(a[0], a[1])
+    var origen = camara.project_ray_origin(toque)
+    var rayo = camara.project_ray_normal(toque)
+    var dado = superficie(origen, rayo, mallas_salvo([]))
+    if dado == null:
+        var punto_suelo = Plane(Vector3.UP, 0).intersects_ray(origen, rayo)
+        if punto_suelo == null or punto_suelo.distance_to(origen) > mirada[1] * 20: # Cerca del horizonte, un dedo son kilómetros.
+            return
+        dado = {"lugar": punto_suelo, "normal": Vector3.UP if rayo.y < 0 else Vector3.DOWN}
+    responder([dado.lugar.x, dado.lugar.y, dado.lugar.z, dado.normal.x, dado.normal.y, dado.normal.z])
+
+
+# [ruta, x, y, z, y hacia dónde mira la superficie, seguro] → la posición del nodo para que la toque sin meterse en ella,
+# o nada si todavía no se sabe lo que mide y no es seguro.
+func asentar(a):
+    var n = escena.get_node_or_null(NodePath(a[0]))
+    if not n is Node3D or padre_de(n).basis.determinant() == 0:
+        return
+    if not a[7] and nodos(n).any(func(m): return tiene_forma(m) and medida(m) == null):
+        return
+    var hasta = Vector3(a[1], a[2], a[3])
+    var normal = Vector3(a[4], a[5], a[6])
+    var c = caja_recta(n)
+    var desde = c.position - n.global_position # De su punto a la esquina baja de la caja.
+    var donde = hasta
+    if cuadricula:
+        donde = hasta.snapped(Vector3.ONE * cuadricula)
+    if absf(normal.y) > 0.5: # Un suelo, aunque esté inclinado, o un techo.
+        donde.y = hasta.y - desde.y - (0.0 if normal.y > 0 else c.size.y)
+    else: # Una pared: se pega a ella, y con cuadrícula se alinea por abajo, como un bloque.
+        if cuadricula:
+            donde.y = floorf(hasta.y / cuadricula + 0.001) * cuadricula - desde.y
+        var hacia = Vector3(normal.x, 0, normal.z).normalized()
+        var fondo = 0.0
+        for i in 8:
+            fondo = minf(fondo, hacia.dot(desde + c.size * Vector3(i & 1, i >> 1 & 1, i >> 2 & 1)))
+        donde += hacia * (hacia.dot(hasta - donde) - fondo)
+    responder_lugar(n, donde)
+    caja = caja_de(elegido) if elegido else null
+
+
 # ---------- Herramientas ----------
 
 # Como en el editor: se mueve y se gira según los ejes de la escena, y se escala según los del nodo.
@@ -282,7 +384,7 @@ func mover(n, toque):
     if hasta == null or arrastre.desde == null:
         return
     var lugar = arrastre.origen + hasta - arrastre.desde
-    var paso = 1.0 if cuadricula else 0.01 if arrastre.largo > 0.2 else 0.001
+    var paso = float(cuadricula) if cuadricula else 0.01 if arrastre.largo > 0.2 else 0.001
     for i in 3:
         lugar[i] = snappedf(lugar[i], paso) if EJES[i] in arrastre.que else arrastre.origen[i]
     n.position = arrastre.padre.affine_inverse() * lugar
@@ -485,7 +587,7 @@ func tiene_forma(n):
     return n is GeometryInstance3D and not (n is MeshInstance3D or n is GPUParticles3D or n is CPUParticles3D)
 
 
-# Dónde da un rayo a un nodo, o null.
+# Dónde da un rayo a un nodo: {lugar, normal}, o null.
 func choque(n, origen, rayo):
     var al_nodo = n.global_transform.affine_inverse()
     var desde = al_nodo * origen
@@ -493,16 +595,25 @@ func choque(n, origen, rayo):
     var lugar = medida(n).grow(0.001).intersects_ray(desde, hacia)
     if lugar == null:
         return null
+    # Sin malla, la cara de la caja en la que ha dado.
+    var c = medida(n)
+    var lado = (lugar - c.get_center()) / (c.size / 2).max(Vector3.ONE * 0.0001)
+    var normal = Vector3.ZERO
+    normal[lado.abs().max_axis_index()] = signf(lado[lado.abs().max_axis_index()])
     var m = malla(n)
     if m:
         if not triangulos.has(m):
             triangulos[m] = m.generate_triangle_mesh()
         if triangulos[m]:
             var dato = triangulos[m].intersect_ray(desde, hacia)
+            if not dato: # Justo por donde se unen dos triángulos, el rayo puede colarse: se prueba un pelo al lado.
+                dato = triangulos[m].intersect_ray(desde + Vector3(0.00013, 0.00007, 0.00011) * c.size.length(), hacia)
             if not dato:
                 return null
             lugar = dato.position
-    return n.global_transform * lugar
+            normal = dato.normal
+    normal = (al_nodo.basis.transposed() * normal).normalized()
+    return {"lugar": n.global_transform * lugar, "normal": -normal if normal.dot(rayo) > 0 else normal}
 
 
 # Rectángulo que ocupa un nodo en la pantalla, o null si parte de él queda detrás de la cámara.
@@ -519,9 +630,11 @@ func zona_en_pantalla(n):
 
 # ---------- Dibujo ----------
 
-# Cuadros de 1 metro; de lejos, de 10 o de 100. Se desvanecen con la distancia.
-func cuadricular(centro, distancia):
-    var paso = 1.0 if distancia < 40 else 10.0 if distancia < 400 else 100.0
+# Cuadros de 1 metro, o del paso elegido; de lejos, 10 o 100 veces mayores. Se desvanecen con la distancia.
+func cuadricular():
+    var centro = mirada[0]
+    var paso = float(cuadricula) if cuadricula else 1.0
+    paso *= 1 if mirada[1] < 40 * paso else 10 if mirada[1] < 400 * paso else 100
     var medio = (Vector3(centro.x, 0, centro.z) / paso / 10).round() * paso * 10
     var clave = Vector4(medio.x, medio.y, medio.z, paso)
     if clave == cuadros:

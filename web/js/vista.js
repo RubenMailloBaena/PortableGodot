@@ -1,12 +1,14 @@
 // Pestaña Vista: la escena dibujada por el propio motor, sin ejecutar los scripts.
 // El motor corre en un iframe con datos/visor.gd; los gestos se atienden aquí. Lo que cambia
 // entre 2D y 3D está en vista_2d.js y vista_3d.js, cada una con su motor: solo hay uno abierto.
+import { guardar, leer } from "./almacen.js";
 import { enSegundos } from "./animador.js";
 import { abrirEscena, dependencias, pantallaDe } from "./archivos.js";
 import { hereda, icono } from "./clases.js";
+import { elegirQueColocar } from "./colocar.js";
 import { ejecutar } from "./ejecutor.js";
 import { buscarRuta, recorrer, rutaDe } from "./escena.js";
-import { botonIcono, elemento } from "./hojas.js";
+import { abrirHoja, botonIcono, elemento, fila } from "./hojas.js";
 import { empaquetarVisor } from "./proyecto.js";
 import { escribirTscn } from "./tscn.js";
 import { escribirValor, leerValor, T, tipoDeTexto } from "./valores.js";
@@ -25,6 +27,9 @@ const CARPETA = "/tmp/escena/"; // Dentro del visor: "res://" no se puede escrib
 
 /** Lo que cambia un arrastre, para guardarlo en una animación. */
 const ARRASTRABLES = ["position", "rotation", "scale"];
+/** Los pasos de la cuadrícula: metros en 3D y píxeles del juego en 2D. */
+const PASOS = { "2D": [4, 8, 16, 32, 64, 128], "3D": [0.1, 0.25, 0.5, 1, 2, 4] };
+const enPaso = (cual, paso) => `${paso.toLocaleString("es")} ${cual === "2D" ? "px" : "m"}`;
 const DE_FORMA = ["size", "radius", "height", "length", "distance", "a", "b"].map((p) => `shape:${p}`);
 
 /**
@@ -50,7 +55,8 @@ export function crearVista(contenedor, doc, archivos, animador) {
   const gestos = elemento("div", { className: "gestos" });
   const nota = elemento("p", { className: "nota" });
   const selector = elemento("div", { className: "selector" });
-  const lienzo = elemento("div", { className: "lienzo" }, gestos, nota, aviso, selector);
+  const montaje = elemento("div", { className: "montaje" });
+  const lienzo = elemento("div", { className: "lienzo" }, gestos, nota, aviso, selector, montaje);
 
   /** Llama a una función pública del visor y devuelve su respuesta. */
   function pedir(funcion, ...datos) {
@@ -62,30 +68,51 @@ export function crearVista(contenedor, doc, archivos, animador) {
   // ---------- Herramientas ----------
 
   let herramienta = "mover"; // "mover", "rotar" o "escalar".
-  let cuadricula = false;
+  let cuadriculas = { "2D": 0, "3D": 0 }; // El paso de cada vista, o 0 si no se ajusta a nada.
+  leer("cuadriculas").then((guardadas) => { cuadriculas = guardadas ?? cuadriculas; marcarBarra(); }, () => {});
+  const cualEs = () => (modo === vistas["3D"] ? "3D" : "2D");
   const barra = elemento("div", { className: "herramientas" });
   const boton = (texto, nombreIcono, activo, accion) => {
     const b = elemento("button", {}, icono(nombreIcono), texto);
     b.onclick = () => { accion(); marcarBarra(); actualizar(); };
     barra.append(b);
-    return () => b.setAttribute("aria-pressed", activo());
+    return () => {
+      b.setAttribute("aria-pressed", Boolean(activo()));
+      b.lastChild.data = (typeof activo() === "string" && activo()) || texto; // Si dice con qué está activo, se lee en el botón.
+    };
   };
   const usar = (nombreH) => [() => herramienta === nombreH, () => { herramienta = nombreH; }];
   const marcas = [
     boton("Mover", "ToolMove", ...usar("mover")),
     boton("Rotar", "ToolRotate", ...usar("rotar")),
     boton("Escalar", "ToolScale", ...usar("escalar")),
-    boton("Cuadrícula", "SnapGrid", () => cuadricula, () => { cuadricula = !cuadricula; }),
+    boton("Cuadrícula", "SnapGrid", () => (cuadriculas[cualEs()] ? enPaso(cualEs(), cuadriculas[cualEs()]) : false), elegirPaso),
   ];
+  function elegirPaso() {
+    const cual = cualEs();
+    const opcion = (paso) => {
+      const f = fila("SnapGrid", paso ? enPaso(cual, paso) : "Sin cuadrícula", () => {
+        cerrarHoja();
+        cuadriculas[cual] = paso;
+        guardar("cuadriculas", cuadriculas);
+        marcarBarra();
+        actualizar();
+      });
+      f.setAttribute("aria-pressed", paso === cuadriculas[cual]);
+      return f;
+    };
+    const cerrarHoja = abrirHoja("Cuadrícula", [
+      elemento("p", { textContent: `Al mover y al colocar, todo va de este paso en este paso. Además, los giros van de 15° en 15° y la escala, de 0,1 en 0,1.` }),
+      elemento("div", { className: "lista" }, ...[0, ...PASOS[cual]].map(opcion))]);
+  }
   const linea = crearLineaDeTiempo(doc, animador, { dibujar: animar, ponerClave });
   marcas.push(boton("Animar", "Animation", () => Boolean(animador.jugador), () => (animador.jugador ? animador.cerrar() : linea.abrir())));
   const marcarBarra = () => { for (const marcar of marcas) marcar(); };
-  marcarBarra();
 
   const comun = {
     doc, archivos, lienzo, pedir, actualizar,
     get herramienta() { return herramienta; },
-    get cuadricula() { return cuadricula; },
+    get cuadricula() { return cuadriculas[cualEs()]; },
     get ventana() { return motor.ventana; },
     get densidad() { return motor.ventana.devicePixelRatio; },
     get rutaElegida() { return ruta(doc.elegido); },
@@ -103,6 +130,7 @@ export function crearVista(contenedor, doc, archivos, animador) {
    *   desplazar(dx, dy), pinza(antes, ahora)   mueven la vista */
   const vistas = { "2D": crearVista2D(comun), "3D": crearVista3D(comun) };
   let modo = vistas["2D"];
+  marcarBarra();
   const preferidas = new Map(); // Escena → la vista que se ha elegido a mano.
   for (const v of Object.keys(vistas)) {
     selector.append(elemento("button", { textContent: v, onclick: () => {
@@ -141,6 +169,7 @@ export function crearVista(contenedor, doc, archivos, animador) {
     modo = vistas[cual];
     for (const b of selector.children) b.setAttribute("aria-pressed", b.textContent === cual);
     nota.textContent = "";
+    marcarBarra();
     pintarCabecera();
     mostrarAviso("Abriendo la vista…");
     const [base, guion] = await Promise.all(["visor", `visor_${cual.toLowerCase()}`].map(async (r) => (await fetch(`datos/${r}.gd`)).text()));
@@ -167,6 +196,7 @@ export function crearVista(contenedor, doc, archivos, animador) {
   function cerrar() {
     turno++;
     linea.parar();
+    terminar();
     motor?.cerrar();
     motor = cargada = null;
     lista = encuadrada = false;
@@ -278,6 +308,74 @@ export function crearVista(contenedor, doc, archivos, animador) {
       modo.porQueNo(nodo) ?? (animador.jugador ? "Muévelo para poner una clave" : modo.describir(nodo));
     deshacer.disabled = !doc.puedeDeshacer;
     rehacer.disabled = !doc.puedeRehacer;
+    pintarMontaje();
+  }
+
+  // ---------- Montar niveles, en 3D ----------
+
+  let colocando = null; // { nombre, poner, escena } mientras se coloca algo con cada toque.
+  const bApoyar = elemento("button", { onclick: apoyar }, icono("MoveDown"), "Apoyar");
+  const bColocar = elemento("button", { onclick: () => {
+    if (colocando) return terminar();
+    elegirQueColocar(doc, archivos, (que) => {
+      colocando = { ...que, escena: doc.ruta };
+      nota.textContent = `Toca donde quieras poner ${que.nombre}`;
+      pintarMontaje();
+    });
+  } }, icono("Add"), "Colocar");
+  montaje.append(bApoyar, bColocar);
+
+  function pintarMontaje() {
+    if (colocando && (colocando.escena !== doc.ruta || animador.jugador)) return terminar();
+    montaje.hidden = modo !== vistas["3D"] || Boolean(animador.jugador);
+    bApoyar.disabled = doc.elegido === doc.raiz || !hereda(doc.elegido.tipo, "Node3D");
+    bColocar.lastChild.data = colocando ? "Terminar" : "Colocar";
+    bColocar.setAttribute("aria-pressed", Boolean(colocando));
+  }
+
+  function terminar() {
+    if (!colocando) return;
+    colocando = null;
+    nota.textContent = "";
+    if (lista) modo.alCargar?.(); // Vuelve a poner su aviso.
+    pintarMontaje();
+  }
+
+  /** Baja, o sube, el nodo elegido hasta lo que tiene debajo. */
+  function apoyar() {
+    if (!lista || !cargada) return;
+    const valor = pedir("apoyar");
+    if (!valor) return;
+    modo.guardar(doc.elegido, { parte: "position", valor });
+    doc.cambio(ORIGEN);
+  }
+
+  /** Pone uno más donde se ha tocado. Primero se carga en el visor, que es quien sabe lo que mide; se guarda ya en su sitio. */
+  async function colocar(aqui) {
+    if (colocando.ocupado) return;
+    const suyo = colocando;
+    const lugar = pedir("lugar", ...enPixeles(aqui));
+    if (!lugar) {
+      nota.textContent = "Ahí no hay nada donde ponerlo";
+      return;
+    }
+    const nodo = suyo.poner();
+    if (!nodo) return terminar();
+    suyo.ocupado = true;
+    try {
+      doc.elegir(nodo);
+      let valor = pedir("asentar", ruta(nodo), ...lugar, false);
+      for (let i = 1; !valor && cargada && i <= 10; i++) { // Lo que se dibuja con CSG o con letras no tiene tamaño hasta algún fotograma después.
+        await new Promise((seguir) => { setTimeout(seguir, 50); });
+        if (!lista || !cargada || doc.elegido !== nodo) return doc.cambio();
+        valor = pedir("asentar", ruta(nodo), ...lugar, i === 10);
+      }
+      if (valor) modo.guardar(nodo, { parte: "position", valor });
+      doc.cambio(ORIGEN);
+      if (colocando === suyo) nota.textContent = `Toca donde quieras poner ${suyo.nombre}`;
+    } finally {
+      suyo.ocupado = false;
+    }
   }
 
   // ---------- Gestos ----------
@@ -382,7 +480,7 @@ export function crearVista(contenedor, doc, archivos, animador) {
     if (!dedos.delete(e.pointerId) || !gesto) return;
     if (e.type === "pointercancel") cancelar();
     else if (gesto.tipo === "arrastre" && gesto.cambios) soltar();
-    else if (gesto.tipo === "toque") tocar(gesto.desde);
+    else if (gesto.tipo === "toque") (colocando ? colocar : tocar)(gesto.desde);
     // Hasta que no se levanten todos los dedos no empieza otro gesto.
     gesto = dedos.size ? { tipo: "nada" } : null;
   }

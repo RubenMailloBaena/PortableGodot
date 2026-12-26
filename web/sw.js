@@ -38,6 +38,7 @@ const APP = [
   "js/campos.js",
   "js/clases.js",
   "js/colisiones.js",
+  "js/colocar.js",
   "js/completar.js",
   "js/control.js",
   "js/controles.js",

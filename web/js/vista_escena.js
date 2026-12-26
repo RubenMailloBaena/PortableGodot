@@ -3,19 +3,16 @@ import * as proyecto from "./archivos.js";
 import { conRutas } from "./animaciones.js";
 import { CREABLES, HABITUALES, hereda, icono } from "./clases.js";
 import { colisionesPara, ponerColision } from "./colisiones.js";
+import { escenasYModelos, figuras3D } from "./colocar.js";
 import { aplicarAjuste } from "./control.js";
 import { ponerBoton, ponerJoystick } from "./controles.js";
 import * as escena from "./escena.js";
 import { abrirHoja, botonIcono, confirmar, elemento, fila, pedirTexto } from "./hojas.js";
-import { esModelo, modelosEn } from "./modelos.js";
+import { esModelo } from "./modelos.js";
 import { ordenar } from "./propiedades.js";
 import { plantillaScript } from "./proyecto.js";
 import { escribirTscn } from "./tscn.js";
 import { elegirAccion } from "./vista_acciones.js";
-
-// Mallas básicas de Godot: clase, cómo se llama aquí y nombre del nodo (sin tildes, para usarlo con $).
-const FIGURAS_3D = [["BoxMesh", "Cubo", "Cubo"], ["SphereMesh", "Esfera", "Esfera"], ["CylinderMesh", "Cilindro", "Cilindro"],
-  ["CapsuleMesh", "Cápsula", "Capsula"], ["PlaneMesh", "Plano", "Plano"], ["PrismMesh", "Prisma", "Prisma"], ["TorusMesh", "Anillo", "Anillo"]];
 
 const COLISIONES = {
   igual: "Con su misma forma",
@@ -179,19 +176,14 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
         abrirHoja("No se ha podido hacer la colisión", [elemento("p", { textContent: e.message })]);
       }
     };
-    // Una escena no puede contener otra en la que ya está ella.
-    const escenas = proyecto.escenasDe(archivos).filter((r) => !proyecto.dependencias(archivos, r).has(doc.ruta));
+    const nuevos = (lista) => lista.map(({ icono: nombreIcono, texto, crear }) => [nombreIcono, texto, () => poner(crear())]);
     elegirNodo(`Añadir a ${padre.nombre}`, (clase) => {
       const nodo = escena.crearNodo(clase);
       if (hereda(clase, "Control") && !hereda(padre.tipo, "Container")) darTamano(nodo);
       poner(nodo);
     }, [
       { titulo: `Colisión para ${padre.nombre}`, opciones: colisionesPara(doc.raiz, padre).map((c) => ["CollisionShape3D", COLISIONES[c], () => colisionar(c)]) },
-      { titulo: "Tus escenas y modelos", opciones: [...escenas, ...modelosEn(archivos)].map((instancia) =>
-        [esModelo(instancia) ? "MeshInstance3D" : "PackedScene", instancia, () => {
-          const { nombre, tipo, base, guion } = proyecto.original(archivos, instancia);
-          poner({ ...escena.crearNodo(tipo, nombre), instancia, base, guion });
-        }]) },
+      { titulo: "Tus escenas y modelos", opciones: nuevos(escenasYModelos(archivos, doc.ruta)) },
       { titulo: "Controles en pantalla", opciones: [
         ["VirtualJoystick", "Joystick", () => puesto(ponerJoystick(doc.raiz, padre))],
         ["TouchScreenButton", "Botón", () => elegirAccion(archivos, guardar, (accion) => puesto(ponerBoton(doc.raiz, padre, accion)))],
@@ -203,12 +195,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
           nodo.props.polygon = `PackedVector2Array(${puntos.flat().map((v) => Number(v.toFixed(2)) || 0).join(", ")})`;
           poner(nodo);
         }]) },
-      { titulo: "Figuras 3D", alFinal: !en3D, opciones: FIGURAS_3D.map(([tipo, texto, nombre]) =>
-        [tipo, `${texto} (${tipo})`, () => {
-          const nodo = escena.crearNodo("MeshInstance3D", nombre);
-          nodo.props.mesh = { tipo, props: {} };
-          poner(nodo);
-        }]) },
+      { titulo: "Figuras 3D", alFinal: !en3D, opciones: nuevos(figuras3D()) },
     ]);
   }
 

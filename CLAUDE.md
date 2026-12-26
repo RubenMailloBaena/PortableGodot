@@ -24,8 +24,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    teclas de símbolos, zoom con los dedos y errores en rojo: hecho. Autocompletado y botón de funciones enteras: hecho.
    Documentación de Godot y Modo IA de Google, en ⋮: hecho.
 8. 3D. El usuario quiere programarlo todo: nada de scripts, mecánicas ni jugadores ya montados. Joystick, botones en pantalla y
-   acciones: hecho. Colisiones automáticas para modelos y figuras 3D: hecho. Guía de la app, en ⋮: hecho. SIGUIENTE: montar niveles
-   más rápido (colocar donde se toca, apoyar en el suelo, paso de la cuadrícula); luego, cielo, luz ambiental y niebla.
+   acciones: hecho. Colisiones automáticas para modelos y figuras 3D: hecho. Guía de la app, en ⋮: hecho. Montar niveles más
+   rápido (colocar donde se toca, apoyar en el suelo, paso de la cuadrícula): hecho. SIGUIENTE: cielo, luz ambiental y niebla.
 9. Tilemaps: aplazados.
 
 ## Cómo funciona
@@ -106,6 +106,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Vista 3D: la cámara la lleva JavaScript; el visor traza un rayo contra los triángulos para saber qué se
   toca. Las mallas con huesos se hornean en su postura: sus vértices no están donde dice la malla.
   Se mueve y se gira según los ejes de la escena, y se escala según los del nodo.
+- Colocar y Apoyar (vista 3D): `js/colocar.js` dice qué se puede poner (también a Añadir) y `js/vista.js` lo hace. El nodo se carga en el visor, que
+  lo mide y lo pega a la superficie tocada, y se guarda ya en su sitio: un solo paso al deshacer. Las formas de colisión no cuentan como superficie.
 - Las propiedades se guardan en el orden de Godot (`ordenar`): al cargar, el orden importa.
 - `js/tscn.js` lee y escribe escenas. Guarda el valor de cada propiedad como texto, sin
   interpretarlo; los recursos propios (formas de colisión) son `{ tipo, props }`. Deshacer funciona guardando el texto de la escena entera.

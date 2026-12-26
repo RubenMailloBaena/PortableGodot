@@ -6,7 +6,6 @@ import { padreDe } from "./escena.js";
 import { heredado, ordenar } from "./propiedades.js";
 import { escribirValor, leerValor, sonIguales, T } from "./valores.js";
 
-const CUADRICULA = 16; // Píxeles del juego.
 const SELECTOR = 56; // Puntos que ocupa arriba el botón 2D/3D.
 const [ZOOM_MINIMO, ZOOM_MAXIMO] = [0.05, 20];
 
@@ -105,7 +104,7 @@ export function crearVista2D(vista) {
       if (encajado) encajar();
       encuadrar();
     },
-    elegir: (ruta) => pedir("elegir", ruta, porQueNo(doc.elegido) ? "" : vista.herramienta, vista.cuadricula ? CUADRICULA : 0),
+    elegir: (ruta) => pedir("elegir", ruta, porQueNo(doc.elegido) ? "" : vista.herramienta, vista.cuadricula),
     tirador: ([x, y], margen) => pedir("tirador", x, y, margen),
     queArrastra: (tirador) => (porQueNo(doc.elegido) ? null : tirador ?? vista.herramienta),
   };

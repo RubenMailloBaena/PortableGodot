@@ -123,6 +123,11 @@ main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; 
 .selector button { flex: none; width: 48px; min-height: 40px; padding: 0; border-radius: 0; color: var(--tenue); }
 .selector button[aria-pressed=true] { background: var(--elegido); color: var(--acento); }
 
+.montaje { position: absolute; top: 8px; right: 8px; z-index: 1; display: flex; gap: 6px; }
+.montaje button { display: flex; align-items: center; gap: 6px; flex: none; min-height: 40px; padding: 0 10px; font-size: 14px; }
+.montaje button[aria-pressed=true] { background: var(--acento); color: var(--sobre-color); }
+.montaje button[aria-pressed=true] .icono { filter: brightness(0); }
+
 /* ---------- Inspector ---------- */
 .cabecera { display: flex; gap: 6px; align-items: center; }
 .cabecera .nombre { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding-left: 6px; font-weight: 600; }
