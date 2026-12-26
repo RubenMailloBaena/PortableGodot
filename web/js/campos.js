@@ -72,8 +72,9 @@ function campoCompuesto(p, alCambiar) {
   const [, partes, enteros] = COMPUESTOS[p.tipo];
   let valores = partes.map(() => 0);
   const l = { ...limites(p), entero: Boolean(enteros) };
+  const factor = l.grados ? GRADOS : 1;
   const casillas = partes.map((parte, i) => numero({ ...l, etiqueta: `${p.etiqueta} ${parte}` }, (v) => {
-    valores = valores.with(i, v);
+    valores = valores.with(i, v / factor);
     alCambiar(escribirValor(p.tipo, valores));
   }));
   const caja = elemento("div", { className: "partes" }, ...casillas.map((c, i) =>
@@ -84,7 +85,7 @@ function campoCompuesto(p, alCambiar) {
     mostrar(texto) {
       const v = leerValor(p.tipo, texto);
       valores = v ?? partes.map(() => 0);
-      casillas.forEach((c, i) => c.mostrar(v?.[i]));
+      casillas.forEach((c, i) => c.mostrar(v && v[i] * factor));
     },
   };
 }

@@ -2,6 +2,7 @@
 import { crearCampo, unidadDe } from "./campos.js";
 import { hereda, icono } from "./clases.js";
 import * as control from "./control.js";
+import * as espacio from "./espacio.js";
 import { padreDe } from "./escena.js";
 import { abrirHoja, botonIcono, elemento, fila } from "./hojas.js";
 import { exportadas, heredado, ordenar, recursosPara, seccionesDe } from "./propiedades.js";
@@ -19,7 +20,7 @@ const ORIGEN = "inspector";
  */
 export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo) {
   // Grupos desplegados. Se recuerdan al cambiar de nodo.
-  const abiertos = new Set(["Node2D/Transform", "Control/Layout", "Control/Layout / Transform"]);
+  const abiertos = new Set(["Node2D/Transform", "Node3D/Transform", "Control/Layout", "Control/Layout / Transform"]);
   let filas = []; // Para refrescar los valores sin volver a dibujar (y sin cerrar el teclado).
 
   const cabecera = elemento("div", { className: "cabecera" });
@@ -202,13 +203,26 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo) {
     return crearPropiedad(nodo, p);
   }
 
+  /** Position, Rotation y Scale de un nodo 3D se guardan juntas. */
+  function filaDe3D(nodo, p) {
+    if (!espacio.esDeEspacio(p.nombre)) return crearPropiedad(nodo, p);
+    if (!espacio.seEntiende(nodo, p.nombre)) return null;
+    return crearFila(nodo, p, {
+      leer: () => espacio.leerParte(nodo, p.nombre),
+      poner: (texto) => espacio.escribirParte(nodo, p.nombre, texto),
+      quitar: () => espacio.quitarParte(nodo, p.nombre),
+      cambiada: () => espacio.difiere(nodo, p.nombre),
+    });
+  }
+
   // ---------- Dibujo ----------
 
   function pintarSeccion(nodo, { titulo, icono: nombreIcono, props }) {
     const seccion = elemento("section", {}, elemento("h3", {}, icono(nombreIcono), titulo));
     const grupos = new Map();
     for (const p of props) {
-      const f = hereda(nodo.tipo, "Control") ? filaDeControl(nodo, p) : crearPropiedad(nodo, p);
+      const f = hereda(nodo.tipo, "Control") ? filaDeControl(nodo, p)
+        : hereda(nodo.tipo, "Node3D") ? filaDe3D(nodo, p) : crearPropiedad(nodo, p);
       if (!f) continue;
       if (!p.grupo) {
         seccion.append(f);

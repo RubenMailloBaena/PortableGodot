@@ -1,5 +1,6 @@
 // Operaciones sobre los archivos del proyecto (ruta → texto, o bytes en imágenes y sonidos) y las relaciones entre ellos.
-import { recorrer, quitar } from "./escena.js";
+import { limpiarNombre, recorrer, quitar } from "./escena.js";
+import { esModelo } from "./modelos.js";
 import { esBinario } from "./recursos.js";
 import { esAjusteDeSonido } from "./sonidos.js";
 import { escribirTscn, leerTscn } from "./tscn.js";
@@ -32,8 +33,10 @@ export const abrirEscena = (archivos, ruta, texto = archivos[ruta], vistas = [])
 
 /** Lo que una copia toma de la raíz de su escena original. */
 export function original(archivos, ruta, vistas = []) {
-  if (!archivos[ruta]) throw new Error(`Falta la escena ${ruta}`);
+  if (!archivos[ruta]) throw new Error(`Falta ${ruta}`);
   if (vistas.includes(ruta)) throw new Error(`La escena ${ruta} se contiene a sí misma`);
+  // Un modelo es una escena que hace Godot al importarlo: un Node3D con el nombre del archivo.
+  if (esModelo(ruta)) return { nombre: limpiarNombre(ruta.replace(/^.*\/|\.\w+$/g, "")), tipo: "Node3D", base: {}, guion: null };
   const raiz = abrirEscena(archivos, ruta, undefined, vistas);
   return {
     nombre: raiz.nombre,
@@ -47,7 +50,7 @@ export function original(archivos, ruta, vistas = []) {
 export function dependencias(archivos, ruta, raiz = abrirEscena(archivos, ruta), halladas = new Set()) {
   halladas.add(ruta);
   for (const { nodo } of recorrer(raiz)) {
-    if (nodo.instancia && !halladas.has(nodo.instancia)) {
+    if (nodo.instancia && !esModelo(nodo.instancia) && !halladas.has(nodo.instancia)) {
       dependencias(archivos, nodo.instancia, undefined, halladas);
     }
   }

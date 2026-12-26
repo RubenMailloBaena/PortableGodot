@@ -15,15 +15,14 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 3. Vista 2D táctil (elegir, mover, rotar, escalar, tiradores de tamaño, cuadrícula): hecha.
 4. Varias escenas y copias de unas dentro de otras: hecho. Copia en GitHub con una clave de acceso
    limitada a un repositorio (la API admite CORS; iniciar sesión con OAuth, no): hecha.
-5. Imágenes y sonidos (MP3 y WAV): hecha. SIGUIENTE: modelos `.glb` y después vista 3D: en el
+5. Imágenes, sonidos (MP3 y WAV) y modelos `.glb`: hecha. SIGUIENTE: vista 3D táctil: en el
    iPhone el 3D aguanta unos 300 objetos a la vista con sombras, u 800 sin ellas, a 60 fps.
-   Comprobado en el PC: `GLTFDocument` en el propio motor convierte un `.glb` en `PackedScene`.
 6. Señales, animaciones, tilemaps.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
 - El proyecto son archivos de Godot de verdad (`project.godot`, `.tscn` y `.gd`), guardados
-  en IndexedDB como un objeto ruta → texto (imágenes y sonidos, aparte). En el PC deben poder abrirse con Godot.
+  en IndexedDB como un objeto ruta → texto (imágenes, sonidos y modelos, aparte). En el PC deben poder abrirse con Godot.
 - `js/app.js` coordina la interfaz. `js/documento.js` es la escena abierta (árbol, nodo
   elegido e historial), que comparten las pestañas Escena (`js/vista_escena.js`, sobre las
   operaciones de `js/escena.js`) e Inspector. `js/hojas.js`, los diálogos.
@@ -39,7 +38,12 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   (`js/almacen.js`). `js/imagenes.js` y `js/sonidos.js` hacen en cada Play lo que haría el
   importador de Godot (`js/recursos.js` los reúne). En una escena son `{ tipo, ruta }`. Las hojas, en
   `js/vista_archivos.js`.
-- Los `.import` de las imágenes no son del proyecto: en el PC los crea el editor. Los de los sonidos
+- Modelos: `js/modelos.js` abre un momento otro motor con `datos/conversor.gd`, que convierte el
+  `.glb` en una escena, y guarda el resultado en IndexedDB por su SHA-1 (`modelo:…`, fuera del
+  proyecto). En una escena, un modelo es un nodo con `instancia`, de tipo Node3D. Sale igual que
+  en el editor, salvo los sufijos de nodos (`-col`, `-noimp`…) y los niveles de detalle, que no se hacen.
+- Node3D: Godot guarda posición, giro y escala juntos en `transform`; `js/espacio.js` los traduce.
+- Los `.import` de las imágenes y los modelos no son del proyecto: en el PC los crea el editor. Los de los sonidos
   sí, porque guardan el bucle; en el `.pck` va otro en su lugar.
 - Nada que haga esperar a Play puede quedarse sin límite de tiempo (`conLimite`): en Safari,
   `img.decode()` o `CompressionStream` dejaron la app cargando para siempre.

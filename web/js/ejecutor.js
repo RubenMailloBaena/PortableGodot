@@ -1,7 +1,8 @@
 // Ejecuta un .pck en un iframe nuevo y lo destruye al parar, para que el
 // navegador pueda recuperar la memoria del motor.
 
-const ESPERA = 20000; // Milisegundos sin arrancar antes de avisar.
+// Milisegundos antes de avisar de que el juego no arranca. Convertir modelos puede tardar.
+const [PARA_PREPARAR, PARA_ARRANCAR] = [120000, 20000];
 
 /**
  * @param {HTMLElement} contenedor dónde se inserta el iframe
@@ -23,8 +24,13 @@ export function ejecutar(contenedor, pck, alRecibir) {
   let paso = "preparar el proyecto";
   let motorListo = false;
   let preparado = null;
-  const vigilante = setTimeout(() => alRecibir("error",
-    `[app] El juego no arranca. Se ha quedado en: ${paso}${motorListo ? "" : " (y falta cargar la página del motor)"}.`), ESPERA);
+  let vigilante;
+  const vigilar = (plazo) => {
+    clearTimeout(vigilante);
+    vigilante = setTimeout(() => alRecibir("error",
+      `[app] El juego no arranca. Se ha quedado en: ${paso}${motorListo ? "" : " (y falta cargar la página del motor)"}.`), plazo);
+  };
+  vigilar(PARA_PREPARAR);
 
   function entregar() {
     if (!motorListo || !preparado || !marco.contentWindow) return;
@@ -33,7 +39,12 @@ export function ejecutar(contenedor, pck, alRecibir) {
     marco.contentWindow.postMessage({ tipo: "arrancar", pck: preparado }, location.origin, [preparado]);
     preparado = null;
   }
-  Promise.resolve(pck).then((listo) => { preparado = listo; entregar(); }, (e) => {
+  Promise.resolve(pck).then((listo) => {
+    if (!marco.isConnected) return; // Se ha parado mientras tanto.
+    vigilar(PARA_ARRANCAR);
+    preparado = listo;
+    entregar();
+  }, (e) => {
     clearTimeout(vigilante);
     alRecibir("error", "[app] No se ha podido preparar el juego: " + (e?.message ?? e));
   });

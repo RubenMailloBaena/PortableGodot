@@ -1,9 +1,10 @@
-// Hojas para ver, añadir, renombrar, borrar y elegir las imágenes y los sonidos del proyecto.
+// Hojas para ver, añadir, renombrar, borrar y elegir las imágenes, los sonidos y los modelos del proyecto.
 import { borrarArchivo, renombrarArchivo, rutaLibre, usosDe } from "./archivos.js";
 import { icono } from "./clases.js";
 import { nombreDeScript } from "./escena.js";
 import { abrirHoja, confirmar, elemento, fila } from "./hojas.js";
 import { abrirImagen, comoBlob, convertir, imagenesDe, megas } from "./imagenes.js";
+import { convertirModelos, esModelo, modelosEn } from "./modelos.js";
 import { claseDeSonido, convertirSonido, estaEnBucle, megasDeSonido, ponerBucle, sonidoComoBlob, sonidosEn } from "./sonidos.js";
 import { avisarDeNombre, avisosDeBorrado, pedirRuta } from "./vista_escena.js";
 
@@ -23,16 +24,17 @@ function miniatura(archivos, ruta, className = "miniatura") {
   return img;
 }
 
-/** Lo que representa a un archivo en una lista: la imagen, o un icono si es un sonido. */
+/** Lo que representa a un archivo en una lista: la imagen, o un icono. */
 export const muestra = (archivos, ruta) =>
-  (claseDeSonido(ruta) ? icono("AudioStreamPlayer") : miniatura(archivos, ruta));
+  (claseDeSonido(ruta) ? icono("AudioStreamPlayer") : esModelo(ruta) ? icono("MeshInstance3D") : miniatura(archivos, ruta));
 
 /**
  * @param {Record<string, string | Uint8Array>} archivos
  * @param {() => void} guardar
  * @param {(cambiar: () => void) => void} cambiarArchivos hace un cambio que afecta a las escenas
+ * @param {(hacer: () => Promise<any>) => Promise<any>} sinVista2D hace algo que necesita el motor para él solo
  */
-export function crearVistaArchivos(archivos, guardar, cambiarArchivos) {
+export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista2D) {
   /** Fila con miniatura, nombre y tamaño. */
   function filaDeImagen(ruta, accion, alMedir) {
     const datos = elemento("small");
@@ -50,6 +52,9 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos) {
     elemento("span", {}, ruta, elemento("small", {
       textContent: `${peso(ruta)}${estaEnBucle(archivos, ruta) ? ", en bucle" : ""}`,
     })));
+
+  const filaDeModelo = (ruta, accion) => elemento("button", { onclick: accion }, muestra(archivos, ruta),
+    elemento("span", {}, ruta, elemento("small", { textContent: peso(ruta) })));
 
   const peso = (ruta) => {
     const kb = archivos[ruta].length / 1024;
@@ -115,6 +120,27 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos) {
     return nuevos;
   }
 
+  async function anadirModelos(elegidos, decir) {
+    decir("Preparando con Godot… Puede tardar unos segundos.");
+    const leidos = [];
+    for (const archivo of elegidos) leidos.push(new Uint8Array(await archivo.arrayBuffer()));
+    const resultados = await sinVista2D(() => convertirModelos(leidos));
+    const nuevos = [];
+    const fallos = [];
+    for (const [i, { error }] of resultados.entries()) {
+      if (error) {
+        fallos.push(`${elegidos[i].name}: ${error}.`);
+        continue;
+      }
+      const ruta = rutaLibre(archivos, nombreDeScript(elegidos[i].name.replace(/\.\w+$/, ""), "modelo"), ".glb");
+      archivos[ruta] = leidos[i];
+      nuevos.push(ruta);
+    }
+    if (nuevos.length) guardar();
+    decir(fallos.join(" "));
+    return nuevos;
+  }
+
   /** Botón que abre las fotos o los archivos del móvil. */
   function botonAnadir({ anadir, textoAnadir: textContent, accept }, decir, alAnadir) {
     const campo = elemento("input", { type: "file", accept, multiple: true, hidden: true });
@@ -147,6 +173,9 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos) {
       accept: "image/*", anadir: anadirImagenes, rutas: imagenesDe, fila: filaDeImagen, ver: verImagen },
     AudioStream: { titulo: "Sonidos", textoAnadir: "Añadir sonidos", vacio: "Este proyecto todavía no tiene sonidos.",
       accept: "audio/*,.mp3,.wav,.m4a", anadir: anadirSonidos, rutas: sonidosEn, fila: filaDeSonido, ver: verSonido },
+    // Sin `accept`: el iPhone no conoce los .glb y no dejaría elegirlos.
+    PackedScene: { titulo: "Modelos 3D", textoAnadir: "Añadir modelos .glb", vacio: "Este proyecto todavía no tiene modelos.",
+      accept: "", anadir: anadirModelos, rutas: modelosEn, fila: filaDeModelo, ver: verModelo },
   };
 
   function abrir(nombre) {
@@ -202,6 +231,21 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos) {
     });
   }
 
+  async function verModelo(ruta, alCambiar) {
+    const datos = elemento("p", { textContent: "Leyendo…" });
+    const animaciones = elemento("p");
+    const cerrar = abrirHoja(ruta, [datos, animaciones, ...acciones(ruta, () => cerrar(), alCambiar)]);
+    const [{ error, datos: d }] = await sinVista2D(() => convertirModelos([archivos[ruta]]));
+    if (error) {
+      datos.textContent = `No se puede usar: ${error}.`;
+      return;
+    }
+    const texturas = d.pixeles * 4 * 4 / 3 / 2 ** 20; // Con sus versiones reducidas (mipmaps).
+    datos.textContent = `Mide ${d.medidas.map(decimal).join(" × ")} metros. ${decimal(d.triangulos)} triángulos. ${
+      texturas ? `Sus texturas ocupan ${enMegas(texturas)} en el juego` : "Sin texturas"}, y el archivo, ${peso(ruta)}.`;
+    animaciones.textContent = d.animaciones.length ? `Animaciones, en su nodo AnimationPlayer: ${d.animaciones.join(", ")}.` : "Sin animaciones.";
+  }
+
   /** Lo que se puede hacer con cualquier archivo. */
   function acciones(ruta, cerrar, alCambiar) {
     return [elemento("p", {}, "En un script: ", elemento("code", { textContent: `load("res://${ruta}")` })),
@@ -241,5 +285,5 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos) {
     pintar();
   }
 
-  return { abrir, elegir };
+  return { abrir, elegir, verModelo: (ruta) => verModelo(ruta, () => {}) };
 }

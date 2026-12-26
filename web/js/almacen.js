@@ -1,6 +1,6 @@
 // Guardado en IndexedDB: un único almacén clave → valor.
 // Claves: "archivos" (los textos del proyecto), "archivo:ruta" (cada imagen o sonido),
-// "github" (la copia, ver vista_copia.js), "memoria" y "prueba3d" (último resultado de cada test) y "script" (de la primera versión, que solo tenía uno).
+// "modelo:…" (cada modelo 3D ya convertido, ver modelos.js), "github" (la copia, ver vista_copia.js), "memoria" y "prueba3d" (último resultado de cada test) y "script" (de la primera versión, que solo tenía uno).
 
 const BASE = "phonegodot";
 const ALMACEN = "datos";
@@ -41,16 +41,24 @@ async function transaccion(modo, accion, reintentar = true) {
 export const leer = (clave) => transaccion("readonly", (a) => a.get(clave));
 export const guardar = (clave, valor) => transaccion("readwrite", (a) => a.put(valor, clave));
 
+const conPrefijo = (prefijo) => IDBKeyRange.bound(prefijo, prefijo + "\uffff");
+
+/** Borra las entradas que empiezan así y no están en la lista. */
+export async function borrarSalvo(prefijo, claves) {
+  const sobran = (await transaccion("readonly", (a) => a.getAllKeys(conPrefijo(prefijo)))).filter((c) => !claves.includes(c));
+  for (const clave of sobran) await transaccion("readwrite", (a) => a.delete(clave));
+}
+
 // ---------- Proyecto ----------
-// Los textos van juntos y se escriben enteros en cada cambio. Las imágenes y los sonidos, cada uno en su
-// entrada, y solo se escriben cuando son nuevos.
+// Los textos van juntos y se escriben enteros en cada cambio. Lo demás (imágenes, sonidos y
+// modelos), cada uno en su entrada, y solo se escriben cuando son nuevos.
 
 const ARCHIVO = "archivo:";
 let guardadas = new Map(); // Ruta → bytes que ya están en la base.
 
 /** Devuelve { ruta: texto o bytes }, o undefined si aún no hay proyecto. */
 export async function leerProyecto() {
-  const rango = IDBKeyRange.bound(ARCHIVO, ARCHIVO + "\uffff");
+  const rango = conPrefijo(ARCHIVO);
   const [textos, claves, valores] = await Promise.all([leer("archivos"),
     transaccion("readonly", (a) => a.getAllKeys(rango)), transaccion("readonly", (a) => a.getAll(rango))]);
   guardadas = new Map(claves.map((clave, i) => [clave.slice(ARCHIVO.length), valores[i]]));

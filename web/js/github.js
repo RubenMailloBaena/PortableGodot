@@ -107,7 +107,7 @@ export async function subir(cuenta, archivos, conocidos, sustituir = false) {
   const cambios = Object.keys(alli.archivos).filter((r) => !(r in aqui)).map((path) => ({ path, ...comun, sha: null })); // Borrados.
   for (const path of Object.keys(aqui).filter((r) => aqui[r] !== alli.archivos[r])) {
     const contenido = archivos[path];
-    // Un texto puede ir dentro del árbol; una imagen o un sonido hay que subirlo antes, por separado.
+    // Un texto puede ir dentro del árbol; lo demás hay que subirlo antes, por separado.
     cambios.push({ path, ...comun, ...(typeof contenido === "string" ? { content: contenido }
       : { sha: (await pedir(cuenta, "/git/blobs", { content: enBase64(contenido), encoding: "base64" })).sha }) });
   }

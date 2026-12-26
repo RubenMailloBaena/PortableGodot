@@ -1,5 +1,6 @@
 // Propiedades de cada clase, tal como las describe el motor (datos/propiedades.json).
 import { hereda, leerDatos } from "./clases.js";
+import { esDeEspacio } from "./espacio.js";
 import { leerValor, T } from "./valores.js";
 
 const PROPIEDADES = await leerDatos("datos/propiedades.json");
@@ -72,7 +73,8 @@ export function seccionesDe(clase) {
       if (subgrupo && !nombre.startsWith(subgrupo.prefijo)) subgrupo = null;
       if (grupo && !subgrupo && !nombre.startsWith(grupo.prefijo)) grupo = null;
       const esDeControl = c === "Control" && (nombre === "size" || nombre === "position");
-      if ((!seGuarda && !esDeControl) || nombre === "editor_description") continue;
+      const esDe3D = c === "Node3D" && esDeEspacio(nombre);
+      if ((!seGuarda && !esDeControl && !esDe3D) || nombre === "editor_description") continue;
       if (nombre === "vertical" && direccionFija) continue;
       const prefijo = subgrupo?.prefijo || grupo?.prefijo || "";
       props.push({

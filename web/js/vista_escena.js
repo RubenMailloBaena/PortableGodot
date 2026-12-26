@@ -4,6 +4,7 @@ import { CREABLES, HABITUALES, hereda, icono } from "./clases.js";
 import { aplicarAjuste } from "./control.js";
 import * as escena from "./escena.js";
 import { abrirHoja, botonIcono, confirmar, elemento, fila, pedirTexto } from "./hojas.js";
+import { esModelo, modelosEn } from "./modelos.js";
 import { ordenar } from "./propiedades.js";
 import { plantillaScript } from "./proyecto.js";
 import { escribirTscn } from "./tscn.js";
@@ -15,9 +16,10 @@ import { escribirTscn } from "./tscn.js";
  *   archivos: Record<string, string>,
  *   guardar: () => void,
  *   abrirScript: (ruta: string) => void,
+ *   verModelo: (ruta: string) => void,
  * }} opciones
  */
-export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guardar, abrirScript }) {
+export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guardar, abrirScript, verModelo }) {
   // ---------- Escenas del proyecto ----------
 
   const selector = elemento("select", { onchange: () => doc.abrir(selector.value) });
@@ -91,7 +93,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   /** Como el editor de Godot: 40 × 40, para que un ColorRect nuevo se vea. */
   const darTamano = (nodo) => Object.assign(nodo.props, { offset_right: "40.0", offset_bottom: "40.0" });
 
-  /** Hoja para elegir un tipo de nodo o, si se pasan, una de las escenas. */
+  /** Hoja para elegir un tipo de nodo o, si se pasan, una de las escenas o los modelos. */
   function elegirNodo(titulo, alElegir, escenas = [], alElegirEscena) {
     const lista = elemento("div", { className: "lista" });
     const buscador = elemento("input", { type: "search", placeholder: "Buscar entre todos los nodos", autocomplete: "off", spellcheck: false });
@@ -104,11 +106,11 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     const mostrar = () => {
       const busqueda = buscador.value.trim().toLowerCase();
       const propias = escenas.filter((r) => r.toLowerCase().includes(busqueda))
-        .map((r) => fila("PackedScene", r, () => { cerrar(); alElegirEscena(r); }));
+        .map((r) => fila(esModelo(r) ? "MeshInstance3D" : "PackedScene", r, () => { cerrar(); alElegirEscena(r); }));
       const hallados = CREABLES.filter(({ clase }) => clase.toLowerCase().includes(busqueda));
       const grupos = ["2D", "Interfaz", "Otros", "3D"].flatMap((g) =>
         seccion(g, hallados.filter((c) => c.grupo === g).map((c) => opcion(c.clase))));
-      lista.replaceChildren(...seccion("Tus escenas", propias),
+      lista.replaceChildren(...seccion("Tus escenas y modelos", propias),
         ...(busqueda ? [] : seccion("Habituales", HABITUALES.map(opcion))), ...grupos);
       if (!lista.children.length) lista.append(elemento("h3", { textContent: "Ningún nodo coincide." }));
       lista.scrollTop = 0;
@@ -131,7 +133,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       const nodo = escena.crearNodo(clase);
       if (hereda(clase, "Control") && !hereda(padre.tipo, "Container")) darTamano(nodo);
       poner(nodo);
-    }, escenas, (instancia) => {
+    }, [...escenas, ...modelosEn(archivos)], (instancia) => {
       const { nombre, tipo, base, guion } = proyecto.original(archivos, instancia);
       poner({ ...escena.crearNodo(tipo, nombre), instancia, base, guion });
     });
@@ -202,7 +204,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     const lista = elemento("div", { className: "lista" });
     const cerrar = abrirHoja(`Script de ${nodo.nombre}`, [lista]);
     const abrir = (ruta) => fila("Script", `Abrir ${ruta}`, () => { cerrar(); abrirScript(ruta); });
-    if (nodo.instancia) {
+    if (nodo.instancia && !esModelo(nodo.instancia)) {
       // Una copia usa el script de su escena, que se cambia allí.
       if (nodo.guion) lista.append(abrir(nodo.guion));
       lista.append(fila("PackedScene", `Cambiarlo en ${nodo.instancia}`, () => { cerrar(); doc.abrir(nodo.instancia); }));
@@ -253,7 +255,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       linea.style.setProperty("--nivel", nivel);
       const abrir = (nombreIcono, ruta, accion) => linea.append(
         botonIcono(nombreIcono, `Abrir ${ruta}`, () => accion(ruta), "abrir"));
-      if (nodo.instancia) abrir("PackedScene", nodo.instancia, doc.abrir);
+      if (nodo.instancia) abrir("PackedScene", nodo.instancia, esModelo(nodo.instancia) ? verModelo : doc.abrir);
       if (nodo.script ?? nodo.guion) abrir("Script", nodo.script ?? nodo.guion, abrirScript);
       return linea;
     }));

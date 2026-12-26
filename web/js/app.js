@@ -62,7 +62,7 @@ for (const v of VISTAS) boton(v).addEventListener("click", () => mostrarVista(v)
 
 // ---------- Proyecto y guardado automático ----------
 
-let archivos = null; // Ruta → contenido: los archivos .tscn y .gd del proyecto sus imágenes y sus sonidos.
+let archivos = null; // Ruta → contenido: los archivos .tscn y .gd del proyecto, sus imágenes, sonidos y modelos.
 let abierto = null; // Script que se ve en el editor.
 let doc = null; // La escena abierta.
 let guardando = null; // Escritura en curso, si la hay.
@@ -96,6 +96,16 @@ function cambiarArchivos(cambiar) {
   abrirScript(abierto in archivos ? abierto : guionesDe(archivos)[0] ?? null);
   mostrarVista(vistaActual);
   return guardado;
+}
+
+/** Hace algo que abre otro motor: con la vista 2D serían dos a la vez, y mucha memoria. */
+async function sinVista2D(hacer) {
+  vista2d.cerrar();
+  try {
+    return await hacer();
+  } finally {
+    if (vistaActual === "2d") vista2d.abrir();
+  }
 }
 
 /** Cambia el proyecto entero por otro. El objeto `archivos` es siempre el mismo, porque
@@ -304,9 +314,10 @@ $("menu").addEventListener("click", () => {
     elemento("div", { className: "lista" },
       fila("ImageTexture", "Imágenes", () => { cerrar(); recursos.abrir("Texture2D"); }),
       fila("AudioStreamPlayer", "Sonidos", () => { cerrar(); recursos.abrir("AudioStream"); }),
+      fila("MeshInstance3D", "Modelos 3D", () => { cerrar(); recursos.abrir("PackedScene"); }),
       fila("Save", "Copia en GitHub", () => { cerrar(); abrirCopia(archivos, sustituirProyecto); }),
       fila("GPUParticles2D", "Test de memoria", () => { cerrar(); testDeMemoria(); }),
-      fila("MeshInstance3D", "Test 3D (1 minuto)", () => { cerrar(); test3D(); })),
+      fila("Camera3D", "Test 3D (1 minuto)", () => { cerrar(); test3D(); })),
   ]);
 });
 
@@ -393,7 +404,7 @@ async function empezar() {
     return;
   }
   doc = crearDocumento(archivos, principalDe(archivos), guardarProyecto);
-  recursos = crearVistaArchivos(archivos, guardarProyecto, cambiarArchivos);
+  recursos = crearVistaArchivos(archivos, guardarProyecto, cambiarArchivos, sinVista2D);
   inspector = crearVistaInspector($("vista-inspector"), doc, archivos, recursos.elegir);
   vista2d = crearVista2D($("vista-2d"), doc, archivos);
   crearVistaEscena(doc, {
@@ -406,6 +417,7 @@ async function empezar() {
       abrirScript(ruta);
       mostrarVista("script");
     },
+    verModelo: recursos.verModelo,
   });
   abrirScript(guionesDe(archivos)[0] ?? null);
   $("play").disabled = $("menu").disabled = false;

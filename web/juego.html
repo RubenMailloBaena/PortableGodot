@@ -82,7 +82,7 @@ async function arrancar(pck) {
   setTimeout(contarSonido, 500); // El audio tarda un poco en ponerse en marcha.
 }
 
-// Tests: estas funciones las llaman js/memoria.js y js/prueba3d.js desde GDScript.
+// Tests: estas funciones se llaman desde GDScript (js/memoria.js y js/prueba3d.js).
 var confirmadas = 0; // Cuántas texturas o pasos ha guardado ya la app en IndexedDB.
 
 function textura(n) {
@@ -94,6 +94,8 @@ function textura(n) {
 
 function paso(n) { enviar("paso", n); }
 function medida(datos) { enviar("medida", datos); }
+
+function modelo(i, escena, datos) { enviar("modelo", { i, escena, datos }); } // Ver js/modelos.js.
 
 function completado() { enviar("completado"); }
 

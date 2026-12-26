@@ -8,7 +8,7 @@
 //
 // Una imagen o un sonido del proyecto es { tipo, ruta }; por ejemplo, tipo "Texture2D".
 //
-// Un nodo que es una copia de otra escena lleva además { instancia, base, guion }: la ruta
+// Un nodo que es una copia de otra escena, o de un modelo .glb, lleva además { instancia, base, guion }: la ruta
 // de esa escena y las propiedades y el script que toma de ella. Su tipo también sale de allí.
 //
 // Lo que la app no usa pero Godot escribe se conserva: los demás atributos de cada nodo, como
@@ -150,7 +150,7 @@ export function escribirTscn(raiz, carpeta = "res://") {
   let subrecursos = "";
   let nodos = "";
   const escribirValor = (valor) => (typeof valor !== "object" ? valor
-    : valor.ruta ? externo(valor.tipo, valor.ruta, "res://") // Imágenes y sonidos no cambian de carpeta.
+    : valor.ruta ? externo(valor.tipo, valor.ruta, "res://") // Lo que no es texto no cambia de carpeta.
       : `SubResource("${idDe(valor)}")`);
   const escribirProps = (props) => Object.entries(props).map(([clave, valor]) => `${clave} = ${escribirValor(valor)}\n`).join("");
   const idDe = (recurso) => {
@@ -166,7 +166,7 @@ export function escribirTscn(raiz, carpeta = "res://") {
     nodos += `\n[node name=${comillas(nodo.nombre)}`;
     if (!nodo.instancia) nodos += ` type=${comillas(nodo.tipo)}`;
     if (padre !== null) nodos += ` parent=${comillas(padre)}`;
-    if (nodo.instancia) nodos += ` instance=${externo("PackedScene", nodo.instancia)}`;
+    if (nodo.instancia) nodos += ` instance=${externo("PackedScene", nodo.instancia, esBinario(nodo.instancia) ? "res://" : carpeta)}`;
     for (const [clave, valor] of Object.entries(nodo.otros ?? {})) nodos += ` ${clave}=${valor}`;
     nodos += "]\n";
     if (nodo.script) nodos += `script = ${externo("Script", nodo.script)}\n`;
