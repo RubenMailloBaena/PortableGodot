@@ -12,9 +12,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 1. Prueba técnica: hecha. En el iPhone aguantó 20 Play seguidos y 260-325 texturas de
    1024×1024 (1040-1300 MB) antes de cerrarse. Presupuesto prudente: 300-400 MB por juego.
 2. Árbol de nodos, varios scripts e inspector de propiedades: hecho.
-3. Vista 2D táctil. Entrega A (ver, elegir y mover): hecha. SIGUIENTE, entrega B: rotar,
-   escalar, cambiar el tamaño de Control y formas con tiradores, y ajuste a cuadrícula.
-4. Varias escenas y copia en GitHub. 5. Imágenes y sonidos (incierto:
+3. Vista 2D táctil (elegir, mover, rotar, escalar, tiradores de tamaño, cuadrícula): hecha.
+4. SIGUIENTE: varias escenas y copia en GitHub. 5. Imágenes y sonidos (incierto:
    importar es tarea del editor de Godot, que aquí no está). 6. Señales, animaciones, tilemaps.
 
 ## Cómo funciona
@@ -28,8 +27,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   (y lee los `@export`), `js/campos.js` crea el campo de cada tipo, `js/valores.js` convierte
   valores y texto, y `js/control.js` traduce posición y anclas de los Control a `offset_*`.
 - Vista 2D: `js/vista_2d.js` atiende los gestos y abre un segundo motor en un iframe con
-  `datos/visor.gd`, que dibuja la escena sin scripts ni física. Se llaman por funciones en
-  `window`. Solo existe mientras se ve la pestaña: nunca dos motores a la vez (memoria).
+  `datos/visor.gd`, que dibuja la escena sin scripts ni física, y calcula y aplica cada
+  arrastre; al soltar, JavaScript guarda el resultado. Se llaman por funciones en `window`. Solo existe mientras se ve la pestaña: nunca dos motores a la vez (memoria).
 - Las propiedades se guardan en el orden de Godot (`ordenar`): al cargar, el orden importa.
 - `js/tscn.js` lee y escribe escenas. Guarda el valor de cada propiedad como texto, sin
   interpretarlo; los recursos propios (formas de colisión) son `{ tipo, props }`. Deshacer funciona guardando el texto de la escena entera.
