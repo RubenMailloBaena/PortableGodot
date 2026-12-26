@@ -10,6 +10,7 @@ import { avisarDeNombre, avisosDeBorrado, pedirRuta } from "./vista_escena.js";
 
 const LADOS = [512, 1024, 2048]; // A lo que se puede reducir una imagen grande.
 const SIN_PREGUNTAR = 1024;
+const SIN_REDUCIR = 4096; // Lado máximo de una imagen que se puede dejar como está.
 const LARGO = 20; // Megas a partir de los que conviene no descomprimir un sonido entero.
 
 const decimal = (n) => n.toLocaleString("es", { maximumFractionDigits: 1 });
@@ -63,13 +64,16 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
 
   // ---------- Añadir ----------
 
-  const preguntarLado = (mayor) => new Promise((resolver) => {
+  /** @param {number} mayor lado más largo  @param {number} mb memoria de la que más ocupa */
+  const preguntarLado = (mayor, mb) => new Promise((resolver) => {
     let elegido = null;
     const cerrar = abrirHoja("Tamaño de las imágenes grandes", [
       elemento("p", { textContent: `La mayor mide ${mayor} píxeles de lado. Cuanto más pequeña, menos memoria gasta el juego.` }),
+      elemento("p", { textContent: "Una hoja de sprites es mejor no reducirla: los fotogramas dejarían de medir píxeles enteros." }),
       elemento("div", { className: "lista" }, ...LADOS.filter((l) => l < mayor).map((lado) =>
         fila("ToolScale", `Hasta ${lado} píxeles (unos ${enMegas(megas(lado, lado))} o menos cada una)`,
-          () => { elegido = lado; cerrar(); }))),
+          () => { elegido = lado; cerrar(); })),
+      ...(mayor <= SIN_REDUCIR ? [fila("ImageTexture", `Sin reducir (${enMegas(mb)} la que más)`, () => { elegido = mayor; cerrar(); })] : [])),
     ], () => resolver(elegido));
   });
 
@@ -85,7 +89,8 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
       }
     }
     const mayor = Math.max(0, ...leidas.map(({ img }) => Math.max(img.naturalWidth, img.naturalHeight)));
-    const lado = mayor > SIN_PREGUNTAR ? await preguntarLado(mayor) : mayor;
+    const lado = mayor > SIN_PREGUNTAR ? await preguntarLado(mayor,
+      Math.max(...leidas.map(({ img }) => megas(img.naturalWidth, img.naturalHeight)))) : mayor;
     const nuevas = [];
     if (lado !== null) {
       for (const { archivo, img } of leidas) {
@@ -285,5 +290,43 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
     pintar();
   }
 
-  return { abrir, elegir, verModelo: (ruta) => verModelo(ruta, () => {}) };
+  /** Hoja para elegir varias imágenes: se añaden en el orden en que se tocan. */
+  function elegirImagenes(titulo, alElegir) {
+    const clase = CLASES.Texture2D;
+    const elegidas = [];
+    const filas = new Map(); // ruta → botón
+    const lista = elemento("div", { className: "lista" });
+    const [aviso, decir] = crearAviso();
+    const poner = elemento("button", { className: "principal", onclick: () => { cerrar(); alElegir(elegidas); } });
+    const marcar = () => {
+      for (const [ruta, b] of filas) {
+        const puesto = elegidas.indexOf(ruta) + 1;
+        b.setAttribute("aria-pressed", puesto > 0);
+        b.lastChild.textContent = puesto || "";
+      }
+      poner.disabled = !elegidas.length;
+      poner.textContent = elegidas.length ? `Poner ${elegidas.length}` : "Toca las imágenes en orden";
+    };
+    const pintar = () => {
+      filas.clear();
+      for (const ruta of clase.rutas(archivos)) {
+        const b = clase.fila(ruta, () => {
+          if (elegidas.includes(ruta)) elegidas.splice(elegidas.indexOf(ruta), 1);
+          else elegidas.push(ruta);
+          marcar();
+        });
+        b.append(elemento("b", { className: "orden" }));
+        filas.set(ruta, b);
+      }
+      lista.replaceChildren(...filas.values());
+      marcar();
+    };
+    const cerrar = abrirHoja(titulo, [lista, aviso, ...botonAnadir(clase, decir, (nuevas) => {
+      elegidas.push(...nuevas);
+      pintar();
+    }), poner]);
+    pintar();
+  }
+
+  return { abrir, elegir, elegirImagenes, verModelo: (ruta) => verModelo(ruta, () => {}) };
 }

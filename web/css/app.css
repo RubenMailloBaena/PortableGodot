@@ -281,6 +281,22 @@ audio { width: 100%; }
   border-radius: 0; border-top: 1px solid var(--linea); background: none; font-weight: 400; text-align: left;
 }
 
+/* ---------- Sprite Frames ---------- */
+.desplazable { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
+.desplazable > * { flex: none; }
+.desplazable .fila button { padding: 6px; }
+.desplazable .propiedad { padding: 4px 0; border: 0; min-height: 0; }
+.desplazable .propiedad input, .desplazable .propiedad select { background: var(--hueco); }
+.desplazable .propiedad select { flex: 0 0 150px; }
+.previa { align-self: center; width: 100%; height: 22vh; object-fit: contain; border-radius: 10px; background: var(--hueco); }
+.fotogramas { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; }
+.fotogramas button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; min-width: 0; font-size: 12px; background: var(--hueco); }
+.fotogramas button[aria-pressed=true] { background: var(--elegido); box-shadow: inset 0 0 0 2px var(--acento); }
+.recorte { overflow: auto; border-radius: 10px; background: var(--hueco); }
+.recorte canvas { display: block; touch-action: pan-x pan-y; }
+.lista button[aria-pressed=true] { background: var(--elegido); }
+.orden { margin-left: auto; color: var(--acento); }
+
 /* Escribiendo con el teclado abierto, todo el sitio es para el editor. */
 body.teclado nav { display: none; }
 body.teclado { padding-bottom: 8px; }

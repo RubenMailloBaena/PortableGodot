@@ -4,9 +4,10 @@ import { hereda, icono } from "./clases.js";
 import * as control from "./control.js";
 import * as espacio from "./espacio.js";
 import { padreDe } from "./escena.js";
-import { abrirHoja, botonIcono, elemento, fila } from "./hojas.js";
+import { leerAnimaciones } from "./fotogramas.js";
+import { abrirHoja, botonIcono, elemento, fila, soltarAlTocar } from "./hojas.js";
 import { exportadas, heredado, ordenar, recursosPara, seccionesDe } from "./propiedades.js";
-import { sonIguales, T } from "./valores.js";
+import { leerValor, sonIguales, T } from "./valores.js";
 import { tipoDe } from "./recursos.js";
 import { muestra } from "./vista_archivos.js";
 import { crearSenales } from "./vista_senales.js";
@@ -19,8 +20,9 @@ const ORIGEN = "inspector";
  * @param {Record<string, string | Uint8Array>} archivos
  * @param {(clase: string, titulo: string, alElegir: (ruta: string) => void) => void} elegirArchivo
  * @param {Parameters<typeof crearSenales>[2]} guiones
+ * @param {(nodo: object) => void} abrirFotogramas
  */
-export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, guiones) {
+export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, guiones, abrirFotogramas) {
   // Grupos desplegados. Se recuerdan al cambiar de nodo.
   const abiertos = new Set(["Node2D/Transform", "Node3D/Transform", "BaseMaterial3D/Albedo", "Control/Layout", "Control/Layout / Transform"]);
   let filas = []; // Para refrescar los valores sin volver a dibujar (y sin cerrar el teclado).
@@ -36,14 +38,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   const lista = elemento("div", { className: "propiedades" });
   contenedor.replaceChildren(cabecera, modos, filtro, lista);
 
-  // Tocar un botón no siempre quita el foco al campo que se está editando (en iOS, casi
-  // nunca): se suelta antes, para que guarde su valor y no se pierda.
-  contenedor.addEventListener("click", (e) => {
-    const campo = document.activeElement;
-    if (!contenedor.contains(campo) || campo.contains(e.target)) return;
-    const esSuSigno = e.target.closest(".numero")?.contains(campo);
-    if (!esSuSigno && e.target.closest("button, select, summary, input")) campo.blur();
-  }, true);
+  soltarAlTocar(contenedor);
 
   const nombreNodo = elemento("div", { className: "nombre" });
   const deshacer = botonIcono("UndoRedo", "Deshacer", doc.deshacer);
@@ -131,7 +126,15 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     const creables = recursosPara(p.texto);
     const f = elemento("div", { className: "propiedad ancha" }, elemento("span", { className: "etiqueta", textContent: p.etiqueta }));
     f.dataset.busqueda = `${p.nombre} ${p.etiqueta}`.toLowerCase();
-    if (typeof actual === "object") {
+    if (typeof actual === "object" && actual.tipo === "SpriteFrames") {
+      const quitar = botonIcono("Remove", `Quitar ${p.etiqueta}`, () => {
+        delete objeto.props[p.nombre];
+        doc.cambio();
+      }, "restaurar");
+      const nombres = leerAnimaciones(actual).map((a) => a.nombre);
+      f.append(quitar, elemento("button", { className: "archivo", onclick: () => abrirFotogramas(objeto) },
+        icono("SpriteFrames"), elemento("span", { textContent: nombres.join(", ") || "Sin animaciones" })));
+    } else if (typeof actual === "object") {
       const quitar = botonIcono("Remove", `Quitar ${p.etiqueta}`, () => {
         delete objeto.props[p.nombre];
         doc.cambio();
@@ -142,6 +145,16 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       f.append(quitar, dentro);
     } else if (typeof objeto.base?.[p.nombre] === "object") {
       f.append(elemento("small", { textContent: `Se cambia en ${objeto.instancia}` }));
+    } else if (p.texto === "SpriteFrames") {
+      f.append(elemento("button", {
+        textContent: "Vacío: tocar para crear",
+        onclick: () => {
+          objeto.props[p.nombre] = { tipo: "SpriteFrames", props: {} };
+          ordenar(objeto);
+          doc.cambio();
+          abrirFotogramas(objeto);
+        },
+      }));
     } else if (creables.length) {
       f.append(elemento("button", {
         textContent: "Vacío: tocar para crear",
@@ -163,8 +176,19 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     return f;
   }
 
-  const crearPropiedad = (objeto, p) =>
-    p.tipo === T.OBJECT ? filaRecurso(objeto, p) : crearFila(objeto, p, accesoNormal(objeto, p));
+  /** La animación que se ve en un AnimatedSprite: se elige entre las que tiene. */
+  function filaAnimacion(nodo, p) {
+    const acceso = accesoNormal(nodo, p);
+    const recurso = nodo.props.sprite_frames ?? nodo.base?.sprite_frames;
+    const nombres = recurso ? leerAnimaciones(recurso).map((a) => a.nombre) : [];
+    const actual = leerValor(p.tipo, acceso.leer());
+    if (!nombres.includes(actual)) nombres.push(actual);
+    return crearFila(nodo, { ...p, texto: nombres.join(",") }, acceso);
+  }
+
+  const crearPropiedad = (objeto, p) => (p.tipo === T.OBJECT ? filaRecurso(objeto, p)
+    : p.nombre === "animation" && /^AnimatedSprite/.test(objeto.tipo) ? filaAnimacion(objeto, p)
+      : crearFila(objeto, p, accesoNormal(objeto, p)));
 
   /** Position, Size y las anclas de un Control no son propiedades corrientes. */
   function filaDeControl(nodo, p) {

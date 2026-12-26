@@ -27,6 +27,17 @@ export function abrirHoja(titulo, contenido, alCerrar) {
   return cerrar;
 }
 
+/** Tocar un botón no siempre quita el foco al campo que se está editando (en iOS, casi
+ *  nunca): se suelta antes, para que guarde su valor y no se pierda. */
+export function soltarAlTocar(contenedor) {
+  contenedor.addEventListener("click", (e) => {
+    const campo = document.activeElement;
+    if (!contenedor.contains(campo) || campo.contains(e.target)) return;
+    const esSuSigno = e.target.closest(".numero")?.contains(campo);
+    if (!esSuSigno && e.target.closest("button, select, summary, input, canvas")) campo.blur();
+  }, true);
+}
+
 /** Fila de una lista: icono, texto y acción. */
 export const fila = (nombreIcono, texto, accion) =>
   elemento("button", { onclick: accion }, icono(nombreIcono), elemento("span", { textContent: texto }));

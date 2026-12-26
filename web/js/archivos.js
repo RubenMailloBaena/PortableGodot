@@ -1,5 +1,6 @@
 // Operaciones sobre los archivos del proyecto (ruta → texto, o bytes en imágenes y sonidos) y las relaciones entre ellos.
 import { limpiarNombre, recorrer, quitar } from "./escena.js";
+import { quitarImagen } from "./fotogramas.js";
 import { esModelo } from "./modelos.js";
 import { esBinario } from "./recursos.js";
 import { esAjusteDeSonido } from "./sonidos.js";
@@ -69,6 +70,7 @@ export function usosDe(archivos, ruta) {
 
 /** Quita una imagen o un sonido de un nodo o recurso, y de los recursos que lleva dentro. */
 function quitarRecurso(objeto, ruta) {
+  if (objeto.tipo === "SpriteFrames") return quitarImagen(objeto, ruta);
   for (const [clave, valor] of Object.entries(objeto.props)) {
     if (valor.ruta === ruta) delete objeto.props[clave];
     else if (valor.props) quitarRecurso(valor, ruta);

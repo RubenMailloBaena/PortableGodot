@@ -335,6 +335,8 @@ func preparar(n):
         n.enabled = false
     elif n is CanvasLayer:
         n.follow_viewport_enabled = true
+    elif n is AnimatedSprite2D:
+        n.autoplay = "" # Como en el editor: se ve el fotograma elegido, quieto.
     for hijo in n.get_children():
         preparar(hijo)
 
@@ -355,12 +357,25 @@ func medida(n):
         r = n.shape.get_rect()
     elif n is Sprite2D and n.texture:
         r = n.get_rect()
+    elif n is AnimatedSprite2D:
+        var imagen = fotograma(n)
+        if imagen:
+            r = Rect2(n.offset, imagen.get_size())
+            if n.centered:
+                r.position -= r.size / 2
     elif n is Polygon2D and n.polygon:
         r = Rect2(n.polygon[0], Vector2.ZERO)
         for p in n.polygon:
             r = r.expand(p)
         r.position += n.offset
     return r if r.size != Vector2.ZERO else null
+
+
+func fotograma(n):
+    var f = n.sprite_frames
+    if not f or not f.has_animation(n.animation) or n.frame >= f.get_frame_count(n.animation):
+        return null
+    return f.get_frame_texture(n.animation, n.frame)
 
 
 # Como medida(), pero un Control siempre tiene caja, aunque esté vacía.

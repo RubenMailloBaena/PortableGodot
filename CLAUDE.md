@@ -18,7 +18,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 5. Imágenes, sonidos (MP3 y WAV) y modelos `.glb`: hecha. En el
    iPhone el 3D aguanta unos 300 objetos a la vista con sombras, u 800 sin ellas, a 60 fps.
    Vista 3D táctil (ver, elegir, mover, rotar, escalar, cuadrícula): hecha.
-6. Señales: hecho. SIGUIENTE: animaciones; después, tilemaps.
+6. Señales: hecho. Animaciones fotograma a fotograma (`AnimatedSprite2D`): hecho. SIGUIENTE: `AnimationPlayer`,
+   con una línea de tiempo en Vista; después, tilemaps.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -59,6 +60,9 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Señales: `js/vista_senales.js` es el apartado del Inspector y `js/senales.js` lee de los scripts las
   señales y las funciones. Una conexión está en el nodo que la envía y apunta al nodo que la recibe, no a su
   ruta (`conexiones`, en `js/tscn.js`). Godot no avisa si falta la función; la app sí.
+- Sprite Frames: `js/fotogramas.js` lee y escribe las animaciones de un `SpriteFrames`, y `js/vista_fotogramas.js` son sus
+  hojas. Es el único recurso que lleva otros dentro de una lista: su valor se guarda como una lista de trozos, unos de
+  texto y otros recursos (`enlazar`, en `js/tscn.js`). Un fotograma de una hoja de sprites es un `AtlasTexture`.
 - Pestaña Vista: `js/vista.js` abre un segundo motor en un iframe, que dibuja la escena sin scripts ni
   física, y atiende los gestos. Lo propio de cada vista está en `js/vista_2d.js` y `js/vista_3d.js`, con
   `datos/visor_2d.gd` y `datos/visor_3d.gd`, que heredan de `datos/visor.gd`. El visor calcula y aplica cada

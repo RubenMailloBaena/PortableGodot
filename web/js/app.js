@@ -14,6 +14,7 @@ import { lineaDe } from "./senales.js";
 import { sonidosEn } from "./sonidos.js";
 import { abrirCopia } from "./vista_copia.js";
 import { avisosDeBorrado, crearVistaEscena } from "./vista_escena.js";
+import { crearVistaFotogramas } from "./vista_fotogramas.js";
 import { crearVistaInspector } from "./vista_inspector.js";
 
 const $ = (id) => document.getElementById(id);
@@ -420,7 +421,7 @@ async function empezar() {
       archivos[ruta] = texto;
       guardarProyecto();
     },
-  });
+  }, crearVistaFotogramas(doc, archivos, recursos));
   vista = crearVista($("vista-vista"), doc, archivos);
   crearVistaEscena(doc, {
     barra: $("escenas"),

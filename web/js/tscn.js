@@ -7,6 +7,8 @@
 // los recursos propios de la escena (una forma de colisión), que son { tipo, props }.
 //
 // Una imagen o un sonido del proyecto es { tipo, ruta }; por ejemplo, tipo "Texture2D".
+// Las animaciones de un SpriteFrames llevan recursos en medio del texto: su valor es una lista de trozos,
+// unos de texto y otros recursos (ver js/fotogramas.js).
 //
 // Un nodo que es una copia de otra escena, o de un modelo .glb, lleva además { instancia, base, guion }: la ruta
 // de esa escena y las propiedades y el script que toma de ella. Su tipo también sale de allí.
@@ -39,6 +41,9 @@ function saltar(texto, i, fin) {
 }
 
 const esEspacio = (c) => /\s/.test(c);
+
+/** ¿Hay un recurso en este valor, sin contar lo que esté entre comillas? */
+const nombraRecurso = (valor) => /\b(Ext|Sub)Resource\(/.test(valor.replace(/"(?:[^"\\]|\\.)*"/gs, '""'));
 
 /** Divide el archivo en secciones: [tipo clave=valor ...] y sus propiedades. */
 function secciones(texto) {
@@ -82,15 +87,21 @@ export function leerTscn(texto, original) {
   const recursos = {}; // id → ruta sin "res://"
   const propios = {}; // id → { tipo, props }
   // Godot escribe cada recurso antes de usarlo, así que ya está leído.
-  const enlazar = (props) => {
+  const recurso = (texto) => {
+    const [, clase, id] = texto.match(/^(Ext|Sub)Resource\("(.+)"\)$/) ?? [];
+    if (clase === "Sub") return propios[id];
+    const archivo = recursos[id];
+    return archivo && esBinario(archivo) ? { tipo: tipoDe(archivo), ruta: archivo } : undefined;
+  };
+  const enlazar = (props, tipo) => {
     for (const [clave, valor] of Object.entries(props)) {
-      const id = valor.match(/^SubResource\("(.+)"\)$/)?.[1];
-      const archivo = recursos[valor.match(/^ExtResource\("(.+)"\)$/)?.[1]];
-      if (id) props[clave] = propios[id];
-      else if (archivo && esBinario(archivo)) props[clave] = { tipo: tipoDe(archivo), ruta: archivo };
-      else if (/\b(Ext|Sub)Resource\(/.test(valor.replace(/"(?:[^"\\]|\\.)*"/gs, '""'))) {
+      const directo = recurso(valor);
+      const trozos = tipo === "SpriteFrames" ? valor.split(/(\b(?:Ext|Sub)Resource\("[^"\\]+"\))/) : [valor];
+      const enlazados = trozos.map((t, i) => (i % 2 ? recurso(t) : t)); // Los impares son los recursos.
+      if (directo) props[clave] = directo;
+      else if (enlazados.some((t) => t === undefined || (typeof t === "string" && nombraRecurso(t)))) {
         throw new Error(`usa un recurso que aún no se admite (${clave})`);
-      }
+      } else if (enlazados.length > 1) props[clave] = enlazados;
     }
     return props;
   };
@@ -107,7 +118,8 @@ export function leerTscn(texto, original) {
     } else if (tipo === "ext_resource") {
       recursos[sinComillas(atributos.id)] = sinComillas(atributos.path).replace("res://", "");
     } else if (tipo === "sub_resource") {
-      propios[sinComillas(atributos.id)] = { tipo: sinComillas(atributos.type), props: enlazar(props) };
+      const clase = sinComillas(atributos.type);
+      propios[sinComillas(atributos.id)] = { tipo: clase, props: enlazar(props, clase) };
     } else if (tipo === "node") {
       const { script, ...resto } = props;
       const externo = (valor) => recursos[valor?.match(/^ExtResource\("(.+)"\)$/)?.[1]];
@@ -171,8 +183,9 @@ export function escribirTscn(raiz, carpeta = "res://") {
   let nodos = "";
   const rutas = new Map(); // nodo → ruta
   const escribirValor = (valor) => (typeof valor !== "object" ? valor
-    : valor.ruta ? externo(valor.tipo, valor.ruta, "res://") // Lo que no es texto no cambia de carpeta.
-      : `SubResource("${idDe(valor)}")`);
+    : Array.isArray(valor) ? valor.map(escribirValor).join("")
+      : valor.ruta ? externo(valor.tipo, valor.ruta, "res://") // Lo que no es texto no cambia de carpeta.
+        : `SubResource("${idDe(valor)}")`);
   const escribirProps = (props) => Object.entries(props).map(([clave, valor]) => `${clave} = ${escribirValor(valor)}\n`).join("");
   const idDe = (recurso) => {
     if (!propios.has(recurso)) {
