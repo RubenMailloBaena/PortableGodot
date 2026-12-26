@@ -1,47 +1,73 @@
 // La escena abierta: el árbol, el nodo elegido y el historial para deshacer.
-// Las pestañas Escena e Inspector trabajan sobre el mismo documento.
+// Las pestañas Escena, 2D e Inspector trabajan sobre el mismo documento.
+import { abrirEscena } from "./archivos.js";
 import { buscarRuta, rutaDe } from "./escena.js";
-import { escribirTscn, leerTscn } from "./tscn.js";
+import { escribirTscn } from "./tscn.js";
 
 const MAX_HISTORIAL = 100;
 
-export function crearDocumento(texto, alGuardar) {
-  let raiz = leerTscn(texto);
-  let elegido = raiz;
-  let actual = texto; // La escena tal como está guardada.
-  const pasado = [];
-  const futuro = [];
+/** @param {Record<string, string>} archivos los del proyecto; aquí se escribe la escena */
+export function crearDocumento(archivos, inicial, alGuardar) {
+  let ruta, raiz, elegido;
+  let pasado, futuro; // Textos de la escena.
+  const aparcadas = new Map(); // Escena → { pasado, futuro, elegido } al dejar de verla.
   const oyentes = [];
   const avisar = (origen) => { for (const f of oyentes) f(origen); };
 
+  function guardar(texto) {
+    archivos[ruta] = texto;
+    alGuardar();
+  }
+
+  function cargar(nueva) {
+    raiz = abrirEscena(archivos, nueva); // Si falla, sigue abierta la de antes.
+    ruta = nueva;
+    ({ pasado, futuro } = aparcadas.get(ruta) ?? { pasado: [], futuro: [] });
+    elegido = buscarRuta(raiz, aparcadas.get(ruta)?.elegido ?? []) ?? raiz;
+  }
+
   function viajar(desde, hacia) {
     if (!desde.length) return;
-    hacia.push(actual);
-    actual = desde.pop();
-    const ruta = rutaDe(raiz, elegido);
-    raiz = leerTscn(actual);
-    elegido = buscarRuta(raiz, ruta) ?? raiz;
-    alGuardar(actual);
+    hacia.push(archivos[ruta]);
+    const texto = desde.pop();
+    const donde = rutaDe(raiz, elegido);
+    raiz = abrirEscena(archivos, ruta, texto);
+    elegido = buscarRuta(raiz, donde) ?? raiz;
+    guardar(texto);
     avisar();
   }
 
+  cargar(inicial);
   return {
+    get ruta() { return ruta; },
     get raiz() { return raiz; },
     get elegido() { return elegido; },
     get puedeDeshacer() { return pasado.length > 0; },
     get puedeRehacer() { return futuro.length > 0; },
     /** f(origen) se llama tras cada cambio; origen dice quién lo hizo. */
     alCambiar(f) { oyentes.push(f); },
+    /** Abre otra escena. Cada una conserva su historial. */
+    abrir(nueva) {
+      aparcadas.set(ruta, { pasado, futuro, elegido: rutaDe(raiz, elegido) });
+      cargar(nueva);
+      avisar();
+    },
+    /** Tras borrar o renombrar archivos. El historial los nombraría como antes, así que
+     *  se olvida. */
+    reabrir(nueva = ruta) {
+      aparcadas.clear();
+      cargar(nueva);
+      avisar();
+    },
     elegir(nodo) { elegido = nodo; avisar(); },
     /** Hay que llamarla después de modificar el árbol o sus propiedades. */
     cambio(origen) {
-      const nuevo = escribirTscn(raiz);
-      if (nuevo !== actual) {
-        pasado.push(actual);
+      const texto = escribirTscn(raiz);
+      if (texto !== archivos[ruta]) {
+        pasado.push(archivos[ruta]);
         if (pasado.length > MAX_HISTORIAL) pasado.shift();
         futuro.length = 0;
-        actual = nuevo;
-        alGuardar(actual);
+        guardar(texto);
       }
       avisar(origen);
     },

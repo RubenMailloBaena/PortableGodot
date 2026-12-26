@@ -1,11 +1,12 @@
 // Pestaña 2D: la escena dibujada por el propio motor, sin ejecutar los scripts.
 // El motor corre en un iframe con datos/visor.gd; los gestos se atienden aquí.
+import { abrirEscena, dependencias } from "./archivos.js";
 import { hereda, icono } from "./clases.js";
 import * as control from "./control.js";
 import { ejecutar } from "./ejecutor.js";
 import { buscarRuta, padreDe, rutaDe } from "./escena.js";
 import { botonIcono, elemento } from "./hojas.js";
-import { ordenar, porDefecto } from "./propiedades.js";
+import { heredado, ordenar } from "./propiedades.js";
 import { empaquetarVisor, PANTALLA } from "./proyecto.js";
 import { escribirTscn } from "./tscn.js";
 import { escribirValor, leerValor, sonIguales, T } from "./valores.js";
@@ -18,11 +19,13 @@ const [ZOOM_MINIMO, ZOOM_MAXIMO] = [0.05, 20];
 
 const sinScripts = (nodo) => ({ ...nodo, script: null, hijos: nodo.hijos.map(sinScripts) });
 
+const CARPETA = "/tmp/escena/"; // Dentro del visor: "res://" no se puede escribir.
+
 /** @param {ReturnType<import("./documento.js").crearDocumento>} doc */
-export function crearVista2D(contenedor, doc) {
+export function crearVista2D(contenedor, doc, archivos) {
   let motor = null; // El iframe, mientras la pestaña está a la vista.
   let lista = false; // Ya se le pueden pedir cosas al visor.
-  let cargada = null; // Texto de la escena que está dibujando.
+  let cargada = null; // Lo que está dibujando: la escena y las que lleva dentro.
   let herramienta = "mover"; // "mover" (con los tiradores de tamaño), "rotar" o "escalar".
   let cuadricula = false;
   let encuadre = null; // { z, x, y } en puntos. Se conserva al cambiar de pestaña.
@@ -114,10 +117,11 @@ export function crearVista2D(contenedor, doc) {
     if (contenedor.hidden) return;
     pintarCabecera();
     if (!lista) return;
-    const texto = escribirTscn(sinScripts(doc.raiz));
+    const texto = JSON.stringify(Object.fromEntries([...dependencias(archivos, doc.ruta, doc.raiz)].map((r) =>
+      [CARPETA + r, escribirTscn(sinScripts(r === doc.ruta ? doc.raiz : abrirEscena(archivos, r)), CARPETA)])));
     // Lo que se arrastra aquí ya está movido en el visor.
     if (texto !== cargada && origen !== ORIGEN) {
-      mostrarAviso(...(pedir("cargar", texto) ? [] : ["Godot no ha podido cargar la escena."]));
+      mostrarAviso(...(pedir("cargar", texto, CARPETA + doc.ruta) ? [] : ["Godot no ha podido cargar la escena."]));
     }
     cargada = texto;
     pedir("elegir", ruta(doc.elegido), porQueNo(doc.elegido) ? "" : herramienta, cuadricula ? CUADRICULA : 0);
@@ -150,7 +154,7 @@ export function crearVista2D(contenedor, doc) {
 
   /** Lo que cambia la herramienta actual, según lo que hay guardado. */
   function describir(nodo) {
-    const leer = (clave, tipo) => leerValor(tipo, nodo.props[clave] ?? porDefecto(nodo.tipo, clave));
+    const leer = (clave, tipo) => leerValor(tipo, nodo.props[clave] ?? heredado(nodo, clave));
     if (herramienta === "rotar") return `${redondo(leer("rotation", T.FLOAT) * 180 / Math.PI)}°`;
     if (herramienta === "escalar") return `Escala ${leer("scale", T.VECTOR2).map(redondo).join(", ")}`;
     const esControl = hereda(nodo.tipo, "Control");
@@ -219,7 +223,7 @@ export function crearVista2D(contenedor, doc) {
     for (const [clave, texto] of Object.entries(valores)) {
       const tipo = texto.startsWith("Vector2") ? T.VECTOR2 : T.FLOAT;
       const valor = escribirValor(tipo, leerValor(tipo, texto)); // Sin decimales de más.
-      if (sonIguales(tipo, valor, porDefecto(objeto.tipo, clave))) delete objeto.props[clave];
+      if (sonIguales(tipo, valor, heredado(objeto, clave))) delete objeto.props[clave];
       else objeto.props[clave] = valor;
     }
     ordenar(objeto);

@@ -13,16 +13,20 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    1024×1024 (1040-1300 MB) antes de cerrarse. Presupuesto prudente: 300-400 MB por juego.
 2. Árbol de nodos, varios scripts e inspector de propiedades: hecho.
 3. Vista 2D táctil (elegir, mover, rotar, escalar, tiradores de tamaño, cuadrícula): hecha.
-4. SIGUIENTE: varias escenas y copia en GitHub. 5. Imágenes y sonidos (incierto:
+4. Varias escenas y copias de unas dentro de otras: hecho. SIGUIENTE: copia en GitHub con una
+   clave de acceso limitada a un repositorio (la API admite CORS; iniciar sesión con OAuth, no).
+5. Imágenes y sonidos (incierto:
    importar es tarea del editor de Godot, que aquí no está). 6. Señales, animaciones, tilemaps.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
-- El proyecto son archivos de Godot de verdad (`principal.tscn` y varios `.gd`), guardados
+- El proyecto son archivos de Godot de verdad (`project.godot`, `.tscn` y `.gd`), guardados
   en IndexedDB como un objeto ruta → texto. En el PC deben poder abrirse con Godot.
 - `js/app.js` coordina la interfaz. `js/documento.js` es la escena abierta (árbol, nodo
   elegido e historial), que comparten las pestañas Escena (`js/vista_escena.js`, sobre las
   operaciones de `js/escena.js`) e Inspector. `js/hojas.js`, los diálogos.
+- `js/archivos.js`: escena principal, usos, renombrar y borrar. Un nodo que es copia de otra
+  escena lleva `{ instancia, base, guion }`; lo que no guarda sale de `base` (`heredado`).
 - Inspector: `js/vista_inspector.js` dibuja, `js/propiedades.js` dice qué propiedades hay
   (y lee los `@export`), `js/campos.js` crea el campo de cada tipo, `js/valores.js` convierte
   valores y texto, y `js/control.js` traduce posición y anclas de los Control a `offset_*`.

@@ -5,11 +5,13 @@
 import { escribirFloat, escribirValor, T } from "./valores.js";
 
 const LADOS = ["left", "top", "right", "bottom"];
-const numero = (nodo, clave) => Number(nodo.props[clave] ?? 0);
-const poner = (nodo, clave, valor) => {
-  if (Math.abs(valor) < 1e-6) delete nodo.props[clave];
-  else nodo.props[clave] = escribirFloat(valor);
+const numero = (nodo, clave) => Number(nodo.props[clave] ?? nodo.base?.[clave] ?? 0);
+/** Guarda un valor, salvo que sea el que el nodo ya tendría sin guardarlo. */
+const fijar = (nodo, clave, texto, vacio) => {
+  if (Number(texto) === Number(nodo.base?.[clave] ?? vacio)) delete nodo.props[clave];
+  else nodo.props[clave] = texto;
 };
+const poner = (nodo, clave, valor) => fijar(nodo, clave, escribirFloat(valor), 0);
 
 export const anclas = (nodo) => LADOS.map((l) => numero(nodo, `anchor_${l}`));
 const margenes = (nodo) => LADOS.map((l) => numero(nodo, `offset_${l}`));
@@ -68,14 +70,17 @@ export function aplicarAjuste(nodo, ajuste, padreEsControl) {
     // Hacia dónde crece si su contenido no cabe: 0 atrás, 1 adelante, 2 ambos.
     const crecer = inicio !== fin || inicio === .5 ? 2 : inicio === 1 ? 0 : 1;
     const clave = eje ? "grow_vertical" : "grow_horizontal";
-    if (crecer === 1) delete nodo.props[clave];
-    else nodo.props[clave] = String(crecer);
+    fijar(nodo, clave, String(crecer), 1);
   }
-  if (Number(ajuste) === 0) {
-    delete nodo.props.anchors_preset;
-    delete nodo.props.layout_mode;
-  } else {
-    nodo.props.layout_mode = padreEsControl ? "1" : "3";
-    nodo.props.anchors_preset = String(ajuste);
-  }
+  fijar(nodo, "anchors_preset", String(ajuste), 0);
+  if (Number(ajuste) === 0 && !nodo.base) delete nodo.props.layout_mode;
+  else nodo.props.layout_mode = padreEsControl ? "1" : "3";
 }
+
+/** Devuelve una copia de otra escena a la posición y el tamaño de la original. */
+export function comoLaOriginal(nodo, conAnclas) {
+  const claves = conAnclas ? /^(offset_(left|top|right|bottom)|anchor|grow_|layout_mode)/ : /^offset_(left|top|right|bottom)/;
+  for (const clave of Object.keys(nodo.props)) if (claves.test(clave)) delete nodo.props[clave];
+}
+export const difiereDeLaOriginal = (nodo, conAnclas) =>
+  Object.keys(nodo.props).some((c) => (conAnclas ? /^anchor/ : /^offset_(left|top|right|bottom)/).test(c));

@@ -5,6 +5,9 @@
 // donde script es una ruta ("principal.gd") o null, y props guarda el texto de cada
 // valor tal como lo escribe Godot ("Vector2(1, 2)"), sin interpretarlo. La excepción son
 // los recursos propios de la escena (una forma de colisión), que son { tipo, props }.
+//
+// Un nodo que es una copia de otra escena lleva además { instancia, base, guion }: la ruta
+// de esa escena y las propiedades y el script que toma de ella. Su tipo también sale de allí.
 
 export const comillas = (t) => `"${t.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 export const sinComillas = (t) => t.slice(1, -1).replace(/\\(.)/gs, "$1");
@@ -60,7 +63,9 @@ function secciones(texto) {
   }
 }
 
-export function leerTscn(texto) {
+/** @param {(ruta: string) => {tipo: string, base: object, guion: string | null}} original
+ *    lo que una copia toma de su escena (ver js/archivos.js) */
+export function leerTscn(texto, original) {
   const recursos = {}; // id → ruta sin "res://"
   const propios = {}; // id → { tipo, props }
   // Godot escribe cada recurso antes de usarlo, así que ya está leído.
@@ -80,14 +85,23 @@ export function leerTscn(texto) {
       propios[sinComillas(atributos.id)] = { tipo: sinComillas(atributos.type), props: enlazar(props) };
     } else if (tipo === "node") {
       const { script, ...resto } = props;
-      const id = script?.match(/^ExtResource\("(.+)"\)$/)?.[1];
+      const externo = (valor) => recursos[valor?.match(/^ExtResource\("(.+)"\)$/)?.[1]];
+      const instancia = externo(atributos.instance);
+      const nombre = sinComillas(atributos.name);
+      if (!instancia && !atributos.type) {
+        throw new Error(`El nodo ${nombre} cambia algo de dentro de otra escena, y eso aún no se admite`);
+      }
       const nodo = {
-        nombre: sinComillas(atributos.name),
-        tipo: sinComillas(atributos.type),
-        script: id ? recursos[id] : null,
+        nombre,
+        tipo: instancia ? null : sinComillas(atributos.type),
+        script: externo(script) ?? null,
         props: enlazar(resto),
         hijos: [],
       };
+      if (instancia) {
+        const { tipo, base, guion } = original(instancia);
+        Object.assign(nodo, { tipo, instancia, base, guion });
+      }
       if (!atributos.parent) {
         raiz = nodo;
       } else {
@@ -105,8 +119,14 @@ export function leerTscn(texto) {
   return raiz;
 }
 
-export function escribirTscn(raiz) {
-  const scripts = [];
+/** @param {string} carpeta dónde están los demás archivos del proyecto */
+export function escribirTscn(raiz, carpeta = "res://") {
+  const externos = []; // Líneas [ext_resource], sin su id.
+  const externo = (tipo, ruta) => {
+    const linea = `[ext_resource type="${tipo}" path=${comillas(carpeta + ruta)}`;
+    if (!externos.includes(linea)) externos.push(linea);
+    return `ExtResource("${externos.indexOf(linea) + 1}")`;
+  };
   const propios = new Map(); // recurso → id
   let subrecursos = "";
   let nodos = "";
@@ -122,18 +142,17 @@ export function escribirTscn(raiz) {
     return propios.get(recurso);
   };
   const visitar = (nodo, padre) => {
-    nodos += `\n[node name=${comillas(nodo.nombre)} type=${comillas(nodo.tipo)}`;
-    nodos += padre === null ? "]\n" : ` parent=${comillas(padre)}]\n`;
-    if (nodo.script) {
-      if (!scripts.includes(nodo.script)) scripts.push(nodo.script);
-      nodos += `script = ExtResource("${scripts.indexOf(nodo.script) + 1}")\n`;
-    }
+    nodos += `\n[node name=${comillas(nodo.nombre)}`;
+    if (!nodo.instancia) nodos += ` type=${comillas(nodo.tipo)}`;
+    if (padre !== null) nodos += ` parent=${comillas(padre)}`;
+    if (nodo.instancia) nodos += ` instance=${externo("PackedScene", nodo.instancia)}`;
+    nodos += "]\n";
+    if (nodo.script) nodos += `script = ${externo("Script", nodo.script)}\n`;
     nodos += escribirProps(nodo.props);
     const ruta = padre === null ? "." : padre === "." ? nodo.nombre : `${padre}/${nodo.nombre}`;
     for (const hijo of nodo.hijos) visitar(hijo, ruta);
   };
   visitar(raiz, null);
-  const recursos = scripts.map((s, i) =>
-    `[ext_resource type="Script" path=${comillas("res://" + s)} id="${i + 1}"]\n`).join("");
+  const recursos = externos.map((linea, i) => `${linea} id="${i + 1}"]\n`).join("");
   return `[gd_scene format=3]\n${recursos && "\n" + recursos}${subrecursos}${nodos}`;
 }

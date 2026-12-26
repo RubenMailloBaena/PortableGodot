@@ -2,7 +2,7 @@
 // Se guarda así en IndexedDB y así se empaqueta en cada Play.
 import { crearPck } from "./pck.js";
 
-export const ESCENA = "principal.tscn";
+const ESCENA = "principal.tscn";
 
 /** Tamaño de la pantalla del juego. */
 export const PANTALLA = { ancho: 720, alto: 1280 };
@@ -66,7 +66,10 @@ func _draw():
 
 /** Proyecto con un solo nodo y su script. */
 export const archivosIniciales = (script = SCRIPT_EJEMPLO) =>
-  ({ [ESCENA]: ESCENA_INICIAL, "principal.gd": script });
+  ({ "project.godot": PROJECT_GODOT, [ESCENA]: ESCENA_INICIAL, "principal.gd": script });
+
+/** Completa un proyecto guardado por una versión anterior, que tenía una sola escena. */
+export const actualizarProyecto = (archivos) => ({ "project.godot": PROJECT_GODOT, ...archivos });
 
 export const plantillaScript = (tipo) => `extends ${tipo}
 
@@ -96,7 +99,6 @@ function cacheDeClases(archivos) {
 }
 
 export const empaquetar = (archivos) => crearPck({
-  "project.godot": PROJECT_GODOT,
   ".godot/global_script_class_cache.cfg": cacheDeClases(archivos),
   ...archivos,
 });

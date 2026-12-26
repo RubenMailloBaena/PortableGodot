@@ -74,6 +74,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; 
 main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 
 /* ---------- Escena ---------- */
+.fila { display: flex; gap: 8px; }
+.fila select { flex: 1; min-width: 0; }
 #arbol { flex: 1; min-height: 0; overflow: auto; border-radius: 10px; background: var(--hueco); padding: 6px 0; }
 .nodo { display: flex; align-items: center; }
 .nodo button { background: none; border-radius: 0; font-weight: 400; min-height: 46px; }
@@ -82,7 +84,7 @@ main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; 
   padding: 0 8px 0 calc(12px + var(--nivel) * 20px);
 }
 .nodo .nombre span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nodo .abrir-script { flex: 0 0 52px; }
+.nodo .abrir { flex: 0 0 46px; }
 .nodo.elegido { background: var(--elegido); }
 
 #acciones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }

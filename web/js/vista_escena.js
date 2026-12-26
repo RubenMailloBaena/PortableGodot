@@ -1,53 +1,153 @@
 // Pestaña Escena: árbol de nodos y sus acciones.
+import * as proyecto from "./archivos.js";
 import { CREABLES, HABITUALES, hereda, icono } from "./clases.js";
+import { aplicarAjuste } from "./control.js";
 import * as escena from "./escena.js";
-import { abrirHoja, elemento, fila, pedirTexto } from "./hojas.js";
+import { abrirHoja, botonIcono, confirmar, elemento, fila, pedirTexto } from "./hojas.js";
+import { ordenar } from "./propiedades.js";
 import { plantillaScript } from "./proyecto.js";
+import { escribirTscn } from "./tscn.js";
 
 /**
  * @param {ReturnType<import("./documento.js").crearDocumento>} doc
  * @param {{
- *   arbol: HTMLElement, acciones: HTMLElement,
- *   scripts: () => string[],
- *   crearScript: (ruta: string, texto: string) => void,
+ *   barra: HTMLElement, arbol: HTMLElement, acciones: HTMLElement,
+ *   archivos: Record<string, string>,
+ *   guardar: () => void,
  *   abrirScript: (ruta: string) => void,
  * }} opciones
  */
-export function crearVistaEscena(doc, { arbol, acciones, scripts, crearScript, abrirScript }) {
+export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guardar, abrirScript }) {
+  // ---------- Escenas del proyecto ----------
+
+  const selector = elemento("select", { onchange: () => doc.abrir(selector.value) });
+  selector.setAttribute("aria-label", "Escena abierta");
+  barra.replaceChildren(selector, botonIcono("GuiTabMenuHl", "Acciones de la escena", menuDeEscena));
+
+  function menuDeEscena() {
+    const esPrincipal = proyecto.principalDe(archivos) === doc.ruta;
+    const accion = (nombreIcono, texto, hacer) => fila(nombreIcono, texto, () => { cerrar(); hacer(); });
+    const principal = accion("Play", esPrincipal ? "Es la que arranca con Play" : "Arrancar con esta al pulsar Play", () => {
+      proyecto.ponerPrincipal(archivos, doc.ruta);
+      guardar();
+      pintar();
+    });
+    const borrado = accion("Remove", esPrincipal ? "Borrar (antes, elige otra para Play)" : "Borrar", borrarEscena);
+    principal.disabled = borrado.disabled = esPrincipal;
+    const cerrar = abrirHoja(doc.ruta, [elemento("div", { className: "lista" },
+      accion("Add", "Escena nueva", nuevaEscena), principal,
+      accion("Rename", "Renombrar", renombrarEscena),
+      accion("Duplicate", "Duplicar", duplicarEscena), borrado)]);
+  }
+
+  /** Pide un nombre de archivo y devuelve una ruta libre, o null si no cambia. */
+  async function pedirRuta(titulo, valor, boton, extension, actual) {
+    const escrito = await pedirTexto(titulo, valor, boton);
+    if (escrito === null) return null;
+    const base = escrito.endsWith(extension) ? escrito.slice(0, -extension.length) : escrito;
+    const nombre = escena.nombreDeScript(base);
+    return nombre + extension === actual ? null : proyecto.rutaLibre(archivos, nombre, extension);
+  }
+
+  async function nuevaEscena() {
+    const ruta = await pedirRuta("Nombre de la escena", "enemigo", "Siguiente", ".tscn");
+    if (!ruta) return;
+    elegirNodo(`Nodo raíz de ${ruta}`, (clase) => {
+      const raiz = escena.crearNodo(clase, escena.nombreDeNodo(ruta.replace(".tscn", "")));
+      if (clase === "Control") aplicarAjuste(raiz, "15", false); // Ocupa la pantalla, como en Godot.
+      else if (hereda(clase, "Control")) darTamano(raiz);
+      ordenar(raiz);
+      archivos[ruta] = escribirTscn(raiz);
+      guardar();
+      doc.abrir(ruta);
+    });
+  }
+
+  function duplicarEscena() {
+    const ruta = proyecto.rutaLibre(archivos, doc.ruta.replace(/(_\d+)?\.tscn$/, ""), ".tscn");
+    archivos[ruta] = archivos[doc.ruta];
+    guardar();
+    doc.abrir(ruta);
+  }
+
+  async function renombrarEscena() {
+    const antes = doc.ruta;
+    const ruta = await pedirRuta("Renombrar escena", antes.replace(".tscn", ""), "Aceptar", ".tscn", antes);
+    if (!ruta) return;
+    const { guiones } = proyecto.usosDe(archivos, antes);
+    proyecto.renombrarEscena(archivos, antes, ruta);
+    guardar();
+    doc.reabrir(ruta);
+    if (guiones.length) {
+      abrirHoja("Revisa tus scripts", [elemento("p", {
+        textContent: `Todavía nombran a ${antes}: ${guiones.join(", ")}. Cambia ahí la ruta por "res://${ruta}".`,
+      })]);
+    }
+  }
+
+  async function borrarEscena() {
+    const ruta = doc.ruta;
+    if (!await confirmar(`Borrar ${ruta}`, avisosDeBorrado(archivos, ruta), "Borrar")) return;
+    proyecto.borrarArchivo(archivos, ruta);
+    guardar();
+    doc.reabrir(proyecto.principalDe(archivos));
+  }
+
+  function pintarEscenas() {
+    const principal = proyecto.principalDe(archivos);
+    selector.replaceChildren(...proyecto.escenasDe(archivos).map((r) =>
+      new Option(r === principal ? `${r} (Play)` : r, r, false, r === doc.ruta)));
+  }
+
   // ---------- Acciones ----------
 
-  function anadir() {
-    const padre = doc.elegido;
+  /** Como el editor de Godot: 40 × 40, para que un ColorRect nuevo se vea. */
+  const darTamano = (nodo) => Object.assign(nodo.props, { offset_right: "40.0", offset_bottom: "40.0" });
+
+  /** Hoja para elegir un tipo de nodo o, si se pasan, una de las escenas. */
+  function elegirNodo(titulo, alElegir, escenas = [], alElegirEscena) {
     const lista = elemento("div", { className: "lista" });
     const buscador = elemento("input", { type: "search", placeholder: "Buscar entre todos los nodos", autocomplete: "off", spellcheck: false });
     buscador.setAttribute("autocapitalize", "off");
     buscador.setAttribute("autocorrect", "off");
     buscador.setAttribute("aria-label", "Buscar nodo");
-    const opcion = (clase) => fila(clase, clase, () => {
-      cerrar();
-      const nodo = escena.crearNodo(clase);
-      if (hereda(clase, "Control") && !hereda(padre.tipo, "Container")) {
-        // Como el editor de Godot: 40 × 40, para que un ColorRect nuevo se vea.
-        Object.assign(nodo.props, { offset_right: "40.0", offset_bottom: "40.0" });
-      }
-      escena.anadir(padre, nodo);
-      doc.elegir(nodo);
-      doc.cambio();
-    });
-    const seccion = (titulo, clases) =>
-      clases.length ? [elemento("h3", { textContent: titulo }), ...clases.map(opcion)] : [];
+    const opcion = (clase) => fila(clase, clase, () => { cerrar(); alElegir(clase); });
+    const seccion = (nombre, filas) =>
+      filas.length ? [elemento("h3", { textContent: nombre }), ...filas] : [];
     const mostrar = () => {
       const busqueda = buscador.value.trim().toLowerCase();
+      const propias = escenas.filter((r) => r.toLowerCase().includes(busqueda))
+        .map((r) => fila("PackedScene", r, () => { cerrar(); alElegirEscena(r); }));
       const hallados = CREABLES.filter(({ clase }) => clase.toLowerCase().includes(busqueda));
       const grupos = ["2D", "Interfaz", "Otros", "3D"].flatMap((g) =>
-        seccion(g, hallados.filter((c) => c.grupo === g).map((c) => c.clase)));
-      lista.replaceChildren(...(busqueda ? [] : seccion("Habituales", HABITUALES)), ...grupos);
-      if (!hallados.length) lista.append(elemento("h3", { textContent: "Ningún nodo coincide." }));
+        seccion(g, hallados.filter((c) => c.grupo === g).map((c) => opcion(c.clase))));
+      lista.replaceChildren(...seccion("Tus escenas", propias),
+        ...(busqueda ? [] : seccion("Habituales", HABITUALES.map(opcion))), ...grupos);
+      if (!lista.children.length) lista.append(elemento("h3", { textContent: "Ningún nodo coincide." }));
       lista.scrollTop = 0;
     };
     buscador.oninput = mostrar;
     mostrar();
-    const cerrar = abrirHoja(`Añadir a ${padre.nombre}`, [buscador, lista]);
+    const cerrar = abrirHoja(titulo, [buscador, lista]);
+  }
+
+  function anadir() {
+    const padre = doc.elegido;
+    const poner = (nodo) => {
+      escena.anadir(padre, nodo);
+      doc.elegir(nodo);
+      doc.cambio();
+    };
+    // Una escena no puede contener otra en la que ya está ella.
+    const escenas = proyecto.escenasDe(archivos).filter((r) => !proyecto.dependencias(archivos, r).has(doc.ruta));
+    elegirNodo(`Añadir a ${padre.nombre}`, (clase) => {
+      const nodo = escena.crearNodo(clase);
+      if (hereda(clase, "Control") && !hereda(padre.tipo, "Container")) darTamano(nodo);
+      poner(nodo);
+    }, escenas, (instancia) => {
+      const { nombre, tipo, base, guion } = proyecto.original(archivos, instancia);
+      poner({ ...escena.crearNodo(tipo, nombre), instancia, base, guion });
+    });
   }
 
   async function renombrar() {
@@ -113,28 +213,30 @@ export function crearVistaEscena(doc, { arbol, acciones, scripts, crearScript, a
       doc.cambio();
     };
     const lista = elemento("div", { className: "lista" });
+    const cerrar = abrirHoja(`Script de ${nodo.nombre}`, [lista]);
+    const abrir = (ruta) => fila("Script", `Abrir ${ruta}`, () => { cerrar(); abrirScript(ruta); });
+    if (nodo.instancia) {
+      // Una copia usa el script de su escena, que se cambia allí.
+      if (nodo.guion) lista.append(abrir(nodo.guion));
+      lista.append(fila("PackedScene", `Cambiarlo en ${nodo.instancia}`, () => { cerrar(); doc.abrir(nodo.instancia); }));
+      return;
+    }
     if (nodo.script) {
-      lista.append(
-        fila("Script", `Abrir ${nodo.script}`, () => { cerrar(); abrirScript(nodo.script); }),
+      lista.append(abrir(nodo.script),
         fila("ScriptRemove", "Quitar del nodo (el archivo se conserva)", () => asignar(null)));
     }
     lista.append(fila("ScriptCreate", "Crear un script nuevo", async () => {
       cerrar();
-      const propuesto = escena.nombreDeScript(nodo.nombre) + ".gd";
-      const escrito = await pedirTexto("Nombre del script", propuesto, "Crear");
-      if (escrito === null) return;
-      const base = escena.nombreDeScript(escrito.replace(/\.gd$/i, ""));
-      let ruta = `${base}.gd`;
-      for (let n = 2; scripts().includes(ruta); n++) ruta = `${base}_${n}.gd`;
-      crearScript(ruta, plantillaScript(nodo.tipo));
+      const ruta = await pedirRuta("Nombre del script", escena.nombreDeScript(nodo.nombre) + ".gd", "Crear", ".gd");
+      if (!ruta) return;
+      archivos[ruta] = plantillaScript(nodo.tipo);
       nodo.script = ruta;
       doc.cambio();
       abrirScript(ruta);
     }));
-    const otros = scripts().filter((s) => s !== nodo.script);
+    const otros = proyecto.guionesDe(archivos).filter((s) => s !== nodo.script);
     if (otros.length) lista.append(elemento("h3", { textContent: "Usar uno que ya existe" }));
     lista.append(...otros.map((s) => fila("Script", s, () => asignar(s))));
-    const cerrar = abrirHoja(`Script de ${nodo.nombre}`, [lista]);
   }
 
   // ---------- Dibujo ----------
@@ -153,6 +255,7 @@ export function crearVistaEscena(doc, { arbol, acciones, scripts, crearScript, a
   const bRehacer = boton("Rehacer", "UndoRedo", doc.rehacer, "rehacer");
 
   function pintar() {
+    pintarEscenas();
     arbol.replaceChildren(...[...escena.recorrer(doc.raiz)].map(({ nodo, nivel }) => {
       const nombre = elemento("button", {
         className: "nombre",
@@ -161,11 +264,10 @@ export function crearVistaEscena(doc, { arbol, acciones, scripts, crearScript, a
       nombre.setAttribute("aria-pressed", nodo === doc.elegido);
       const linea = elemento("div", { className: nodo === doc.elegido ? "nodo elegido" : "nodo" }, nombre);
       linea.style.setProperty("--nivel", nivel);
-      if (nodo.script) {
-        const abrir = elemento("button", { className: "abrir-script", onclick: () => abrirScript(nodo.script) }, icono("Script"));
-        abrir.setAttribute("aria-label", `Abrir ${nodo.script}`);
-        linea.append(abrir);
-      }
+      const abrir = (nombreIcono, ruta, accion) => linea.append(
+        botonIcono(nombreIcono, `Abrir ${ruta}`, () => accion(ruta), "abrir"));
+      if (nodo.instancia) abrir("PackedScene", nodo.instancia, doc.abrir);
+      if (nodo.script ?? nodo.guion) abrir("Script", nodo.script ?? nodo.guion, abrirScript);
       return linea;
     }));
     arbol.querySelector(".elegido").scrollIntoView({ block: "nearest" });
@@ -176,4 +278,14 @@ export function crearVistaEscena(doc, { arbol, acciones, scripts, crearScript, a
 
   doc.alCambiar(pintar);
   pintar();
+}
+
+/** Lo que hay que saber antes de borrar una escena o un script. */
+export function avisosDeBorrado(archivos, ruta) {
+  const { escenas, guiones } = proyecto.usosDe(archivos, ruta);
+  return [
+    escenas.length && `Está en uso y se quitará de: ${escenas.join(", ")}.`,
+    guiones.length && `Estos scripts lo nombran y pueden fallar: ${guiones.join(", ")}.`,
+    "No se puede deshacer.",
+  ].filter(Boolean);
 }

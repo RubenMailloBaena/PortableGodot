@@ -22,6 +22,7 @@ const APP = [
   "datos/visor.gd",
   "js/almacen.js",
   "js/app.js",
+  "js/archivos.js",
   "js/campos.js",
   "js/clases.js",
   "js/control.js",

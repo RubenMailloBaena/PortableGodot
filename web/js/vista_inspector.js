@@ -4,7 +4,7 @@ import { hereda, icono } from "./clases.js";
 import * as control from "./control.js";
 import { padreDe } from "./escena.js";
 import { abrirHoja, botonIcono, elemento, fila } from "./hojas.js";
-import { exportadas, ordenar, porDefecto, recursosPara, seccionesDe } from "./propiedades.js";
+import { exportadas, heredado, ordenar, recursosPara, seccionesDe } from "./propiedades.js";
 import { sonIguales, T } from "./valores.js";
 
 const ORIGEN = "inspector";
@@ -79,7 +79,7 @@ export function crearVistaInspector(contenedor, doc, leerScript) {
 
   /** Acceso a una propiedad normal: si queda igual que por defecto, no se guarda. */
   const accesoNormal = (objeto, p) => {
-    const defecto = p.defecto ?? porDefecto(objeto.tipo, p.nombre);
+    const defecto = objeto.base?.[p.nombre] ?? p.defecto ?? heredado(objeto, p.nombre);
     return {
       leer: () => objeto.props[p.nombre] ?? defecto,
       poner(texto) {
@@ -108,6 +108,8 @@ export function crearVistaInspector(contenedor, doc, leerScript) {
         for (const q of seccion.props) dentro.append(crearPropiedad(actual, q));
       }
       f.append(quitar, dentro);
+    } else if (typeof objeto.base?.[p.nombre] === "object") {
+      f.append(elemento("small", { textContent: `Se cambia en ${objeto.instancia}` }));
     } else if (creables.length) {
       f.append(elemento("button", {
         textContent: "Vacío: tocar para crear",
@@ -145,8 +147,12 @@ export function crearVistaInspector(contenedor, doc, leerScript) {
         leer: () => control.ajusteActual(nodo),
         // Cambia qué filas hay, así que se vuelve a dibujar todo.
         poner: (texto) => { control.aplicarAjuste(nodo, texto, Boolean(padre && hereda(padre.tipo, "Control"))); setTimeout(pintar); },
-        quitar: () => { control.aplicarAjuste(nodo, "0", false); setTimeout(pintar); },
-        cambiada: () => control.ajusteActual(nodo) !== "0",
+        quitar: () => {
+          if (nodo.instancia) control.comoLaOriginal(nodo, true);
+          else control.aplicarAjuste(nodo, "0", false);
+          setTimeout(pintar);
+        },
+        cambiada: () => (nodo.instancia ? control.difiereDeLaOriginal(nodo, true) : control.ajusteActual(nodo) !== "0"),
       });
     }
     if (p.nombre === "size" || p.nombre === "position") {
@@ -154,8 +160,8 @@ export function crearVistaInspector(contenedor, doc, leerScript) {
       return crearFila(nodo, p, {
         leer: () => control.leerRect(nodo, p.nombre),
         poner: (texto) => control.escribirRect(nodo, p.nombre, texto.match(/-?[\d.]+(?:e-?\d+)?/g).slice(-2).map(Number)),
-        quitar: () => control.escribirRect(nodo, p.nombre, [0, 0]),
-        cambiada: () => control.leerRect(nodo, p.nombre) !== "Vector2(0, 0)",
+        quitar: () => (nodo.instancia ? control.comoLaOriginal(nodo, false) : control.escribirRect(nodo, p.nombre, [0, 0])),
+        cambiada: () => (nodo.instancia ? control.difiereDeLaOriginal(nodo, false) : control.leerRect(nodo, p.nombre) !== "Vector2(0, 0)"),
       });
     }
     if (p.nombre.startsWith("anchor_")) {
@@ -218,15 +224,16 @@ export function crearVistaInspector(contenedor, doc, leerScript) {
   function pintar() {
     if (contenedor.hidden) return;
     const nodo = doc.elegido;
-    const altura = pintado === nodo.nombre + nodo.tipo ? lista.scrollTop : 0;
-    pintado = nodo.nombre + nodo.tipo;
+    const altura = pintado === doc.ruta + nodo.nombre + nodo.tipo ? lista.scrollTop : 0;
+    pintado = doc.ruta + nodo.nombre + nodo.tipo;
     filas = [];
     nombreNodo.replaceChildren(icono(nodo.tipo),
-      elemento("span", {}, nodo.nombre, elemento("small", { textContent: nodo.tipo })));
+      elemento("span", {}, nodo.nombre, elemento("small", { textContent: nodo.instancia ?? nodo.tipo })));
     const secciones = seccionesDe(nodo.tipo);
-    if (nodo.script) {
-      const props = exportadas(leerScript(nodo.script));
-      if (props.length) secciones.unshift({ titulo: nodo.script, icono: "Script", props });
+    const guion = nodo.script ?? nodo.guion;
+    if (guion) {
+      const props = exportadas(leerScript(guion));
+      if (props.length) secciones.unshift({ titulo: guion, icono: "Script", props });
     }
     lista.replaceChildren(...secciones.map((s) => pintarSeccion(nodo, s)));
     filtrar();

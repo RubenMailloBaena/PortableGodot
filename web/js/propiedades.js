@@ -38,6 +38,9 @@ export function porDefecto(clase, nombre) {
   return undefined;
 }
 
+/** Valor de una propiedad que no está guardada: en una copia, el de su escena original. */
+export const heredado = (objeto, nombre) => objeto.base?.[nombre] ?? porDefecto(objeto.tipo, nombre);
+
 function temaDe(clase) {
   const grupos = [["colors", "Colors", T.COLOR], ["constants", "Constants", T.INT], ["font_sizes", "Font Sizes", T.INT]];
   return grupos.flatMap(([clave, grupo, tipo]) => {

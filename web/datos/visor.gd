@@ -56,13 +56,16 @@ func responder(dato):
 
 # ---------- Funciones públicas ----------
 
-# [texto de la escena] → si se ha podido cargar
+# [JSON {ruta: texto} de la escena y las que lleva dentro, ruta] → si se ha podido cargar
 func cargar(a):
     # En /tmp, porque user:// se guardaría en el navegador.
-    var f = FileAccess.open("/tmp/visor.tscn", FileAccess.WRITE)
-    f.store_string(a[0])
-    f.close()
-    var paquete = ResourceLoader.load("/tmp/visor.tscn", "PackedScene", ResourceLoader.CACHE_MODE_IGNORE)
+    var archivos = JSON.parse_string(a[0])
+    for ruta in archivos:
+        DirAccess.make_dir_recursive_absolute(ruta.get_base_dir())
+        var f = FileAccess.open(ruta, FileAccess.WRITE)
+        f.store_string(archivos[ruta])
+        f.close()
+    var paquete = ResourceLoader.load(a[1], "PackedScene", ResourceLoader.CACHE_MODE_IGNORE_DEEP)
     var nueva = paquete.instantiate() if paquete else null
     responder(nueva != null)
     if nueva == null:
@@ -112,7 +115,10 @@ func tocar(a):
     hallados.sort_custom(func(x, y): return x.altura > y.altura)
     var rutas = []
     for h in hallados:
-        for n in h.nodos:
+        for nodo in h.nodos:
+            var n = propio(nodo)
+            if n == escena:
+                continue
             var ruta = str(escena.get_path_to(n))
             if not ruta in rutas:
                 rutas.append(ruta)
@@ -334,7 +340,8 @@ func tiradores():
     if herramienta == "escalar":
         return [{"nombre": "escalar_x", "lugar": centro + t.x.normalized() * brazo},
             {"nombre": "escalar_y", "lugar": centro + t.y.normalized() * brazo}]
-    var forma = n.shape if n is CollisionShape2D else null
+    # La forma de una copia es la de la escena original: aquí no se cambia.
+    var forma = n.shape if n is CollisionShape2D and not n.scene_file_path else null
     if n is Control or forma is RectangleShape2D:
         return tiradores_de_caja(t, caja(n))
     if forma is CircleShape2D:
@@ -390,6 +397,13 @@ func dibujables():
     if escena is CanvasItem:
         lista.push_front(escena)
     return lista
+
+
+# Lo de dentro de una copia de otra escena no se toca aquí: cuenta como la copia.
+func propio(n):
+    while n != escena and n.owner and n.owner != escena:
+        n = n.owner
+    return n
 
 
 # Rectángulo de un nodo en sus propias coordenadas, o null si no tiene tamaño.
@@ -461,14 +475,15 @@ func dibujar():
     lienzo.draw_line(Vector2(0, -100000), Vector2(0, 100000), Color(VERDE, 0.6), p)
     lienzo.draw_rect(Rect2(Vector2.ZERO, pantalla), Color(0.44, 0.73, 0.98), false, 1.5 * p)
     for n in dibujables():
-        if n != escena and n.is_visible_in_tree() and medida(n) == null:
+        if n != escena and propio(n) == n and n.is_visible_in_tree() and medida(n) == null:
             cruz(a_escena(n).origin, 5 * p, Color(1, 1, 1, 0.6), p)
     if elegido is CanvasItem and elegido != escena:
         var t = a_escena(elegido)
-        var r = medida(elegido)
-        if r != null:
-            var esquinas = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position])
-            lienzo.draw_polyline(t * esquinas, NARANJA, 2 * p)
+        contorno(elegido, 2 * p)
+        if elegido.scene_file_path: # Una copia: se marca todo lo que lleva dentro.
+            for n in dibujables():
+                if n != elegido and propio(n) == elegido and n.is_visible_in_tree():
+                    contorno(n, p)
         cruz(t.origin, 9 * p, NARANJA, 2 * p)
         var de_pantalla = encuadre.affine_inverse()
         for tirador_ in tiradores():
@@ -478,6 +493,13 @@ func dibujar():
                 lienzo.draw_line(t * pivote(elegido), lugar, color, 2 * p)
             lienzo.draw_circle(lugar, 9.5 * p, Color(0.08, 0.12, 0.17))
             lienzo.draw_circle(lugar, 8 * p, color)
+
+
+func contorno(n, grosor):
+    var r = medida(n)
+    if r != null:
+        var esquinas = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position])
+        lienzo.draw_polyline(a_escena(n) * esquinas, NARANJA, grosor)
 
 
 func dibujar_cuadricula(p):

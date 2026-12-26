@@ -51,6 +51,17 @@ export function pedirTexto(titulo, valor, boton) {
   });
 }
 
+/** Pregunta antes de hacer algo que no se puede deshacer. */
+export function confirmar(titulo, frases, boton) {
+  return new Promise((resolver) => {
+    let resultado = false;
+    const cerrar = abrirHoja(titulo, [
+      ...frases.map((textContent) => elemento("p", { textContent })),
+      elemento("button", { textContent: boton, className: "parar", onclick: () => { resultado = true; cerrar(); } }),
+    ], () => resolver(resultado));
+  });
+}
+
 /** Botón cuadrado con un icono; el texto es para el lector de pantalla. */
 export function botonIcono(nombre, texto, accion, clase = "") {
   const b = elemento("button", { onclick: accion, className: `cuadrado ${clase}` }, icono(nombre));

@@ -1,13 +1,14 @@
 import { guardar, leer } from "./almacen.js";
+import { borrarArchivo, guionesDe, principalDe } from "./archivos.js";
 import { icono } from "./clases.js";
 import { crearDocumento } from "./documento.js";
 import { ejecutar } from "./ejecutor.js";
-import { abrirHoja, elemento, fila } from "./hojas.js";
+import { abrirHoja, confirmar, elemento, fila } from "./hojas.js";
 import { MB_POR_TEXTURA, MAXIMO, SCRIPT_MEMORIA } from "./memoria.js";
 import { crearPanel } from "./panel.js";
-import { archivosIniciales, empaquetar, ESCENA } from "./proyecto.js";
+import { actualizarProyecto, archivosIniciales, empaquetar } from "./proyecto.js";
 import { crearVista2D } from "./vista_2d.js";
-import { crearVistaEscena } from "./vista_escena.js";
+import { avisosDeBorrado, crearVistaEscena } from "./vista_escena.js";
 import { crearVistaInspector } from "./vista_inspector.js";
 
 const $ = (id) => document.getElementById(id);
@@ -58,6 +59,7 @@ for (const v of VISTAS) boton(v).addEventListener("click", () => mostrarVista(v)
 
 let archivos = null; // Ruta → texto: los archivos .tscn y .gd del proyecto.
 let abierto = null; // Script que se ve en el editor.
+let doc = null; // La escena abierta.
 let guardando = null; // Escritura en curso, si la hay.
 let hayCambios = false;
 
@@ -81,17 +83,24 @@ function guardarProyecto() {
 
 // ---------- Editor de scripts ----------
 
-const scripts = () => Object.keys(archivos).filter((r) => r.endsWith(".gd")).sort();
-
 function abrirScript(ruta) {
   abierto = ruta;
-  $("archivo").replaceChildren(...scripts().map((s) => new Option(s, s, false, s === ruta)));
-  $("archivo").hidden = codigo.hidden = !ruta;
+  $("archivo").replaceChildren(...guionesDe(archivos).map((s) => new Option(s, s, false, s === ruta)));
+  $("barra-script").hidden = codigo.hidden = !ruta;
   $("sin-scripts").hidden = Boolean(ruta);
   codigo.value = ruta ? archivos[ruta] : "";
   codigo.scrollTo(0, 0);
 }
 $("archivo").addEventListener("change", (e) => abrirScript(e.target.value));
+$("borrar-script").append(icono("Remove"));
+$("borrar-script").addEventListener("click", async () => {
+  const ruta = abierto;
+  if (!await confirmar(`Borrar ${ruta}`, avisosDeBorrado(archivos, ruta), "Borrar")) return;
+  borrarArchivo(archivos, ruta);
+  guardarProyecto();
+  doc.reabrir();
+  abrirScript(guionesDe(archivos)[0] ?? null);
+});
 
 // iOS cambia " ' y -- por comillas y rayas tipográficas, que GDScript no entiende.
 const TIPOGRAFICOS = { "“": '"', "”": '"', "„": '"', "‘": "'", "’": "'", "—": "--" };
@@ -307,6 +316,7 @@ async function empezar() {
       // Primera vez, o viene de la versión que solo guardaba un script.
       archivos = archivosIniciales(await leer("script"));
     }
+    archivos = actualizarProyecto(archivos);
     const ultimo = await leer("memoria");
     if (ultimo) escribir(RESULTADOS[ultimo.situacion](ultimo.texturas));
     if (ultimo?.situacion === "en curso") mostrarVista("salida");
@@ -316,26 +326,21 @@ async function empezar() {
     mostrarVista("salida");
     return;
   }
-  const doc = crearDocumento(archivos[ESCENA], (tscn) => {
-    archivos[ESCENA] = tscn;
-    guardarProyecto();
-  });
+  doc = crearDocumento(archivos, principalDe(archivos), guardarProyecto);
   inspector = crearVistaInspector($("vista-inspector"), doc, (ruta) => archivos[ruta] ?? "");
-  vista2d = crearVista2D($("vista-2d"), doc);
+  vista2d = crearVista2D($("vista-2d"), doc, archivos);
   crearVistaEscena(doc, {
+    barra: $("escenas"),
     arbol: $("arbol"),
     acciones: $("acciones"),
-    scripts,
-    crearScript(ruta, texto) {
-      archivos[ruta] = texto;
-      guardarProyecto();
-    },
+    archivos,
+    guardar: guardarProyecto,
     abrirScript(ruta) {
       abrirScript(ruta);
       mostrarVista("script");
     },
   });
-  abrirScript(scripts()[0] ?? null);
+  abrirScript(guionesDe(archivos)[0] ?? null);
   $("play").disabled = $("menu").disabled = false;
   // Pide que el sistema no borre los datos por falta de espacio.
   navigator.storage?.persist?.().catch(() => {});

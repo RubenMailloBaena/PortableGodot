@@ -22,13 +22,17 @@
 </header>
 <main>
   <section id="vista-escena">
+    <div id="escenas" class="fila"></div>
     <div id="arbol"></div>
     <div id="acciones"></div>
   </section>
   <section id="vista-2d" hidden></section>
   <section id="vista-inspector" hidden></section>
   <section id="vista-script" hidden>
-    <select id="archivo" aria-label="Script abierto"></select>
+    <div id="barra-script" class="fila">
+      <select id="archivo" aria-label="Script abierto"></select>
+      <button id="borrar-script" class="cuadrado" aria-label="Borrar este script"></button>
+    </div>
     <p id="sin-scripts" hidden>No hay ningún script. En Escena, elige un nodo y pulsa Script.</p>
     <textarea id="codigo" aria-label="Código" wrap="off"
       autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
