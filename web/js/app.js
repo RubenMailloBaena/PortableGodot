@@ -1,4 +1,5 @@
 import { guardar, guardarProyecto as guardarArchivos, leer, leerProyecto } from "./almacen.js";
+import { crearAnimador } from "./animador.js";
 import { borrarArchivo, guionesDe, principalDe } from "./archivos.js";
 import { icono } from "./clases.js";
 import { crearDocumento } from "./documento.js";
@@ -414,6 +415,7 @@ async function empezar() {
     return;
   }
   doc = crearDocumento(archivos, principalDe(archivos), guardarProyecto);
+  const animador = crearAnimador(doc); // Antes que las vistas: cuando ellas se dibujen, ya estará al día.
   recursos = crearVistaArchivos(archivos, guardarProyecto, cambiarArchivos, sinVista);
   inspector = crearVistaInspector($("vista-inspector"), doc, archivos, recursos.elegir, {
     abrir: abrirFuncion,
@@ -421,8 +423,11 @@ async function empezar() {
       archivos[ruta] = texto;
       guardarProyecto();
     },
-  }, crearVistaFotogramas(doc, archivos, recursos));
-  vista = crearVista($("vista-vista"), doc, archivos);
+  }, crearVistaFotogramas(doc, archivos, recursos), animador, (jugador) => {
+    mostrarVista("vista");
+    vista.verAnimaciones(jugador);
+  });
+  vista = crearVista($("vista-vista"), doc, archivos, animador);
   crearVistaEscena(doc, {
     barra: $("escenas"),
     arbol: $("arbol"),

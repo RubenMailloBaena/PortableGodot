@@ -16,6 +16,8 @@ var lienzo = Node2D.new() # Dibuja por encima la selección y las ayudas.
 var escena: Node
 var elegido: Node
 var herramienta = "" # "mover", "rotar" o "escalar"; vacía si el nodo no la admite.
+var jugador # El AnimationPlayer cuya animación se está viendo, o null.
+var reposo = [] # Lo que cambia esa animación, tal como está en la escena: [objeto, propiedad, valor].
 var arrastre = {} # Estado del nodo al empezar a arrastrar.
 var punto = 1.0 # Píxeles del canvas por cada punto de la pantalla del móvil.
 
@@ -31,7 +33,7 @@ func _ready():
     add_child(capa)
     lienzo.draw.connect(dibujar)
     iniciar(capa)
-    for nombre in publicas():
+    for nombre in publicas() + ["animar", "leer"]:
         var llamada = JavaScriptBridge.create_callback(Callable(self, nombre))
         llamadas.append(llamada)
         ventana[nombre] = llamada
@@ -63,6 +65,8 @@ func cargar(a):
         escena.free()
     escena = nueva
     elegido = null
+    jugador = null
+    reposo = []
     preparar(escena)
     marco.add_child(escena)
     al_cargar()
@@ -73,6 +77,56 @@ func propio(n):
     while n != escena and n.owner != escena:
         n = n.owner if n.owner else n.get_parent() # Sin dueño: lo ha creado el propio motor.
     return n
+
+
+# [ruta de un AnimationPlayer, animación, segundos] → pone la escena como en ese momento.
+# Con la ruta vacía, como está guardada.
+func animar(a):
+    var otro = escena.get_node_or_null(NodePath(a[0])) if a[0] else null
+    if otro != jugador or otro and otro.assigned_animation != a[1]:
+        reposar()
+        if otro and otro.has_animation(a[1]):
+            jugador = otro
+            recordar(jugador.get_animation(a[1]))
+            jugador.assigned_animation = a[1]
+    if jugador:
+        jugador.seek(a[2], true, true) # Sin llamar a funciones ni hacer sonar nada.
+    al_animar()
+    lienzo.queue_redraw()
+
+
+func recordar(animacion):
+    var base = jugador.get_node_or_null(jugador.root_node)
+    if not base:
+        return
+    for i in animacion.get_track_count():
+        var ruta = animacion.track_get_path(i)
+        if not base.has_node(NodePath(ruta.get_concatenated_names())):
+            continue
+        var hallado = base.get_node_and_resource(ruta)
+        var tipo = animacion.track_get_type(i)
+        if tipo in [Animation.TYPE_VALUE, Animation.TYPE_BEZIER]:
+            var objeto = hallado[1] if hallado[1] else hallado[0]
+            reposo.append([objeto, hallado[2], objeto.get_indexed(hallado[2])])
+        elif hallado[0] is Node3D:
+            reposo.append([hallado[0], NodePath(":transform"), hallado[0].transform])
+
+
+func reposar():
+    for r in reposo:
+        r[0].set_indexed(r[1], r[2])
+    reposo = []
+    jugador = null
+
+
+# [JSON [propiedad, ...]] → {propiedad: su valor ahora en el nodo elegido}
+func leer(a):
+    var d = {}
+    for propiedad in JSON.parse_string(a[0]):
+        var valor = elegido.get_indexed(NodePath(":" + propiedad))
+        if valor != null:
+            d[propiedad] = var_to_str(valor)
+    responder(d)
 
 
 func numero(valor):
@@ -95,6 +149,10 @@ func preparar(_nodo):
 
 
 func al_cargar():
+    pass
+
+
+func al_animar():
     pass
 
 

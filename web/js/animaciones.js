@@ -1,0 +1,270 @@
+// Las animaciones de un AnimationPlayer: leerlas, cambiarlas y que sigan a los nodos si cambian de nombre o de sitio.
+//
+// Un AnimationPlayer tiene una biblioteca (AnimationLibrary) con sus animaciones (Animation), y cada una, pistas.
+// Aquí una animación es { duracion, repeticion, paso, pistas } y una pista
+//   { tipo, ruta, interpolacion, modo, claves: [{ tiempo, transicion, valor }], campos }
+// La ruta es la del nodo y su propiedad ("Nave:position"). `campos` es la pista tal como estaba escrita. Las que
+// aquí no se editan (sonidos, llamadas a funciones, curvas de Bézier) tienen `claves: null` y se conservan.
+
+import { contiene, padreDe, recorrer, rutaDe } from "./escena.js";
+import { comillas } from "./tscn.js";
+import { conMarcas, escribirFloat, leerValor, partir, partirDiccionario, sinMarcas, T } from "./valores.js";
+
+const PASO_DE_GODOT = 1 / 30;
+export const PASO = 0.05; // Segundos. El de una animación nueva: con el dedo, uno más fino no se nota.
+const [CONTINUO, DISCRETO] = [0, 1];
+const [CERCANA, LINEAL] = [0, 1]; // Interpolación.
+const ACELERA_Y_FRENA = -2;
+
+/** Pistas de un nodo 3D, más compactas: propiedad que cambian y números de cada clave. */
+const EN_3D = { position_3d: ["position", "Vector3", 3], rotation_3d: ["rotation", "Quaternion", 4], scale_3d: ["scale", "Vector3", 3] };
+
+// Como Godot, que solo calcula lo de en medio en estos tipos.
+const INTERPOLABLES = [T.FLOAT, T.VECTOR2, T.RECT2, T.VECTOR3, T.VECTOR4, T.COLOR];
+
+const numero = (n) => String(Number(n.toPrecision(9))); // Bastan para los números de 32 bits de Godot.
+const numeros = (texto) => partir(texto).map(Number);
+
+// ---------- Bibliotecas ----------
+
+/** Las bibliotecas de un AnimationPlayer: [nombre, recurso]. Las animaciones de la app van en la que no tiene nombre. */
+function bibliotecasDe(jugador) {
+  const lista = Object.entries(jugador.props).filter(([clave, valor]) => clave.startsWith("libraries/") && valor.props)
+    .map(([clave, valor]) => [clave.slice("libraries/".length), valor]);
+  if (jugador.props.libraries) { // Así lo escribían las versiones anteriores de Godot.
+    const { texto, recursos } = conMarcas(jugador.props.libraries);
+    for (const [nombre, valor] of Object.entries(partirDiccionario(texto))) lista.push([nombre, sinMarcas(valor, recursos)]);
+  }
+  return lista;
+}
+
+function contenidoDe(biblioteca) {
+  if (!biblioteca?.props._data) return [];
+  const { texto, recursos } = conMarcas(biblioteca.props._data);
+  return Object.entries(partirDiccionario(texto)).map(([nombre, valor]) => ({ nombre, recurso: sinMarcas(valor, recursos) }));
+}
+
+const propia = (jugador) => bibliotecasDe(jugador).find(([nombre]) => !nombre)?.[1];
+
+/** Las animaciones de un AnimationPlayer: [{ nombre, recurso }], por orden alfabético. */
+export const animacionesDe = (jugador) => contenidoDe(propia(jugador));
+
+export function guardarAnimaciones(jugador, lista) {
+  const biblioteca = propia(jugador) ?? (jugador.props["libraries/"] = { tipo: "AnimationLibrary", props: {} });
+  if (!lista.length) {
+    delete biblioteca.props._data;
+    return;
+  }
+  const orden = lista.toSorted((a, b) => (a.nombre < b.nombre ? -1 : 1));
+  biblioteca.props._data = [
+    ...orden.flatMap(({ nombre, recurso }, i) => [`${i ? ",\n" : "{\n"}&${comillas(nombre)}: `, recurso]), "\n}"];
+}
+
+export const animacionNueva = () => ({ tipo: "Animation", props: { step: String(PASO) } });
+
+// ---------- Una animación ----------
+
+function leerPista(campos) {
+  const tipo = JSON.parse(campos.type);
+  const pista = {
+    tipo, campos, ruta: leerValor(T.NODE_PATH, campos.path) ?? "",
+    interpolacion: Number(campos.interp ?? LINEAL), modo: CONTINUO, claves: null,
+  };
+  if (tipo === "value") {
+    const { texto, recursos } = conMarcas(campos.keys);
+    const { times, transitions, update, values } = partirDiccionario(texto);
+    const transiciones = numeros(transitions);
+    const valores = partir(values);
+    pista.modo = Number(update);
+    pista.claves = numeros(times).map((tiempo, i) => ({ tiempo, transicion: transiciones[i], valor: sinMarcas(valores[i], recursos) }));
+  } else if (EN_3D[tipo] && !campos.compressed_track) {
+    const [, clase, cuantos] = EN_3D[tipo];
+    const todos = numeros(campos.keys);
+    pista.claves = [];
+    for (let i = 0; i < todos.length; i += cuantos + 2) {
+      pista.claves.push({ tiempo: todos[i], transicion: todos[i + 1], valor: `${clase}(${todos.slice(i + 2, i + 2 + cuantos).join(", ")})` });
+    }
+  }
+  return pista;
+}
+
+function escribirClaves({ tipo, modo, claves }) {
+  const lista = (valores) => `PackedFloat32Array(${valores.map(numero).join(", ")})`;
+  if (EN_3D[tipo]) return lista(claves.flatMap((c) => [c.tiempo, c.transicion, ...numeros(c.valor)]));
+  const recursos = [];
+  const valores = claves.map(({ valor }) => (typeof valor === "string" ? valor
+    : [valor].flat().map((t) => (typeof t === "string" ? t : `\u0001${recursos.push(t) - 1}\u0001`)).join("")));
+  return sinMarcas(`{\n"times": ${lista(claves.map((c) => c.tiempo))},\n"transitions": ${lista(claves.map((c) => c.transicion))},\n`
+    + `"update": ${modo},\n"values": [${valores.join(", ")}]\n}`, recursos);
+}
+
+export function leerAnimacion({ props }) {
+  const pistas = [];
+  for (const [clave, valor] of Object.entries(props)) {
+    const [, i, campo] = clave.match(/^tracks\/(\d+)\/(\w+)$/) ?? [];
+    if (campo) (pistas[i] ??= {})[campo] = valor;
+  }
+  return {
+    duracion: Number(props.length ?? 1),
+    repeticion: Number(props.loop_mode ?? 0),
+    paso: Number(props.step ?? PASO_DE_GODOT),
+    pistas: pistas.map(leerPista),
+  };
+}
+
+export function escribirAnimacion(recurso, { duracion, repeticion, paso, pistas }) {
+  const { resource_name: nombre, length, loop_mode: _, step, ...resto } = recurso.props;
+  const props = {};
+  if (nombre) props.resource_name = nombre;
+  if (duracion !== 1) props.length = escribirFloat(duracion);
+  if (repeticion) props.loop_mode = String(repeticion);
+  if (Math.abs(paso - PASO_DE_GODOT) > 1e-6) props.step = numero(paso);
+  for (const [clave, valor] of Object.entries(resto)) if (!clave.startsWith("tracks/")) props[clave] = valor;
+  for (const [i, pista] of pistas.entries()) {
+    const campos = { ...pista.campos, path: `NodePath(${comillas(pista.ruta)})` };
+    if (pista.claves) Object.assign(campos, { interp: String(pista.interpolacion), keys: escribirClaves(pista) });
+    for (const [campo, valor] of Object.entries(campos)) props[`tracks/${i}/${campo}`] = valor;
+  }
+  recurso.props = props;
+}
+
+// ---------- Pistas y claves ----------
+
+/** Propiedad que cambia una pista: "position", "mesh:material:albedo_color"... */
+export const propiedadDe = (pista) => EN_3D[pista.tipo]?.[0] ?? pista.ruta.split(":").slice(1).join(":");
+
+const MISMO = 1e-4; // Segundos.
+export const claveEn = (pista, tiempo) => pista?.claves?.find((c) => Math.abs(c.tiempo - tiempo) < MISMO);
+
+/** La última clave que ya ha pasado o, si no la hay, la primera. */
+export const claveAntes = (pista, tiempo) =>
+  pista?.claves?.findLast((c) => c.tiempo <= tiempo + MISMO) ?? pista?.claves?.[0];
+
+export const pistaDe = ({ pistas }, ruta, propiedad) =>
+  pistas.find((p) => p.claves && propiedadDe(p) === propiedad && p.ruta.split(":")[0] === ruta);
+
+/** Giros en radianes, como los de un nodo 3D (en orden YXZ) → cuaternión. Como Quaternion::from_euler. */
+function cuaternion([x, y, z]) {
+  const [sx, sy, sz] = [x, y, z].map((n) => Math.sin(n / 2));
+  const [cx, cy, cz] = [x, y, z].map((n) => Math.cos(n / 2));
+  return [sy * cx * sz + cy * sx * cz, sy * cx * cz - cy * sx * sz, cy * cx * sz - sy * sx * cz, sy * sx * sz + cy * cx * cz];
+}
+
+export const ESTILOS = [["lineal", "Lineal"], ["suave", "Suave: acelera y frena"], ["golpe", "De golpe"]];
+
+/** Cómo pasa de una clave a otra. null: de una forma que solo se puede elegir en el PC. */
+export function estiloDe({ interpolacion, modo, claves }) {
+  if (interpolacion === CERCANA || modo === DISCRETO) return "golpe";
+  if (interpolacion !== LINEAL || modo !== CONTINUO) return null;
+  if (claves.every((c) => c.transicion === 1)) return "lineal";
+  return claves.every((c) => c.transicion === ACELERA_Y_FRENA) ? "suave" : null;
+}
+
+export function ponerEstilo(pista, estilo) {
+  pista.interpolacion = estilo === "golpe" ? CERCANA : LINEAL;
+  if (estilo === "golpe") return;
+  pista.modo = CONTINUO;
+  for (const c of pista.claves) c.transicion = estilo === "suave" ? ACELERA_Y_FRENA : 1;
+}
+
+/** ¿Hay valores intermedios entre dos como este? */
+export const seInterpola = (tipo) => INTERPOLABLES.includes(tipo) || tipo === T.INT;
+
+/** Pone una clave, en una pista nueva si hace falta.
+ *  @param {string} inicial el valor en la escena. Una pista nueva empieza por él: con una sola clave no
+ *    se movería nada. */
+export function ponerClave(animacion, ruta, propiedad, tipo, valor, tiempo, inicial) {
+  let pista = pistaDe(animacion, ruta, propiedad);
+  if (!pista) {
+    pista = {
+      tipo: "value", ruta: `${ruta}:${propiedad}`, interpolacion: LINEAL, modo: INTERPOLABLES.includes(tipo) ? CONTINUO : DISCRETO, claves: [],
+      campos: { type: '"value"', imported: "false", enabled: "true", path: "", interp: "", loop_wrap: "true", keys: "" },
+    };
+    if (tiempo > MISMO && inicial !== undefined) pista.claves.push({ tiempo: 0, transicion: 1, valor: inicial });
+    animacion.pistas.push(pista);
+  }
+  if (pista.tipo === "rotation_3d") valor = `Quaternion(${cuaternion(leerValor(T.VECTOR3, valor)).map(numero).join(", ")})`;
+  const actual = claveEn(pista, tiempo);
+  if (actual) actual.valor = valor;
+  else pista.claves.push({ tiempo, transicion: pista.claves.length && estiloDe(pista) === "suave" ? ACELERA_Y_FRENA : 1, valor });
+  pista.claves.sort((a, b) => a.tiempo - b.tiempo);
+}
+
+/** Cambia una clave de sitio. Si ya había otra, la sustituye. */
+export function moverClave(pista, clave, tiempo) {
+  pista.claves = pista.claves.filter((c) => c === clave || Math.abs(c.tiempo - tiempo) >= MISMO);
+  clave.tiempo = tiempo;
+  pista.claves.sort((a, b) => a.tiempo - b.tiempo);
+}
+
+// ---------- Rutas de los nodos ----------
+
+/** Sigue una ruta desde un nodo hasta donde se pueda: { nodo, resto }. `resto` es lo que queda por encontrar. */
+function seguir(raiz, nodo, ruta) {
+  const partes = ruta.split("/").filter((p) => p && p !== ".");
+  while (partes.length) {
+    const otro = partes[0] === ".." ? padreDe(raiz, nodo) : nodo.hijos.find((h) => h.nombre === partes[0]);
+    if (!otro) break;
+    nodo = otro;
+    partes.shift();
+  }
+  return { nodo, resto: partes.join("/") };
+}
+
+/** Nodo desde el que un AnimationPlayer cuenta las rutas. */
+export function baseDe(raiz, jugador) {
+  const { nodo, resto } = seguir(raiz, jugador, leerValor(T.NODE_PATH, jugador.props.root_node) ?? "..");
+  return resto ? null : nodo;
+}
+
+export function rutaEntre(raiz, desde, hacia) {
+  const [a, b] = [desde, hacia].map((n) => rutaDe(raiz, n));
+  let iguales = 0;
+  while (iguales < a.length && iguales < b.length && a[iguales] === b[iguales]) iguales++;
+  return [...a.slice(iguales).map(() => ".."), ...b.slice(iguales)].join("/") || ".";
+}
+
+/** A qué apunta la ruta de una pista: { nodo, resto }, o null si no se encuentra. Lo que hay dentro de una
+ *  copia de otra escena no se ve desde aquí: es el `resto`. */
+export function destinoDe(raiz, jugador, ruta) {
+  const base = baseDe(raiz, jugador);
+  const nodos = ruta.split(":")[0];
+  if (!base || /^[/%]/.test(nodos)) return null;
+  const hallado = seguir(raiz, base, nodos);
+  return hallado.resto && (!hallado.nodo.instancia || hallado.resto.startsWith("..")) ? null : hallado;
+}
+
+/** Hace un cambio en el árbol (renombrar, mover o borrar nodos) y corrige las animaciones, como Godot: siguen
+ *  apuntando a los mismos nodos, y las pistas de los borrados se quitan. */
+export function conRutas(raiz, cambiar) {
+  const apuntes = [];
+  for (const { nodo: jugador } of recorrer(raiz)) {
+    if (jugador.tipo !== "AnimationPlayer") continue;
+    for (const { recurso } of bibliotecasDe(jugador).flatMap(([, b]) => contenidoDe(b))) {
+      for (const [i, { ruta }] of leerAnimacion(recurso).pistas.entries()) {
+        const destino = destinoDe(raiz, jugador, ruta);
+        if (destino) apuntes.push({ jugador, recurso, i, ...destino });
+      }
+    }
+  }
+  cambiar();
+  for (const recurso of new Set(apuntes.map((a) => a.recurso))) {
+    const suyos = apuntes.filter((a) => a.recurso === recurso);
+    const { jugador } = suyos[0];
+    const base = contiene(raiz, jugador) && baseDe(raiz, jugador);
+    if (!base) continue;
+    const animacion = leerAnimacion(recurso);
+    const antes = animacion.pistas.map((p) => p.ruta).join("\n");
+    for (const { i, nodo, resto } of suyos) {
+      const pista = animacion.pistas[i];
+      if (!contiene(raiz, nodo)) {
+        pista.sobra = true;
+        continue;
+      }
+      const ruta = [rutaEntre(raiz, base, nodo), resto].filter(Boolean).join("/");
+      pista.ruta = [ruta, ...pista.ruta.split(":").slice(1)].join(":");
+    }
+    animacion.pistas = animacion.pistas.filter((p) => !p.sobra);
+    if (animacion.pistas.map((p) => p.ruta).join("\n") !== antes) escribirAnimacion(recurso, animacion);
+  }
+}

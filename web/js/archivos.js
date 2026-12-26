@@ -72,7 +72,10 @@ export function usosDe(archivos, ruta) {
 function quitarRecurso(objeto, ruta) {
   if (objeto.tipo === "SpriteFrames") return quitarImagen(objeto, ruta);
   for (const [clave, valor] of Object.entries(objeto.props)) {
-    if (valor.ruta === ruta) delete objeto.props[clave];
+    if (Array.isArray(valor)) { // Una animación que cambia la imagen: esa clave se queda sin ella.
+      objeto.props[clave] = valor.map((t) => (t.ruta === ruta ? "null" : t));
+      for (const t of valor) if (t.props) quitarRecurso(t, ruta);
+    } else if (valor.ruta === ruta) delete objeto.props[clave];
     else if (valor.props) quitarRecurso(valor, ruta);
   }
 }

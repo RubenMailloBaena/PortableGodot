@@ -2,7 +2,7 @@
 import { crearCampo } from "./campos.js";
 import { recorrer } from "./escena.js";
 import { animacionNueva, escribirAnimaciones, fotogramaEn, imagenDe, leerAnimaciones, recortar, REPETICION, zonaDe } from "./fotogramas.js";
-import { abrirHoja, botonIcono, elemento, fila, pedirTexto, soltarAlTocar } from "./hojas.js";
+import { abrirHoja, botonIcono, conEtiqueta, elemento, fila, pedirTexto, soltarAlTocar } from "./hojas.js";
 import { abrirImagen, comoBlob } from "./imagenes.js";
 import { heredado, ordenar, PISTA } from "./propiedades.js";
 import { escribirValor, leerValor, T } from "./valores.js";
@@ -15,12 +15,7 @@ const MAX_CASILLAS = 128; // Columnas o filas, como en Godot.
 const cuantos = (n) => (n ? `${n} ${n === 1 ? "fotograma" : "fotogramas"}` : "Sin fotogramas");
 const REPETICIONES = [["No se repite", REPETICION.NUNCA], ["En bucle", REPETICION.BUCLE], ["Ida y vuelta", REPETICION.IDA_Y_VUELTA]];
 
-/** Un campo del Inspector con su etiqueta, para usarlo en una hoja. */
-function conEtiqueta(p, valor, alCambiar) {
-  const campo = crearCampo(p, alCambiar);
-  campo.mostrar(valor);
-  return elemento("div", { className: "propiedad" }, elemento("span", { className: "etiqueta", textContent: p.etiqueta }), campo.elemento);
-}
+const campoCon = (p, valor, alCambiar) => conEtiqueta(crearCampo(p, alCambiar), p.etiqueta, valor);
 
 /**
  * @param {ReturnType<import("./documento.js").crearDocumento>} doc
@@ -213,9 +208,9 @@ export function crearVistaFotogramas(doc, archivos, recursos) {
               anadir(rutas.map((ruta) => ({ tipo: "Texture2D", ruta })))) }),
           elemento("button", { textContent: "Hoja de sprites",
             onclick: () => recursos.elegir("Texture2D", "Hoja de sprites", (ruta) => recortarHoja(ruta, anadir)) })),
-        conEtiqueta({ etiqueta: "Fotogramas por segundo", tipo: T.FLOAT, pista: PISTA.RANGO, texto: "0,120,0.01,or_greater" },
+        campoCon({ etiqueta: "Fotogramas por segundo", tipo: T.FLOAT, pista: PISTA.RANGO, texto: "0,120,0.01,or_greater" },
           escribirValor(T.FLOAT, animacion.velocidad), (texto) => { animacion.velocidad = Number(texto); guardar(animacion); pintarPrevia(); }),
-        conEtiqueta({ etiqueta: "Repetición", tipo: T.INT, pista: PISTA.OPCIONES, texto: REPETICIONES.map((r) => r.join(":")).join(",") },
+        campoCon({ etiqueta: "Repetición", tipo: T.INT, pista: PISTA.OPCIONES, texto: REPETICIONES.map((r) => r.join(":")).join(",") },
           String(animacion.repeticion), (texto) => { animacion.repeticion = Number(texto); guardar(animacion); pintarPrevia(); }),
         elemento("label", { className: "casilla" }, sola, "Arranca sola"),
         elemento("p", {}, "En un script: ", elemento("code", { textContent: `play("${animacion.nombre}")` })),
@@ -316,7 +311,7 @@ export function crearVistaFotogramas(doc, archivos, recursos) {
       elegidas = elegidas.includes(i) ? elegidas.filter((otra) => otra !== i) : [...elegidas, i];
       pintar();
     };
-    const casillas = (etiqueta, valor, poner) => conEtiqueta({ etiqueta, tipo: T.INT, pista: PISTA.RANGO, texto: `1,${MAX_CASILLAS},1` },
+    const casillas = (etiqueta, valor, poner) => campoCon({ etiqueta, tipo: T.INT, pista: PISTA.RANGO, texto: `1,${MAX_CASILLAS},1` },
       String(valor), (texto) => { poner(Number(texto)); elegidas = []; pintar(); });
     const contenido = elemento("div", { className: "desplazable" },
       casillas("Columnas", columnas, (n) => { columnas = n; }),

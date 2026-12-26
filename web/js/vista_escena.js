@@ -1,5 +1,6 @@
 // Pestaña Escena: árbol de nodos y sus acciones.
 import * as proyecto from "./archivos.js";
+import { conRutas } from "./animaciones.js";
 import { CREABLES, HABITUALES, hereda, icono } from "./clases.js";
 import { aplicarAjuste } from "./control.js";
 import * as escena from "./escena.js";
@@ -183,7 +184,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     const nodo = doc.elegido;
     const nombre = escena.limpiarNombre(await pedirTexto("Renombrar nodo", nodo.nombre, "Aceptar") ?? "");
     if (!nombre) return;
-    nodo.nombre = escena.nombreLibre(escena.padreDe(doc.raiz, nodo), nombre, nodo);
+    conRutas(doc.raiz, () => { nodo.nombre = escena.nombreLibre(escena.padreDe(doc.raiz, nodo), nombre, nodo); });
     doc.cambio();
   }
 
@@ -214,8 +215,10 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     for (const { nodo: destino, nivel } of destinos) {
       const boton = fila(destino.tipo, destino.nombre, () => {
         cerrar();
-        escena.quitar(doc.raiz, nodo);
-        escena.anadir(destino, nodo);
+        conRutas(doc.raiz, () => {
+          escena.quitar(doc.raiz, nodo);
+          escena.anadir(destino, nodo);
+        });
         doc.cambio();
       });
       boton.style.paddingLeft = `${12 + nivel * 20}px`;
@@ -230,7 +233,9 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   }
 
   function borrar() {
-    doc.elegir(escena.quitar(doc.raiz, doc.elegido));
+    let padre;
+    conRutas(doc.raiz, () => { padre = escena.quitar(doc.raiz, doc.elegido); });
+    doc.elegir(padre);
     doc.cambio();
   }
 

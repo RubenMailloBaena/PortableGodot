@@ -4,7 +4,7 @@
 // una imagen ({ tipo, ruta }), un trozo de una imagen (un recurso AtlasTexture) o null.
 
 import { comillas, sinComillas } from "./tscn.js";
-import { escribirFloat, leerValor, T } from "./valores.js";
+import { conMarcas, escribirFloat, leerValor, T } from "./valores.js";
 
 export const REPETICION = { NUNCA: 0, BUCLE: 1, IDA_Y_VUELTA: 2 };
 
@@ -13,15 +13,15 @@ export const animacionNueva = (nombre) => ({ nombre, velocidad: 5, repeticion: R
 export function leerAnimaciones(recurso) {
   const valor = recurso.props.animations;
   if (valor === undefined) return [animacionNueva("default")]; // Así nace en Godot.
-  const texturas = [];
+  const { texto, recursos } = conMarcas(valor);
   // Godot lo escribe casi como JSON: solo cambian los nombres (&"correr") y los recursos.
-  const json = [valor].flat().map((t) => (typeof t === "string" ? t : `{"textura":${texturas.push(t) - 1}}`)).join("")
+  const json = texto.replace(/\u0001(\d+)\u0001/g, '{"textura":$1}')
     .replace(/&?"(?:[^"\\]|\\.)*"/gs, (t) => JSON.stringify(sinComillas(t.replace(/^&/, ""))));
   return JSON.parse(json).map((a) => ({
     nombre: a.name,
     velocidad: a.speed,
     repeticion: Number(a.loop), // Antes de Godot 4.8 era true o false.
-    fotogramas: a.frames.map((f) => ({ textura: texturas[f.texture?.textura] ?? null, duracion: f.duration ?? 1 })),
+    fotogramas: a.frames.map((f) => ({ textura: recursos[f.texture?.textura] ?? null, duracion: f.duration ?? 1 })),
   }));
 }
 

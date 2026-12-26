@@ -14,6 +14,7 @@ const [ZOOM_MINIMO, ZOOM_MAXIMO] = [0.05, 20];
 export function crearVista2D(vista) {
   const { doc, archivos, lienzo, pedir } = vista;
   let encuadre = null; // { z, x, y } en puntos. Se conserva al cambiar de pestaña.
+  let encajado = false; // Se ve la pantalla entera: nadie ha movido la vista.
 
   /** Por qué no se puede usar la herramienta actual con un nodo, o null si se puede. */
   function porQueNo(nodo) {
@@ -50,6 +51,7 @@ export function crearVista2D(vista) {
     const pantalla = pantallaDe(archivos);
     const libre = alto - SELECTOR;
     const z = Math.min((ancho - 24) / pantalla.ancho, (libre - 12) / pantalla.alto);
+    encajado = true;
     encuadre = { z, x: (ancho - pantalla.ancho * z) / 2, y: SELECTOR + (libre - 12 - pantalla.alto * z) / 2 };
   }
 
@@ -59,6 +61,7 @@ export function crearVista2D(vista) {
   }
 
   function desplazar(dx, dy) {
+    encajado = false;
     encuadre.x += dx;
     encuadre.y += dy;
     encuadrar();
@@ -70,6 +73,7 @@ export function crearVista2D(vista) {
     encuadre.x = ahora.x - (antes.x - encuadre.x) * z / encuadre.z;
     encuadre.y = ahora.y - (antes.y - encuadre.y) * z / encuadre.z;
     encuadre.z = z;
+    encajado = false;
     encuadrar();
   }
 
@@ -97,6 +101,10 @@ export function crearVista2D(vista) {
       encuadrar();
     },
     centrar() { encajar(); encuadrar(); },
+    alCambiarDeTamano() {
+      if (encajado) encajar();
+      encuadrar();
+    },
     elegir: (ruta) => pedir("elegir", ruta, porQueNo(doc.elegido) ? "" : vista.herramienta, vista.cuadricula ? CUADRICULA : 0),
     tirador: ([x, y], margen) => pedir("tirador", x, y, margen),
     queArrastra: (tirador) => (porQueNo(doc.elegido) ? null : tirador ?? vista.herramienta),

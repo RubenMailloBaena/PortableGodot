@@ -48,6 +48,8 @@ func preparar(n):
         n.visible = false # Se ve en la vista 2D.
     elif n is Camera3D:
         n.current = false
+    elif n is AnimationPlayer:
+        n.autoplay = "" # La escena se ve como está guardada.
     elif n is AnimatedSprite3D:
         n.autoplay = "" # Como en el editor: se ve el fotograma elegido, quieto.
     for hijo in n.get_children():
@@ -72,6 +74,10 @@ func al_cargar():
     await get_tree().process_frame
     caja = caja_de(elegido) if elegido else null
     lienzo.queue_redraw()
+
+
+func al_animar():
+    caja = caja_de(elegido) if elegido else null
 
 
 # ---------- Funciones públicas ----------

@@ -1,5 +1,5 @@
 // Conversión entre valores y el texto con que Godot los escribe en un .tscn.
-import { comillas, sinComillas } from "./tscn.js";
+import { comillas, saltar, sinComillas } from "./tscn.js";
 
 // Números de tipo de Variant (los mismos que usa el motor).
 export const T = {
@@ -19,6 +19,53 @@ export const COMPUESTOS = {
   [T.VECTOR4I]: ["Vector4i", ["x", "y", "z", "w"], true],
   [T.COLOR]: ["Color", ["r", "g", "b", "a"]],
 };
+
+/** Tipo de un valor ya escrito, o undefined si no es de los que se editan. */
+export function tipoDeTexto(texto) {
+  if (typeof texto !== "string") return undefined;
+  if (/^(true|false)$/.test(texto)) return T.BOOL;
+  if (/^-?\d+$/.test(texto)) return T.INT;
+  if (/^-?[\d.]+(e[-+]?\d+)?$/.test(texto)) return T.FLOAT;
+  if (texto.startsWith('"')) return T.STRING;
+  if (texto.startsWith('&"')) return T.STRING_NAME;
+  const nombre = texto.match(/^(\w+)\(/)?.[1];
+  if (nombre === "NodePath") return T.NODE_PATH;
+  return Object.keys(COMPUESTOS).map(Number).find((t) => COMPUESTOS[t][0] === nombre);
+}
+
+// ---------- Listas y diccionarios ----------
+
+/** Un valor con recursos dentro (una lista de trozos, ver js/tscn.js) → un solo texto, con una marca en el
+ *  sitio de cada recurso, para poder partirlo. */
+export function conMarcas(valor) {
+  const recursos = [];
+  const texto = [valor].flat().map((t) => (typeof t === "string" ? t : `\u0001${recursos.push(t) - 1}\u0001`)).join("");
+  return { texto, recursos };
+}
+
+/** Lo contrario. Si solo queda un recurso, es él. */
+export function sinMarcas(texto, recursos) {
+  const trozos = texto.split(/\u0001(\d+)\u0001/).map((t, i) => (i % 2 ? recursos[t] : t));
+  return trozos.length === 1 ? texto : trozos.length === 3 && !trozos[0] && !trozos[2] ? trozos[1] : trozos;
+}
+
+/** "[a, b(1, 2)]" → ["a", "b(1, 2)"]. También con {} y con Nombre(...). */
+export function partir(texto) {
+  const dentro = texto.slice(texto.search(/[[{(]/) + 1, -1);
+  const partes = [];
+  for (let i = 0; i < dentro.length;) {
+    const hasta = saltar(dentro, i, (c) => c === ",");
+    partes.push(dentro.slice(i, hasta).trim());
+    i = hasta + 1;
+  }
+  return partes.filter(Boolean);
+}
+
+/** '{"a": 1, &"b": 2}' → { a: "1", b: "2" } */
+export const partirDiccionario = (texto) => Object.fromEntries(partir(texto).map((par) => {
+  const corte = saltar(par, 0, (c) => c === ":");
+  return [sinComillas(par.slice(0, corte).trim().replace(/^&/, "")), par.slice(corte + 1).trim()];
+}));
 
 const redondear = (n) => Number(n.toFixed(6));
 

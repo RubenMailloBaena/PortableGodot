@@ -92,6 +92,10 @@ export function seccionesDe(clase) {
   return secciones;
 }
 
+/** La descripción de una sola propiedad, o undefined. */
+export const propiedadPorNombre = (clase, nombre) =>
+  seccionesDe(clase).flatMap((s) => s.props).find((p) => p.nombre === nombre);
+
 /** Ordena las propiedades guardadas como lo hace Godot, de la clase general a la concreta.
  *  Al cargar se asignan en ese orden, e importa: "value" se recorta si aún no hay "max_value". */
 export function ordenar(objeto) {

@@ -38,6 +38,13 @@ export function soltarAlTocar(contenedor) {
   }, true);
 }
 
+/** Un campo de js/campos.js con su etiqueta, como en el Inspector. */
+export function conEtiqueta(campo, etiqueta, valor) {
+  campo.mostrar(valor);
+  return elemento("div", { className: `propiedad${campo.ancho ? " ancha" : ""}` },
+    elemento("span", { className: "etiqueta", textContent: etiqueta }), campo.elemento);
+}
+
 /** Fila de una lista: icono, texto y acción. */
 export const fila = (nombreIcono, texto, accion) =>
   elemento("button", { onclick: accion }, icono(nombreIcono), elemento("span", { textContent: texto }));

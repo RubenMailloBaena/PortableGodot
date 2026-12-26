@@ -1,11 +1,13 @@
 // Pestaña Inspector: las propiedades y las señales del nodo elegido.
+import { enSegundos } from "./animador.js";
 import { crearCampo, unidadDe } from "./campos.js";
 import { hereda, icono } from "./clases.js";
 import * as control from "./control.js";
 import * as espacio from "./espacio.js";
 import { padreDe } from "./escena.js";
+import { animacionesDe } from "./animaciones.js";
 import { leerAnimaciones } from "./fotogramas.js";
-import { abrirHoja, botonIcono, elemento, fila, soltarAlTocar } from "./hojas.js";
+import { abrirHoja, botonIcono, conEtiqueta, elemento, fila, soltarAlTocar } from "./hojas.js";
 import { exportadas, heredado, ordenar, recursosPara, seccionesDe } from "./propiedades.js";
 import { leerValor, sonIguales, T } from "./valores.js";
 import { tipoDe } from "./recursos.js";
@@ -21,8 +23,10 @@ const ORIGEN = "inspector";
  * @param {(clase: string, titulo: string, alElegir: (ruta: string) => void) => void} elegirArchivo
  * @param {Parameters<typeof crearSenales>[2]} guiones
  * @param {(nodo: object) => void} abrirFotogramas
+ * @param {ReturnType<import("./animador.js").crearAnimador>} animador
+ * @param {(jugador: object) => void} verAnimaciones
  */
-export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, guiones, abrirFotogramas) {
+export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, guiones, abrirFotogramas, animador, verAnimaciones) {
   // Grupos desplegados. Se recuerdan al cambiar de nodo.
   const abiertos = new Set(["Node2D/Transform", "Node3D/Transform", "BaseMaterial3D/Albedo", "Control/Layout", "Control/Layout / Transform"]);
   let filas = []; // Para refrescar los valores sin volver a dibujar (y sin cerrar el teclado).
@@ -44,6 +48,36 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   const deshacer = botonIcono("UndoRedo", "Deshacer", doc.deshacer);
   const rehacer = botonIcono("UndoRedo", "Rehacer", doc.rehacer, "rehacer");
   cabecera.append(nombreNodo, deshacer, rehacer);
+
+  // ---------- Claves de animación ----------
+
+  /** Recurso dentro de un nodo (una malla, su material) → { nodo, camino } para nombrarlo en una animación. */
+  const dentroDe = new WeakMap();
+  const SIN_CLAVE = /^(anchors_preset|layout_mode)$/; // Solo existen en el editor.
+
+  /** Botón que pone una clave de una propiedad, si hay una animación abierta. */
+  function botonClave(objeto, p, leer) {
+    if (!animador.jugador || SIN_CLAVE.test(p.nombre)) return null;
+    const { nodo, camino } = dentroDe.get(objeto) ?? { nodo: doc.elegido, camino: "" };
+    const propiedad = camino + p.nombre;
+    const boton = botonIcono("Key", `Poner clave de ${p.etiqueta}`, () => {
+      const { valor } = animador.mirar(nodo, propiedad);
+      let nuevo = typeof valor === "string" && leerValor(p.tipo, valor) !== undefined ? valor : leer();
+      const campo = crearCampo(p, (texto) => { nuevo = texto; });
+      const contenido = elemento("div", { className: "desplazable" },
+        conEtiqueta(campo, unidadDe(p) ? `${p.etiqueta} (${unidadDe(p)})` : p.etiqueta, nuevo),
+        elemento("p", { textContent: "Cambia la animación, no la escena." }),
+        elemento("button", { className: "principal", textContent: "Poner clave", onclick: () => {
+          cerrar();
+          animador.poner(nodo, [{ propiedad, tipo: p.tipo, valor: nuevo, inicial: leer() }]);
+          pintar();
+        } }));
+      const cerrar = abrirHoja(`${animador.nombre}, ${enSegundos(animador.tiempo)}`, [contenido]);
+      soltarAlTocar(contenido.closest("dialog"));
+    }, "clave");
+    boton.setAttribute("aria-pressed", animador.mirar(nodo, propiedad).exacta);
+    return boton;
+  }
 
   // ---------- Una propiedad ----------
 
@@ -67,7 +101,8 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     f.dataset.busqueda = `${p.nombre} ${p.etiqueta}`.toLowerCase();
     if (campo) {
       f.classList.toggle("ancha", Boolean(campo.ancho));
-      f.append(restaurar, campo.elemento);
+      const clave = leerValor(p.tipo, acceso.leer()) === undefined ? null : botonClave(objeto, p, acceso.leer);
+      f.append(...(clave ? [clave] : []), restaurar, campo.elemento);
     } else {
       f.classList.add("sin-campo");
       f.append(elemento("small", { textContent: "Todavía no se edita aquí" }));
@@ -141,6 +176,8 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       }, "restaurar");
       const dentro = elemento("div", { className: "recurso" },
         elemento("p", {}, icono(actual.tipo), actual.tipo));
+      const { nodo, camino } = dentroDe.get(objeto) ?? { nodo: objeto, camino: "" };
+      dentroDe.set(actual, { nodo, camino: `${camino}${p.nombre}:` });
       for (const seccion of seccionesDe(actual.tipo)) ponerFilas(dentro, seccion, (q) => crearPropiedad(actual, q));
       f.append(quitar, dentro);
     } else if (typeof objeto.base?.[p.nombre] === "object") {
@@ -325,7 +362,19 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       const props = exportadas(archivos[guion] ?? "");
       if (props.length) secciones.unshift({ titulo: guion, icono: "Script", props });
     }
-    return secciones.map((s) => pintarSeccion(nodo, s));
+    const dibujadas = secciones.map((s) => pintarSeccion(nodo, s));
+    if (nodo.tipo === "AnimationPlayer" && !nodo.instancia) {
+      const boton = elemento("button", { className: "archivo", onclick: () => verAnimaciones(nodo) }, icono("Animation"),
+        elemento("span", { textContent: animacionesDe(nodo).map((a) => a.nombre).join(", ") || "Vacío: tocar para crear" }));
+      const f = elemento("div", { className: "propiedad ancha" }, elemento("span", { className: "etiqueta", textContent: "Animaciones" }), boton);
+      f.dataset.busqueda = "animaciones animations";
+      dibujadas.unshift(elemento("section", {}, f));
+    }
+    if (animador.jugador) {
+      dibujadas.unshift(elemento("p", { className: "animando" }, icono("Key"),
+        `Toca la llave de una propiedad para poner una clave en «${animador.nombre}», ${enSegundos(animador.tiempo)}.`));
+    }
+    return dibujadas;
   }
 
   function pintarHistorial() {
@@ -338,6 +387,8 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     for (const refrescar of filas) refrescar();
     pintarHistorial();
   });
+
+  animador.alCambiar(pintar);
 
   return { pintar };
 }

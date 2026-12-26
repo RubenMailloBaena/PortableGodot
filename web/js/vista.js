@@ -1,6 +1,7 @@
 // Pestaña Vista: la escena dibujada por el propio motor, sin ejecutar los scripts.
 // El motor corre en un iframe con datos/visor.gd; los gestos se atienden aquí. Lo que cambia
 // entre 2D y 3D está en vista_2d.js y vista_3d.js, cada una con su motor: solo hay uno abierto.
+import { enSegundos } from "./animador.js";
 import { abrirEscena, dependencias, pantallaDe } from "./archivos.js";
 import { hereda, icono } from "./clases.js";
 import { ejecutar } from "./ejecutor.js";
@@ -8,6 +9,8 @@ import { buscarRuta, recorrer, rutaDe } from "./escena.js";
 import { botonIcono, elemento } from "./hojas.js";
 import { empaquetarVisor } from "./proyecto.js";
 import { escribirTscn } from "./tscn.js";
+import { escribirValor, leerValor, T, tipoDeTexto } from "./valores.js";
+import { crearLineaDeTiempo } from "./vista_animacion.js";
 import { crearVista2D } from "./vista_2d.js";
 import { crearVista3D } from "./vista_3d.js";
 
@@ -20,8 +23,15 @@ const sinScripts = (nodo) => ({ ...nodo, script: null, conexiones: [], hijos: no
 
 const CARPETA = "/tmp/escena/"; // Dentro del visor: "res://" no se puede escribir.
 
-/** @param {ReturnType<import("./documento.js").crearDocumento>} doc */
-export function crearVista(contenedor, doc, archivos) {
+/** Lo que cambia un arrastre, para guardarlo en una animación. */
+const ARRASTRABLES = ["position", "rotation", "scale"];
+const DE_FORMA = ["size", "radius", "height", "length", "distance", "a", "b"].map((p) => `shape:${p}`);
+
+/**
+ * @param {ReturnType<import("./documento.js").crearDocumento>} doc
+ * @param {ReturnType<import("./animador.js").crearAnimador>} animador
+ */
+export function crearVista(contenedor, doc, archivos, animador) {
   let motor = null; // El iframe, mientras la pestaña está a la vista.
   let lista = false; // Ya se le pueden pedir cosas al visor.
   let cargada = null; // Lo que está dibujando: la escena y las que lleva dentro.
@@ -67,6 +77,8 @@ export function crearVista(contenedor, doc, archivos) {
     boton("Escalar", "ToolScale", ...usar("escalar")),
     boton("Cuadrícula", "SnapGrid", () => cuadricula, () => { cuadricula = !cuadricula; }),
   ];
+  const linea = crearLineaDeTiempo(doc, animador, { dibujar: animar, ponerClave });
+  marcas.push(boton("Animar", "Animation", () => Boolean(animador.jugador), () => (animador.jugador ? animador.cerrar() : linea.abrir())));
   const marcarBarra = () => { for (const marcar of marcas) marcar(); };
   marcarBarra();
 
@@ -87,7 +99,7 @@ export function crearVista(contenedor, doc, archivos) {
    *   tirador(aqui)               el que hay bajo el dedo, o null
    *   queArrastra(tirador)        qué hace un dedo al moverse, o null si mueve la vista
    *   guardar(nodo, cambios)      pasa a la escena un arrastre
-   *   alSoltar?()
+   *   alSoltar?(), alCambiarDeTamano?()
    *   desplazar(dx, dy), pinza(antes, ahora)   mueven la vista */
   const vistas = { "2D": crearVista2D(comun), "3D": crearVista3D(comun) };
   let modo = vistas["2D"];
@@ -101,7 +113,7 @@ export function crearVista(contenedor, doc, archivos) {
   }
 
   contenedor.replaceChildren(
-    elemento("div", { className: "cabecera" }, cabecera, centrar, deshacer, rehacer), lienzo, barra);
+    elemento("div", { className: "cabecera" }, cabecera, centrar, deshacer, rehacer), lienzo, linea.panel, barra);
 
   /** La que se ha elegido o, si no, la del primer nodo que sea de una de las dos. */
   function vistaDe() {
@@ -154,6 +166,7 @@ export function crearVista(contenedor, doc, archivos) {
 
   function cerrar() {
     turno++;
+    linea.parar();
     motor?.cerrar();
     motor = cargada = null;
     lista = encuadrada = false;
@@ -184,9 +197,76 @@ export function crearVista(contenedor, doc, archivos) {
       if (!cargada) return; // Sigue sin poder cargarse.
       cargada = texto;
     }
+    animar();
     modo.elegir(ruta(doc.elegido));
   }
   doc.alCambiar(actualizar);
+  animador.alCambiar(() => {
+    if (contenedor.hidden) return;
+    marcarBarra();
+    pintarCabecera();
+    if (!lista || !cargada) return;
+    if (!animador.jugador) {
+      nota.textContent = "";
+      modo.alCargar?.(); // En 3D, vuelve a poner su aviso.
+    }
+    animar();
+    modo.elegir(ruta(doc.elegido));
+  });
+
+  // Al abrir la línea de tiempo queda menos sitio.
+  new ResizeObserver(() => { if (lista && encuadrada) modo.alCambiarDeTamano?.(); }).observe(lienzo);
+
+  // ---------- Animación ----------
+
+  /** Pone la escena como en el momento elegido de la animación abierta o, si no la hay, como está guardada. */
+  function animar() {
+    if (!lista || !cargada) return;
+    if (animador.jugador) pedir("animar", ruta(animador.jugador), animador.nombre, animador.tiempo);
+    else pedir("animar", "", "", 0);
+  }
+
+  /** Cómo está ahora en el visor el nodo elegido: { propiedad: valor }. */
+  const posturaDe = (nodo) => pedir("leer", JSON.stringify([...ARRASTRABLES, ...(hereda(nodo.tipo, "Control") ? ["size"] : []),
+    ...(nodo.tipo === "CollisionShape2D" ? DE_FORMA : [])]));
+
+  /** Quita los decimales que sobran y elige, entre los giros que son iguales, el más cercano al de antes. */
+  function limpiar(propiedad, texto, antes) {
+    const tipo = tipoDeTexto(texto) === T.INT ? T.FLOAT : tipoDeTexto(texto);
+    const esGiro = propiedad === "rotation";
+    const previo = [leerValor(tipo, antes)].flat();
+    const uno = (n, i) => {
+      if (!esGiro) return Number(n.toFixed(4));
+      const grados = Number((n * 180 / Math.PI).toFixed(2));
+      const vueltas = tipo === T.VECTOR3 ? Math.round((previo[i] * 180 / Math.PI - grados) / 360) : 0;
+      return (grados + 360 * vueltas) * Math.PI / 180;
+    };
+    const valor = leerValor(tipo, texto);
+    return { tipo, valor: escribirValor(tipo, Array.isArray(valor) ? valor.map(uno) : uno(valor, 0)) };
+  }
+
+  function guardarClaves(nodo, propiedades, antes, ahora) {
+    const claves = propiedades.map((propiedad) => ({
+      propiedad, inicial: limpiar(propiedad, antes[propiedad], antes[propiedad]).valor, ...limpiar(propiedad, ahora[propiedad], antes[propiedad]),
+    }));
+    if (!claves.length) return;
+    animador.poner(nodo, claves);
+    linea.mostrar(nodo, claves[0].propiedad);
+    nota.textContent = `Clave en ${enSegundos(animador.tiempo)}`;
+  }
+
+  /** Guarda el nodo elegido tal como está en este momento, para que se quede quieto hasta aquí. */
+  function ponerClave() {
+    const nodo = doc.elegido;
+    if (!lista || !cargada) return;
+    const motivo = modo.porQueNo(nodo);
+    if (motivo) {
+      nota.textContent = nodo === doc.raiz ? "Elige antes un nodo" : motivo;
+      return;
+    }
+    const postura = posturaDe(nodo);
+    guardarClaves(nodo, [{ mover: "position", rotar: "rotation", escalar: "scale" }[herramienta]], postura, postura);
+  }
 
   const ruta = (nodo) => rutaDe(doc.raiz, nodo).join("/") || ".";
 
@@ -194,7 +274,8 @@ export function crearVista(contenedor, doc, archivos) {
     const nodo = doc.elegido;
     nombre.replaceChildren(nodo.nombre, detalle);
     cabecera.replaceChildren(icono(nodo.tipo), nombre);
-    detalle.textContent = nodo === doc.raiz ? "Toca un nodo para elegirlo" : modo.porQueNo(nodo) ?? modo.describir(nodo);
+    detalle.textContent = nodo === doc.raiz ? "Toca un nodo para elegirlo" :
+      modo.porQueNo(nodo) ?? (animador.jugador ? "Muévelo para poner una clave" : modo.describir(nodo));
     deshacer.disabled = !doc.puedeDeshacer;
     rehacer.disabled = !doc.puedeRehacer;
   }
@@ -233,8 +314,14 @@ export function crearVista(contenedor, doc, archivos) {
 
   /** Pasa a la escena lo que el visor ya ha cambiado. */
   function soltar() {
-    modo.guardar(gesto.nodo, gesto.cambios);
     modo.alSoltar?.();
+    if (animador.jugador) { // Cambia la animación, no la escena.
+      const ahora = posturaDe(gesto.nodo);
+      // Al girar en 3D, la escala cambia en el último decimal: eso no es una clave.
+      const cambia = (p) => limpiar(p, ahora[p], gesto.antes[p]).valor !== limpiar(p, gesto.antes[p], gesto.antes[p]).valor;
+      return guardarClaves(gesto.nodo, Object.keys(ahora).filter(cambia), gesto.antes, ahora);
+    }
+    modo.guardar(gesto.nodo, gesto.cambios);
     doc.cambio(ORIGEN);
   }
 
@@ -271,8 +358,10 @@ export function crearVista(contenedor, doc, archivos) {
       ultimoToque = null;
       const que = modo.queArrastra(gesto.tirador);
       if (que) {
+        linea.parar();
+        const antes = animador.jugador && posturaDe(doc.elegido);
         pedir("empezar", que, ...enPixeles(aqui));
-        gesto = { tipo: "arrastre", nodo: doc.elegido };
+        gesto = { tipo: "arrastre", nodo: doc.elegido, antes };
       } else {
         gesto = { tipo: "desplazar", ...aqui };
       }
@@ -300,5 +389,5 @@ export function crearVista(contenedor, doc, archivos) {
   gestos.addEventListener("pointerup", levantar);
   gestos.addEventListener("pointercancel", levantar);
 
-  return { abrir, cerrar };
+  return { abrir, cerrar, verAnimaciones: linea.abrir };
 }

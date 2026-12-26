@@ -167,7 +167,8 @@ func rotar(n, desde, hasta):
     arrastre.giro += angle_difference(arrastre.angulo, angulo)
     arrastre.angulo = angulo
     var grados = snappedf(rad_to_deg(arrastre.nodo.rotation + arrastre.giro), 15 if cuadricula else 1)
-    n.rotation = deg_to_rad(wrapf(grados, -180, 180))
+    # En una animación, dar una vuelta entera no es lo mismo que quedarse quieto.
+    n.rotation = deg_to_rad(grados if jugador else wrapf(grados, -180, 180))
 
 
 func escalar(n, toque):
@@ -335,6 +336,8 @@ func preparar(n):
         n.enabled = false
     elif n is CanvasLayer:
         n.follow_viewport_enabled = true
+    elif n is AnimationPlayer:
+        n.autoplay = "" # La escena se ve como está guardada.
     elif n is AnimatedSprite2D:
         n.autoplay = "" # Como en el editor: se ve el fotograma elegido, quieto.
     for hijo in n.get_children():

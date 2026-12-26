@@ -7,8 +7,8 @@
 // los recursos propios de la escena (una forma de colisión), que son { tipo, props }.
 //
 // Una imagen o un sonido del proyecto es { tipo, ruta }; por ejemplo, tipo "Texture2D".
-// Las animaciones de un SpriteFrames llevan recursos en medio del texto: su valor es una lista de trozos,
-// unos de texto y otros recursos (ver js/fotogramas.js).
+// Las animaciones llevan recursos en medio del texto: su valor es una lista de trozos, unos de texto y otros
+// recursos (ver js/fotogramas.js y js/animaciones.js).
 //
 // Un nodo que es una copia de otra escena, o de un modelo .glb, lleva además { instancia, base, guion }: la ruta
 // de esa escena y las propiedades y el script que toma de ella. Su tipo también sale de allí.
@@ -27,7 +27,7 @@ export const sinComillas = (t) => t.slice(1, -1).replace(/\\(.)/gs, "$1");
 
 /** Avanza desde i hasta el primer carácter que cumpla `fin`, sin contar los que
  *  estén dentro de textos entre comillas o de (), [] y {}. */
-function saltar(texto, i, fin) {
+export function saltar(texto, i, fin) {
   let nivel = 0;
   for (; i < texto.length; i++) {
     const c = texto[i];
@@ -44,6 +44,9 @@ const esEspacio = (c) => /\s/.test(c);
 
 /** ¿Hay un recurso en este valor, sin contar lo que esté entre comillas? */
 const nombraRecurso = (valor) => /\b(Ext|Sub)Resource\(/.test(valor.replace(/"(?:[^"\\]|\\.)*"/gs, '""'));
+
+/** Lo que puede llevar recursos dentro de una lista o un diccionario. */
+const CON_LISTAS = ["SpriteFrames", "AnimationPlayer", "AnimationLibrary", "Animation"];
 
 /** Divide el archivo en secciones: [tipo clave=valor ...] y sus propiedades. */
 function secciones(texto) {
@@ -96,7 +99,7 @@ export function leerTscn(texto, original) {
   const enlazar = (props, tipo) => {
     for (const [clave, valor] of Object.entries(props)) {
       const directo = recurso(valor);
-      const trozos = tipo === "SpriteFrames" ? valor.split(/(\b(?:Ext|Sub)Resource\("[^"\\]+"\))/) : [valor];
+      const trozos = CON_LISTAS.includes(tipo) ? valor.split(/(\b(?:Ext|Sub)Resource\("[^"\\]+"\))/) : [valor];
       const enlazados = trozos.map((t, i) => (i % 2 ? recurso(t) : t)); // Los impares son los recursos.
       if (directo) props[clave] = directo;
       else if (enlazados.some((t) => t === undefined || (typeof t === "string" && nombraRecurso(t)))) {
@@ -133,7 +136,7 @@ export function leerTscn(texto, original) {
         nombre,
         tipo: instancia ? null : sinComillas(atributos.type),
         script: externo(script) ?? null,
-        props: enlazar(resto),
+        props: enlazar(resto, atributos.type && sinComillas(atributos.type)),
         hijos: [],
       };
       const { name, type, parent, instance, ...otros } = atributos;

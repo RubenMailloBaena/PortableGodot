@@ -18,8 +18,11 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 5. Imágenes, sonidos (MP3 y WAV) y modelos `.glb`: hecha. En el
    iPhone el 3D aguanta unos 300 objetos a la vista con sombras, u 800 sin ellas, a 60 fps.
    Vista 3D táctil (ver, elegir, mover, rotar, escalar, cuadrícula): hecha.
-6. Señales: hecho. Animaciones fotograma a fotograma (`AnimatedSprite2D`): hecho. SIGUIENTE: `AnimationPlayer`,
-   con una línea de tiempo en Vista; después, tilemaps.
+6. Señales: hecho. Animaciones fotograma a fotograma (`AnimatedSprite2D`): hecho. `AnimationPlayer`,
+   con una línea de tiempo en Vista: hecho.
+7. SIGUIENTE: programar cómodo desde el móvil (colores, autocompletado, botones de símbolos y de funciones enteras),
+   y en ⋮ la documentación de Godot y el modo IA de Google, con una forma de pasarle un script o una escena.
+   El uso principal serán prototipos para practicar mecánicas. Después, tilemaps.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -63,6 +66,11 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Sprite Frames: `js/fotogramas.js` lee y escribe las animaciones de un `SpriteFrames`, y `js/vista_fotogramas.js` son sus
   hojas. Es el único recurso que lleva otros dentro de una lista: su valor se guarda como una lista de trozos, unos de
   texto y otros recursos (`enlazar`, en `js/tscn.js`). Un fotograma de una hoja de sprites es un `AtlasTexture`.
+- `AnimationPlayer`: `js/animaciones.js` lee y escribe las animaciones, y corrige sus rutas al renombrar, mover o borrar nodos
+  (`conRutas`), como el editor. `js/animador.js` es la animación abierta y su momento, que comparten la línea de tiempo
+  (`js/vista_animacion.js`) y las llaves del Inspector. Con una abierta, un arrastre en Vista pone claves y no
+  toca la escena; el visor recuerda la postura normal (`reposo`) para devolverla al cerrar. Las pistas de
+  Bézier, sonido y llamadas a funciones se conservan, pero no se editan.
 - Pestaña Vista: `js/vista.js` abre un segundo motor en un iframe, que dibuja la escena sin scripts ni
   física, y atiende los gestos. Lo propio de cada vista está en `js/vista_2d.js` y `js/vista_3d.js`, con
   `datos/visor_2d.gd` y `datos/visor_3d.gd`, que heredan de `datos/visor.gd`. El visor calcula y aplica cada
