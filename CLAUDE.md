@@ -43,6 +43,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Sin hilos ni SharedArrayBuffer: GitHub Pages no permite COOP/COEP.
 - Los campos de texto, a 16 px como mínimo (si no, Safari amplía la página), y respeta
   las zonas seguras del iPhone.
+- Con la app instalada, iOS no dibuja en los últimos ~59 px de la pantalla: usa `height: 100%`,
+  nunca `100vh`, o se cortan las pestañas (ver `medirFranja` en `js/app.js`).
 - El ejemplo se sangra con espacios: el teclado del iPhone no tiene tabulador.
 - Comentarios, textos y mensajes de commit en castellano.
 - El repositorio es público: ni datos personales ni el correo real en los commits.

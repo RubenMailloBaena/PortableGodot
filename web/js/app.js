@@ -238,6 +238,21 @@ function ajustarAlTeclado() {
 window.visualViewport?.addEventListener("resize", ajustarAlTeclado);
 addEventListener("focusout", () => setTimeout(ajustarAlTeclado, 0));
 
+// ---------- Franja inferior de iOS ----------
+
+// Instalada, iOS da a la página menos alto que la pantalla (le resta la barra de
+// estado) y deja abajo una franja en la que NO dibuja nada: estirar la app hasta el
+// borde corta las pestañas. Lo que sí se puede es no sumarle además el margen de
+// seguridad inferior, porque la franja ya separa del borde.
+function medirFranja() {
+  const instalada = matchMedia("(display-mode: standalone)").matches;
+  const vertical = matchMedia("(orientation: portrait)").matches;
+  const franja = instalada && vertical ? screen.height - document.documentElement.clientHeight : 0;
+  document.body.style.setProperty("--franja", `${Math.max(0, franja)}px`);
+}
+addEventListener("resize", medirFranja);
+medirFranja();
+
 // ---------- Uso sin conexión ----------
 
 const VERSION_NUEVA = "Hay una versión nueva: cierra la app del todo y vuelve a abrirla.";

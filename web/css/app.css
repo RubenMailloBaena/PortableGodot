@@ -29,18 +29,12 @@ body {
   padding:
     max(8px, env(safe-area-inset-top))
     max(8px, env(safe-area-inset-right))
-    max(8px, env(safe-area-inset-bottom))
+    max(8px, calc(env(safe-area-inset-bottom) - var(--franja, 0px)))
     max(8px, env(safe-area-inset-left));
   background: var(--fondo);
   color: var(--texto);
   font: 15px system-ui, sans-serif;
   -webkit-text-size-adjust: 100%;
-}
-
-/* Instalada en el iPhone, el 100 % no cuenta la barra de estado y sobra una
-   franja abajo. 100vh sí es la pantalla entera (no hay barras del navegador). */
-@media (display-mode: standalone) {
-  body { bottom: auto; height: var(--alto, 100vh); }
 }
 
 header, nav { display: flex; gap: 8px; }
