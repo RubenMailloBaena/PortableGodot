@@ -10,6 +10,7 @@ import { actualizarProyecto, archivosIniciales, empaquetar } from "./proyecto.js
 import { describirPaso, informe3D, PASOS, SCRIPT_3D } from "./prueba3d.js";
 import { crearVista2D } from "./vista_2d.js";
 import { crearVistaArchivos } from "./vista_archivos.js";
+import { sonidosEn } from "./sonidos.js";
 import { abrirCopia } from "./vista_copia.js";
 import { avisosDeBorrado, crearVistaEscena } from "./vista_escena.js";
 import { crearVistaInspector } from "./vista_inspector.js";
@@ -185,8 +186,13 @@ function iniciar(proyecto, alRecibir) {
 $("play").addEventListener("click", () => {
   soltarCampo(); // Antes de empaquetar, para incluir lo último que se ha escrito.
   guardarProyecto();
-  iniciar(archivos, (tipo) => {
+  const conSonido = sonidosEn(archivos).length > 0;
+  // Por defecto, con el iPhone en silencio Safari calla a los juegos, pero no al reproductor de la
+  // app. "playback" lo iguala, a cambio de parar la música de otras apps: solo si hay sonidos.
+  if (navigator.audioSession) navigator.audioSession.type = conSonido ? "playback" : "auto";
+  iniciar(archivos, (tipo, dato) => {
     if (tipo === "arrancado") estado("En marcha");
+    if (tipo === "sonido" && conSonido && !parando) estado(dato ? "En marcha" : "En marcha. Toca el juego para que suene.");
   });
 });
 

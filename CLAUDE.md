@@ -43,6 +43,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   sí, porque guardan el bucle; en el `.pck` va otro en su lugar.
 - Nada que haga esperar a Play puede quedarse sin límite de tiempo (`conLimite`): en Safari,
   `img.decode()` o `CompressionStream` dejaron la app cargando para siempre.
+- Sonido en iOS: el juego no suena hasta que se toca su iframe (el toque en Play no vale), y con el
+  iPhone en silencio hace falta `navigator.audioSession.type = "playback"` (`js/app.js`).
 - Un cambio de archivos que afecte a escenas pasa por `cambiarArchivos` (`js/app.js`).
 - Inspector: `js/vista_inspector.js` dibuja, `js/propiedades.js` dice qué propiedades hay
   (y lee los `@export`), `js/campos.js` crea el campo de cada tipo, `js/valores.js` convierte
