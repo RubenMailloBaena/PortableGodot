@@ -40,17 +40,8 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       accion("Duplicate", "Duplicar", duplicarEscena), borrado)]);
   }
 
-  /** Pide un nombre de archivo y devuelve una ruta libre, o null si no cambia. */
-  async function pedirRuta(titulo, valor, boton, extension, actual) {
-    const escrito = await pedirTexto(titulo, valor, boton);
-    if (escrito === null) return null;
-    const base = escrito.endsWith(extension) ? escrito.slice(0, -extension.length) : escrito;
-    const nombre = escena.nombreDeScript(base);
-    return nombre + extension === actual ? null : proyecto.rutaLibre(archivos, nombre, extension);
-  }
-
   async function nuevaEscena() {
-    const ruta = await pedirRuta("Nombre de la escena", "enemigo", "Siguiente", ".tscn");
+    const ruta = await pedirRuta(archivos, "Nombre de la escena", "enemigo", "Siguiente", ".tscn");
     if (!ruta) return;
     elegirNodo(`Nodo raíz de ${ruta}`, (clase) => {
       const raiz = escena.crearNodo(clase, escena.nombreDeNodo(ruta.replace(".tscn", "")));
@@ -72,17 +63,13 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
 
   async function renombrarEscena() {
     const antes = doc.ruta;
-    const ruta = await pedirRuta("Renombrar escena", antes.replace(".tscn", ""), "Aceptar", ".tscn", antes);
+    const ruta = await pedirRuta(archivos, "Renombrar escena", antes.replace(".tscn", ""), "Aceptar", ".tscn", antes);
     if (!ruta) return;
     const { guiones } = proyecto.usosDe(archivos, antes);
-    proyecto.renombrarEscena(archivos, antes, ruta);
+    proyecto.renombrarArchivo(archivos, antes, ruta);
     guardar();
     doc.reabrir(ruta);
-    if (guiones.length) {
-      abrirHoja("Revisa tus scripts", [elemento("p", {
-        textContent: `Todavía nombran a ${antes}: ${guiones.join(", ")}. Cambia ahí la ruta por "res://${ruta}".`,
-      })]);
-    }
+    avisarDeNombre(guiones, antes, ruta);
   }
 
   async function borrarEscena() {
@@ -227,7 +214,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     }
     lista.append(fila("ScriptCreate", "Crear un script nuevo", async () => {
       cerrar();
-      const ruta = await pedirRuta("Nombre del script", escena.nombreDeScript(nodo.nombre) + ".gd", "Crear", ".gd");
+      const ruta = await pedirRuta(archivos, "Nombre del script", escena.nombreDeScript(nodo.nombre) + ".gd", "Crear", ".gd");
       if (!ruta) return;
       archivos[ruta] = plantillaScript(nodo.tipo);
       nodo.script = ruta;
@@ -280,7 +267,24 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   pintar();
 }
 
-/** Lo que hay que saber antes de borrar una escena o un script. */
+/** Pide un nombre de archivo y devuelve una ruta libre, o null si no cambia. */
+export async function pedirRuta(archivos, titulo, valor, boton, extension, actual) {
+  const escrito = await pedirTexto(titulo, valor, boton);
+  if (escrito === null) return null;
+  const base = escrito.endsWith(extension) ? escrito.slice(0, -extension.length) : escrito;
+  const nombre = escena.nombreDeScript(base);
+  return nombre + extension === actual ? null : proyecto.rutaLibre(archivos, nombre, extension);
+}
+
+/** Tras renombrar un archivo: las rutas escritas en scripts no se corrigen solas. */
+export function avisarDeNombre(guiones, antes, ahora) {
+  if (!guiones.length) return;
+  abrirHoja("Revisa tus scripts", [elemento("p", {
+    textContent: `Todavía nombran a ${antes}: ${guiones.join(", ")}. Cambia ahí la ruta por "res://${ahora}".`,
+  })]);
+}
+
+/** Lo que hay que saber antes de borrar un archivo. */
 export function avisosDeBorrado(archivos, ruta) {
   const { escenas, guiones } = proyecto.usosDe(archivos, ruta);
   return [

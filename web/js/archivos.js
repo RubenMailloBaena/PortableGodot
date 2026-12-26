@@ -1,5 +1,6 @@
-// Operaciones sobre los archivos del proyecto (ruta → texto) y las relaciones entre ellos.
+// Operaciones sobre los archivos del proyecto (ruta → texto, o bytes en las imágenes) y las relaciones entre ellos.
 import { recorrer, quitar } from "./escena.js";
+import { esImagen } from "./imagenes.js";
 import { escribirTscn, leerTscn } from "./tscn.js";
 
 const PROYECTO = "project.godot";
@@ -62,6 +63,14 @@ export function usosDe(archivos, ruta) {
   };
 }
 
+/** Quita una imagen de un nodo o recurso, y de los recursos que lleva dentro. */
+function quitarImagen(objeto, ruta) {
+  for (const [clave, valor] of Object.entries(objeto.props)) {
+    if (valor.ruta === ruta) delete objeto.props[clave];
+    else if (valor.props) quitarImagen(valor, ruta);
+  }
+}
+
 /** Borra un archivo y lo quita de las escenas que lo usan. */
 export function borrarArchivo(archivos, ruta) {
   const { escenas } = usosDe(archivos, ruta);
@@ -69,6 +78,7 @@ export function borrarArchivo(archivos, ruta) {
   for (const [r, raiz] of abiertas) {
     for (const { nodo } of [...recorrer(raiz)]) {
       if (nodo.script === ruta) nodo.script = null;
+      quitarImagen(nodo, ruta);
       if (nodo.instancia === ruta && nodo !== raiz) quitar(raiz, nodo);
     }
     archivos[r] = escribirTscn(raiz);
@@ -76,8 +86,8 @@ export function borrarArchivo(archivos, ruta) {
   delete archivos[ruta];
 }
 
-/** Cambia el nombre de una escena y lo corrige en las demás. */
-export function renombrarEscena(archivos, ruta, nueva) {
+/** Cambia el nombre de una escena o una imagen y lo corrige en las escenas que la usan. */
+export function renombrarArchivo(archivos, ruta, nueva) {
   for (const r of usosDe(archivos, ruta).escenas) {
     archivos[r] = archivos[r].replaceAll(` path="res://${ruta}"`, () => ` path="res://${nueva}"`);
   }
@@ -90,12 +100,13 @@ export function renombrarEscena(archivos, ruta, nueva) {
 
 /** Archivos que la app entiende. Los demás se quedan en GitHub. */
 export const esDelProyecto = (ruta) =>
-  ruta === "project.godot" || (/\.(tscn|gd)$/.test(ruta) && !ruta.split("/").some((p) => p.startsWith(".")));
+  ruta === "project.godot" || ((/\.(tscn|gd)$/.test(ruta) || esImagen(ruta)) && !ruta.split("/").some((p) => p.startsWith(".")));
 
 /** Adapta un proyecto guardado con el editor de Godot y comprueba que se puede abrir.
  *  Devuelve { proyecto, problemas: frases }. */
 export function prepararRecuperado(archivos) {
-  const proyecto = Object.fromEntries(Object.entries(archivos).map(([r, t]) => [r, t.replaceAll("\r\n", "\n")]));
+  const proyecto = Object.fromEntries(Object.entries(archivos).map(([r, t]) =>
+    [r, typeof t === "string" ? t.replaceAll("\r\n", "\n") : t]));
   const problemas = [];
   // El editor nombra la escena principal por su uid.
   const uid = proyecto[PROYECTO].match(/^run\/main_scene="(uid:.*)"$/m)?.[1];
@@ -107,6 +118,8 @@ export function prepararRecuperado(archivos) {
   for (const r of escenasDe(proyecto)) {
     try {
       abrirEscena(proyecto, r);
+      const faltan = [...proyecto[r].matchAll(/^\[ext_resource .*? path="res:\/\/([^"]+)"/gm)].filter(([, usado]) => !(usado in proyecto));
+      if (faltan.length) problemas.push(`${r}: usa ${faltan.map(([, usado]) => usado).join(", ")}, que no está o no se admite.`);
     } catch (e) {
       problemas.push(`${r}: ${e.message}.`);
     }

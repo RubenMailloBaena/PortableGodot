@@ -119,6 +119,13 @@ export function exportadas(codigo) {
   for (const [, variante, opciones, nombre, anotado, resto] of limpio.matchAll(patron)) {
     if (/^(group|subgroup|category|storage)$/.test(variante)) continue;
     const inicial = resto?.replace(/\s*:\s*(set\b.*|get\b.*)?$/, ""); // "= 5: set = cambiar"
+    if (anotado === "Texture2D") {
+      lista.push({
+        nombre, etiqueta: etiquetar(nombre), tipo: T.OBJECT, pista: PISTA.RECURSO, texto: anotado, grupo: null,
+        nota: inicial && inicial !== "null" ? `Por defecto: ${inicial}` : null,
+      });
+      continue;
+    }
     let tipo = TIPOS[anotado];
     if (!tipo && inicial) {
       tipo = /^(true|false)$/.test(inicial) ? T.BOOL

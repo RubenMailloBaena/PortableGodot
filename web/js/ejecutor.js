@@ -3,7 +3,7 @@
 
 /**
  * @param {HTMLElement} contenedor dónde se inserta el iframe
- * @param {ArrayBuffer} pck
+ * @param {ArrayBuffer | Promise<ArrayBuffer>} pck
  * @param {(tipo: string, dato?: any) => void} alRecibir mensajes del juego
  * @returns {{enviar: (m: object) => void, parar: () => Promise<void>, cerrar: () => void, ventana: Window}}
  */
@@ -21,8 +21,10 @@ export function ejecutar(contenedor, pck, alRecibir) {
     if (e.source !== marco.contentWindow || e.origin !== location.origin) return;
     const { tipo, dato } = e.data;
     if (tipo === "lista") {
-      // Se transfiere el búfer en vez de copiarlo.
-      marco.contentWindow.postMessage({ tipo: "arrancar", pck }, location.origin, [pck]);
+      // Se transfiere el búfer en vez de copiarlo. Si ya se ha parado, no hay ventana.
+      Promise.resolve(pck).then(
+        (listo) => marco.contentWindow?.postMessage({ tipo: "arrancar", pck: listo }, location.origin, [listo]),
+        (e) => alRecibir("error", "[app] No se ha podido preparar el juego: " + (e?.message ?? e)));
     } else if (tipo === "terminado") {
       avisarFin();
     }

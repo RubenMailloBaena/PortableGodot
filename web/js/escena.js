@@ -71,9 +71,9 @@ export const nombreDeNodo = (archivo) =>
   archivo.replace(/(^|_)(.)/g, (_, raya, letra) => letra.toUpperCase());
 
 /** "EnemigoVolador2D" → "enemigo_volador_2d", como los nombres de script de Godot. */
-export function nombreDeScript(nombre) {
+export function nombreDeScript(nombre, vacio = "script") {
   return nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
     .replace(/([a-z])([A-Z0-9])/g, "$1_$2")
-    .replace(/\W+/g, "_").replace(/^_+|_+$/g, "").toLowerCase() || "script";
+    .replace(/\W+/g, "_").replace(/^_+|_+$/g, "").toLowerCase() || vacio;
 }

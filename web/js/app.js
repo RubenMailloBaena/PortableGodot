@@ -1,4 +1,4 @@
-import { guardar, leer } from "./almacen.js";
+import { guardar, guardarProyecto as guardarArchivos, leer, leerProyecto } from "./almacen.js";
 import { borrarArchivo, guionesDe, principalDe } from "./archivos.js";
 import { icono } from "./clases.js";
 import { crearDocumento } from "./documento.js";
@@ -9,6 +9,7 @@ import { crearPanel } from "./panel.js";
 import { actualizarProyecto, archivosIniciales, empaquetar } from "./proyecto.js";
 import { describirPaso, informe3D, PASOS, SCRIPT_3D } from "./prueba3d.js";
 import { crearVista2D } from "./vista_2d.js";
+import { crearVistaArchivos } from "./vista_archivos.js";
 import { abrirCopia } from "./vista_copia.js";
 import { avisosDeBorrado, crearVistaEscena } from "./vista_escena.js";
 import { crearVistaInspector } from "./vista_inspector.js";
@@ -35,6 +36,7 @@ const boton = (vista) => document.querySelector(`nav [data-vista="${vista}"]`);
 let vistaActual = "escena";
 let inspector = null;
 let vista2d = null;
+let imagenes = null;
 
 function mostrarVista(vista) {
   soltarCampo();
@@ -59,7 +61,7 @@ for (const v of VISTAS) boton(v).addEventListener("click", () => mostrarVista(v)
 
 // ---------- Proyecto y guardado automático ----------
 
-let archivos = null; // Ruta → texto: los archivos .tscn y .gd del proyecto.
+let archivos = null; // Ruta → contenido: los archivos .tscn y .gd del proyecto y sus imágenes.
 let abierto = null; // Script que se ve en el editor.
 let doc = null; // La escena abierta.
 let guardando = null; // Escritura en curso, si la hay.
@@ -72,7 +74,7 @@ function guardarProyecto() {
     try {
       while (hayCambios) {
         hayCambios = false;
-        await guardar("archivos", archivos);
+        await guardarArchivos(archivos);
       }
     } catch (e) {
       escribir("[app] No se ha podido guardar el proyecto: " + mensaje(e), "error");
@@ -83,15 +85,24 @@ function guardarProyecto() {
   return guardando;
 }
 
+/** Hace un cambio en los archivos que afecta a las escenas. La vista 2D se vuelve a abrir,
+ *  porque lleva dentro las imágenes y el tamaño de la pantalla. */
+function cambiarArchivos(cambiar) {
+  vista2d.cerrar();
+  cambiar();
+  const guardado = guardarProyecto();
+  doc.reabrir(doc.ruta in archivos ? doc.ruta : principalDe(archivos));
+  abrirScript(abierto in archivos ? abierto : guionesDe(archivos)[0] ?? null);
+  mostrarVista(vistaActual);
+  return guardado;
+}
+
 /** Cambia el proyecto entero por otro. El objeto `archivos` es siempre el mismo, porque
  *  lo comparten todas las vistas. */
-async function sustituirProyecto(nuevos) {
+const sustituirProyecto = (nuevos) => cambiarArchivos(() => {
   for (const ruta of Object.keys(archivos)) delete archivos[ruta];
   Object.assign(archivos, nuevos);
-  await guardarProyecto();
-  doc.reabrir(principalDe(archivos));
-  abrirScript(guionesDe(archivos)[0] ?? null);
-}
+});
 
 // ---------- Editor de scripts ----------
 
@@ -108,10 +119,7 @@ $("borrar-script").append(icono("Remove"));
 $("borrar-script").addEventListener("click", async () => {
   const ruta = abierto;
   if (!await confirmar(`Borrar ${ruta}`, avisosDeBorrado(archivos, ruta), "Borrar")) return;
-  borrarArchivo(archivos, ruta);
-  guardarProyecto();
-  doc.reabrir();
-  abrirScript(guionesDe(archivos)[0] ?? null);
+  cambiarArchivos(() => borrarArchivo(archivos, ruta));
 });
 
 // iOS cambia " ' y -- por comillas y rayas tipográficas, que GDScript no entiende.
@@ -166,7 +174,7 @@ function iniciar(proyecto, alRecibir) {
   estado("Cargando…");
   mostrarJuego(true);
   vista2d.cerrar(); // Dos motores a la vez gastarían el doble de memoria.
-  juego = ejecutar($("juego"), empaquetar(proyecto), (tipo, dato) => {
+  juego = ejecutar($("juego"), empaquetar(proyecto, (texto) => escribir("[app] " + texto, "error")), (tipo, dato) => {
     if (tipo === "error" && esRuidoDeCierre(dato)) return;
     if (tipo === "salida" || tipo === "error") escribir(dato, tipo);
     if (tipo === "error") huboErrores = true;
@@ -288,6 +296,7 @@ $("menu").addEventListener("click", () => {
   const cerrar = abrirHoja("PhoneGodot", [
     elemento("p", { textContent: conexion }),
     elemento("div", { className: "lista" },
+      fila("ImageTexture", "Imágenes", () => { cerrar(); imagenes.abrir(); }),
       fila("Save", "Copia en GitHub", () => { cerrar(); abrirCopia(archivos, sustituirProyecto); }),
       fila("GPUParticles2D", "Test de memoria", () => { cerrar(); testDeMemoria(); }),
       fila("MeshInstance3D", "Test 3D (1 minuto)", () => { cerrar(); test3D(); })),
@@ -359,7 +368,7 @@ async function prepararSinConexion() {
 
 async function empezar() {
   try {
-    archivos = await leer("archivos");
+    archivos = await leerProyecto();
     if (!archivos) {
       // Primera vez, o viene de la versión que solo guardaba un script.
       archivos = archivosIniciales(await leer("script"));
@@ -377,7 +386,8 @@ async function empezar() {
     return;
   }
   doc = crearDocumento(archivos, principalDe(archivos), guardarProyecto);
-  inspector = crearVistaInspector($("vista-inspector"), doc, (ruta) => archivos[ruta] ?? "");
+  imagenes = crearVistaArchivos(archivos, guardarProyecto, cambiarArchivos);
+  inspector = crearVistaInspector($("vista-inspector"), doc, archivos, imagenes.elegir);
   vista2d = crearVista2D($("vista-2d"), doc, archivos);
   crearVistaEscena(doc, {
     barra: $("escenas"),

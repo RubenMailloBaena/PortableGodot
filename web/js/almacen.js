@@ -1,5 +1,5 @@
 // Guardado en IndexedDB: un único almacén clave → valor.
-// Claves: "archivos" (el proyecto), "github" (la copia, ver vista_copia.js), "memoria"
+// Claves: "archivos" (los textos del proyecto), "archivo:ruta" (cada imagen), "github" (la copia, ver vista_copia.js), "memoria"
 // y "prueba3d" (último resultado de cada test) y "script" (de la primera versión, que solo tenía uno).
 
 const BASE = "phonegodot";
@@ -40,3 +40,32 @@ async function transaccion(modo, accion, reintentar = true) {
 
 export const leer = (clave) => transaccion("readonly", (a) => a.get(clave));
 export const guardar = (clave, valor) => transaccion("readwrite", (a) => a.put(valor, clave));
+
+// ---------- Proyecto ----------
+// Los textos van juntos y se escriben enteros en cada cambio. Las imágenes, cada una en su
+// entrada, y solo se escriben cuando son nuevas.
+
+const ARCHIVO = "archivo:";
+let guardadas = new Map(); // Ruta → bytes que ya están en la base.
+
+/** Devuelve { ruta: texto o bytes }, o undefined si aún no hay proyecto. */
+export async function leerProyecto() {
+  const rango = IDBKeyRange.bound(ARCHIVO, ARCHIVO + "\uffff");
+  const [textos, claves, valores] = await Promise.all([leer("archivos"),
+    transaccion("readonly", (a) => a.getAllKeys(rango)), transaccion("readonly", (a) => a.getAll(rango))]);
+  guardadas = new Map(claves.map((clave, i) => [clave.slice(ARCHIVO.length), valores[i]]));
+  return textos && { ...textos, ...Object.fromEntries(guardadas) };
+}
+
+/** Guarda todo en una sola transacción: o queda entero, o como estaba. */
+export async function guardarProyecto(archivos) {
+  const esTexto = ([, contenido]) => typeof contenido === "string";
+  const textos = Object.fromEntries(Object.entries(archivos).filter(esTexto));
+  const imagenes = new Map(Object.entries(archivos).filter((a) => !esTexto(a)));
+  await transaccion("readwrite", (a) => {
+    for (const [ruta, bytes] of imagenes) if (guardadas.get(ruta) !== bytes) a.put(bytes, ARCHIVO + ruta);
+    for (const ruta of guardadas.keys()) if (!imagenes.has(ruta)) a.delete(ARCHIVO + ruta);
+    return a.put(textos, "archivos");
+  });
+  guardadas = imagenes;
+}

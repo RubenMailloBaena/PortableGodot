@@ -237,6 +237,16 @@ dialog form.conexion { flex-direction: column; }
 .conexion label { display: flex; flex-direction: column; gap: 4px; color: var(--tenue); }
 dialog p.error { color: var(--error); }
 .lista { min-height: 0; overflow: auto; border-radius: 10px; background: var(--hueco); }
+.lista button span { min-width: 0; overflow-wrap: anywhere; }
+.lista small { display: block; color: var(--tenue); }
+.miniatura { flex: none; width: 40px; height: 40px; object-fit: contain; }
+.lista .miniatura { margin: 6px 0; }
+/* Cuadros de fondo, para que se note lo transparente. */
+.miniatura, .muestra { border-radius: 4px; background: repeating-conic-gradient(#4a5261 0 25%, #6b7484 0 50%) 0 0 / 16px 16px; }
+.muestra { align-self: center; min-width: 96px; max-width: 100%; max-height: 40vh; object-fit: contain; }
+.pixelada { image-rendering: pixelated; }
+.propiedad .imagen { display: flex; align-items: center; justify-content: flex-start; gap: 12px; padding: 4px 12px; }
+.imagen span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .lista h3 { margin: 0; padding: 12px 12px 6px; font-size: 13px; color: var(--tenue); }
 .lista button {
   display: flex; align-items: center; gap: 12px; width: 100%; padding: 0 12px;

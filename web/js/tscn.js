@@ -6,12 +6,16 @@
 // valor tal como lo escribe Godot ("Vector2(1, 2)"), sin interpretarlo. La excepción son
 // los recursos propios de la escena (una forma de colisión), que son { tipo, props }.
 //
+// Una imagen del proyecto es { tipo: "Texture2D", ruta }.
+//
 // Un nodo que es una copia de otra escena lleva además { instancia, base, guion }: la ruta
 // de esa escena y las propiedades y el script que toma de ella. Su tipo también sale de allí.
 //
 // Lo que la app no usa pero Godot escribe se conserva: los demás atributos de cada nodo, como
 // sus grupos, en `otros`, y el uid de la escena en la raíz. Lo que no se sabría conservar es
 // un error: mejor no abrir una escena que estropearla.
+
+import { esImagen } from "./imagenes.js";
 
 export const comillas = (t) => `"${t.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 export const sinComillas = (t) => t.slice(1, -1).replace(/\\(.)/gs, "$1");
@@ -76,7 +80,9 @@ export function leerTscn(texto, original) {
   const enlazar = (props) => {
     for (const [clave, valor] of Object.entries(props)) {
       const id = valor.match(/^SubResource\("(.+)"\)$/)?.[1];
+      const imagen = recursos[valor.match(/^ExtResource\("(.+)"\)$/)?.[1]];
       if (id) props[clave] = propios[id];
+      else if (imagen && esImagen(imagen)) props[clave] = { tipo: "Texture2D", ruta: imagen };
       else if (/\b(Ext|Sub)Resource\(/.test(valor.replace(/"(?:[^"\\]|\\.)*"/gs, '""'))) {
         throw new Error(`usa un recurso que aún no se admite (${clave})`);
       }
@@ -132,19 +138,21 @@ export function leerTscn(texto, original) {
   return raiz;
 }
 
-/** @param {string} carpeta dónde están los demás archivos del proyecto */
+/** @param {string} carpeta dónde están las demás escenas y los scripts */
 export function escribirTscn(raiz, carpeta = "res://") {
   const externos = []; // Líneas [ext_resource], sin su id.
-  const externo = (tipo, ruta) => {
-    const linea = `[ext_resource type="${tipo}" path=${comillas(carpeta + ruta)}`;
+  const externo = (tipo, ruta, donde = carpeta) => {
+    const linea = `[ext_resource type="${tipo}" path=${comillas(donde + ruta)}`;
     if (!externos.includes(linea)) externos.push(linea);
     return `ExtResource("${externos.indexOf(linea) + 1}")`;
   };
   const propios = new Map(); // recurso → id
   let subrecursos = "";
   let nodos = "";
-  const escribirProps = (props) => Object.entries(props).map(([clave, valor]) =>
-    `${clave} = ${typeof valor === "object" ? `SubResource("${idDe(valor)}")` : valor}\n`).join("");
+  const escribirValor = (valor) => (typeof valor !== "object" ? valor
+    : valor.ruta ? externo(valor.tipo, valor.ruta, "res://") // Las imágenes no cambian de carpeta.
+      : `SubResource("${idDe(valor)}")`);
+  const escribirProps = (props) => Object.entries(props).map(([clave, valor]) => `${clave} = ${escribirValor(valor)}\n`).join("");
   const idDe = (recurso) => {
     if (!propios.has(recurso)) {
       const dentro = escribirProps(recurso.props); // Antes, los recursos que usa este.

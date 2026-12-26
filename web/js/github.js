@@ -3,6 +3,7 @@
 // Se escribe con la API de Git (árbol, commit y rama), para que cada copia sea un solo
 // commit. Los archivos del repositorio que no son del proyecto no se tocan.
 import { esDelProyecto } from "./archivos.js";
+import { esImagen } from "./imagenes.js";
 
 const API = "https://api.github.com";
 
@@ -49,9 +50,15 @@ async function pedir({ repo, clave }, ruta, cuerpo, metodo = cuerpo ? "POST" : "
 
 const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
+const enBase64 = (bytes) => {
+  let texto = "";
+  for (let i = 0; i < bytes.length; i += 32768) texto += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return btoa(texto);
+};
+
 /** El identificador que Git da a un archivo con ese contenido. */
-async function identificar(texto) {
-  const datos = new TextEncoder().encode(texto);
+async function identificar(contenido) {
+  const datos = typeof contenido === "string" ? new TextEncoder().encode(contenido) : contenido;
   const cabecera = new TextEncoder().encode(`blob ${datos.length}\0`);
   return hex(await crypto.subtle.digest("SHA-1", await new Blob([cabecera, datos]).arrayBuffer()));
 }
@@ -97,23 +104,26 @@ export async function subir(cuenta, archivos, conocidos, sustituir = false) {
   if (sonIguales(alli.archivos, aqui)) return false;
   if (!sustituir && !sonIguales(alli.archivos, conocidos)) throw new Conflicto();
   const comun = { mode: "100644", type: "blob" };
-  const cambios = [
-    ...Object.keys(aqui).filter((r) => aqui[r] !== alli.archivos[r]).map((path) => ({ path, ...comun, content: archivos[path] })),
-    ...Object.keys(alli.archivos).filter((r) => !(r in aqui)).map((path) => ({ path, ...comun, sha: null })), // Borrados.
-  ];
+  const cambios = Object.keys(alli.archivos).filter((r) => !(r in aqui)).map((path) => ({ path, ...comun, sha: null })); // Borrados.
+  for (const path of Object.keys(aqui).filter((r) => aqui[r] !== alli.archivos[r])) {
+    const contenido = archivos[path];
+    // Un texto puede ir dentro del árbol; una imagen hay que subirla antes, por separado.
+    cambios.push({ path, ...comun, ...(typeof contenido === "string" ? { content: contenido }
+      : { sha: (await pedir(cuenta, "/git/blobs", { content: enBase64(contenido), encoding: "base64" })).sha }) });
+  }
   const arbol = await pedir(cuenta, "/git/trees", { base_tree: alli.arbol, tree: cambios });
   const commit = await pedir(cuenta, "/git/commits", { message: "Copia desde PhoneGodot", tree: arbol.sha, parents: [alli.commit] });
   await pedir(cuenta, `/git/refs/heads/${cuenta.rama}`, { sha: commit.sha, force: false }, "PATCH");
   return true;
 }
 
-/** Descarga el proyecto: { archivos: {ruta: texto}, conocidos }. */
+/** Descarga el proyecto: { archivos: {ruta: texto o bytes}, conocidos }. */
 export async function bajar(cuenta) {
   const { archivos: conocidos } = await mirar(cuenta);
   const archivos = Object.fromEntries(await Promise.all(Object.entries(conocidos).map(async ([ruta, sha]) => {
     const { content } = await pedir(cuenta, `/git/blobs/${sha}`);
     const bytes = Uint8Array.from(atob(content.replace(/\s/g, "")), (c) => c.charCodeAt(0));
-    return [ruta, new TextDecoder().decode(bytes)];
+    return [ruta, esImagen(ruta) ? bytes : new TextDecoder().decode(bytes)];
   })));
   return { archivos, conocidos };
 }

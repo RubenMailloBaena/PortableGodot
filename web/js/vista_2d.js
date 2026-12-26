@@ -84,7 +84,7 @@ export function crearVista2D(contenedor, doc, archivos) {
     const guion = await (await fetch("datos/visor.gd")).text();
     if (mio !== turno) return;
     let fallo = "";
-    motor = ejecutar(lienzo, empaquetarVisor(guion, pantallaDe(archivos)), (tipo, dato) => {
+    motor = ejecutar(lienzo, empaquetarVisor(guion, pantallaDe(archivos), archivos, () => {}), (tipo, dato) => {
       if (tipo === "visor") {
         lista = true;
         if (!encuadre) encajar();

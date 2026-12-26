@@ -17,7 +17,8 @@ DATOS = Path(__file__).resolve().parent.parent / "web" / "datos"
 # Iconos de los botones de la interfaz.
 INTERFAZ = ["Add", "Script", "ScriptCreate", "ScriptRemove", "Rename", "Reparent", "Duplicate",
             "Remove", "UndoRedo", "MoveUp", "MoveDown", "GuiTabMenuHl", "ReloadSmall", "CenterView",
-            "ToolMove", "ToolRotate", "ToolScale", "SnapGrid", "PackedScene", "Play", "Save"]
+            "ToolMove", "ToolRotate", "ToolScale", "SnapGrid", "PackedScene", "Play", "Save",
+            "ImageTexture"]
 # Recursos que se crean desde el inspector.
 RECURSOS = [c for c, d in json.loads((DATOS / "propiedades.json").read_text("utf-8")).items() if "padre" in d]
 
