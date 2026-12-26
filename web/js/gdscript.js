@@ -10,11 +10,24 @@ export const sangriaDe = (codigo) =>
 /** ¿Lo que hay justo después de este trozo de línea está dentro de un texto o de un comentario? */
 export const dentroDeTexto = (trozo) => /["'#]/.test(trozo.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, ""));
 
+/** Separa por comas, sin contar las que estén dentro de (), [] o {}. */
+export function separar(texto) {
+  const partes = [""];
+  let nivel = 0;
+  for (const c of texto) {
+    if ("([{".includes(c)) nivel++;
+    if (")]}".includes(c)) nivel--;
+    if (c === "," && nivel === 0) partes.push("");
+    else partes[partes.length - 1] += c;
+  }
+  return partes.map((p) => p.trim().replace(/\s+/g, " ")).filter(Boolean);
+}
+
 // ---------- Colores ----------
 
 const conjunto = (texto) => new Set(texto.split(" "));
-const CONTROL = conjunto("break continue elif else for if match pass return when while");
-const PALABRAS = conjunto("and as assert await breakpoint class class_name const enum extends false func in INF is NAN not null or PI " +
+export const CONTROL = conjunto("break continue elif else for if match pass return when while");
+export const PALABRAS = conjunto("and as assert await breakpoint class class_name const enum extends false func in INF is NAN not null or PI " +
   "preload self signal static super TAU true var void");
 const BASICOS = conjunto("bool int float AABB Array Basis Callable Color Dictionary NodePath PackedByteArray PackedColorArray " +
   "PackedFloat32Array PackedFloat64Array PackedInt32Array PackedInt64Array PackedStringArray PackedVector2Array PackedVector3Array " +

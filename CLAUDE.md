@@ -21,8 +21,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 6. Señales: hecho. Animaciones fotograma a fotograma (`AnimatedSprite2D`): hecho. `AnimationPlayer`,
    con una línea de tiempo en Vista: hecho.
 7. Programar cómodo desde el móvil, porque el uso principal serán prototipos para practicar mecánicas. Editor con colores,
-   teclas de símbolos, zoom con los dedos y errores en rojo: hecho. SIGUIENTE: autocompletado y botón de funciones enteras;
-   luego, en ⋮, la documentación de Godot y el modo IA de Google, con una forma de copiar un script o una escena para pegarlo ahí.
+   teclas de símbolos, zoom con los dedos y errores en rojo: hecho. Autocompletado y botón de funciones enteras: hecho.
+   SIGUIENTE: en ⋮, la documentación de Godot y el modo IA de Google, con una forma de copiar un script o una escena para pegarlo ahí.
    Después, tilemaps.
 
 ## Cómo funciona
@@ -63,8 +63,12 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   valores y texto, y `js/control.js` traduce posición y anclas de los Control a `offset_*`.
 - Editor de scripts: `js/editor.js` pone un `textarea` con las letras transparentes encima del mismo texto en colores
   (`js/gdscript.js`), para conservar el cursor y la lupa de iOS. Las dos capas tienen que medir lo mismo: misma letra, renglón
-  en píxeles enteros y los 3 px que iOS añade a los campos. Se desplaza la caja que las contiene, no el `textarea`.
+  en píxeles enteros y mismo margen (iOS 26 ya no añade 3 px a los campos, como hacía antes). Se desplaza la caja que las contiene, no el `textarea`.
   Deshacer es propio. La letra puede bajar de 16 px porque el `viewport` lleva `maximum-scale=1`.
+- Autocompletado: `js/completar.js` deduce de qué tipo es lo que hay antes del cursor y dice qué se puede poner (y qué datos
+  pide la función que se está llamando), leyendo solo el texto de los scripts y las escenas, sin motor. Si no sabe el tipo, sugiere
+  lo más corriente. Lo dibuja `js/editor.js` en una franja fija sobre las teclas, que comparte con el error. El botón ƒ pone las
+  funciones y los bloques de `js/plantillas.js`; al cambiar una, comprueba que Godot la acepta.
 - Errores en rojo: `js/revisor.js` abre un motor sin pantalla mientras se ve la pestaña Script, y `datos/revisor.gd` le pide a Godot
   que analice el script abierto, sin ejecutar el juego. Los textos del proyecto se le escriben en cada revisión; si cambian los
   `class_name`, los recursos o `project.godot`, hay que abrir otro, porque solo los lee al arrancar.
@@ -94,7 +98,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   todo en un `.pck` (formato 4, sin cifrar).
 - `datos/clases.json`, `propiedades.json` y `senales.json` salen del motor: `herramientas/generar_clases.html`
   (con el servidor en marcha, abrir `/__clases.html`). No se editan a mano.
-  `iconos.json` sale del repositorio de Godot con `herramientas/generar_iconos.py`.
+  `autocompletado.json` sale del editor (`--dump-extension-api`) con `herramientas/generar_autocompletado.py`, e
+  `iconos.json`, del repositorio de Godot con `herramientas/generar_iconos.py`.
 - `js/ejecutor.js` crea un iframe con `juego.html` por cada Play y lo destruye en Stop,
   para liberar memoria. Se comunican con `postMessage`.
 - `js/memoria.js`: cada textura espera a que su número esté guardado en IndexedDB.

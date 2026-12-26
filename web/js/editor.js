@@ -3,6 +3,7 @@
 // El campo mide lo que el texto entero y lo que se desplaza es la caja que contiene a los dos: así van siempre juntos.
 import { colorear, dentroDeTexto, limpiar, sangriaDe } from "./gdscript.js";
 import { botonIcono, elemento } from "./hojas.js";
+import { aplicar, plantillasPara } from "./plantillas.js";
 
 const LETRA = { normal: 16, minima: 8, maxima: 40 };
 const MARGEN = 12; // Por encima de la primera línea. El mismo que en el CSS.
@@ -17,11 +18,16 @@ const enderezar = (t) => t.replace(/[“”„‘’—]/g, (c) => TIPOGRAFICOS[
 
 const SIMBOLOS = ["()", ":", "=", ".", '""', "_", ",", "$", "[]", "{}", "#", "+", "-", "*", "/", "<", ">", "!", "%", "@", "->", ":=", "==", "+="];
 
+/** El color de cada sugerencia, el mismo que tendrá en el texto. */
+const CLASES = { funcion: "g-funcion", propiedad: "g-miembro", senal: "g-miembro", constante: "g-numero", tipo: "g-clase", palabra: "g-palabra",
+  nodo: "g-nodo", texto: "g-texto" };
+
 /**
  * @param {HTMLElement} contenedor
- * @param {{ alCambiar: (texto: string) => void, clases: () => Set<string>, alCambiarLetra: (n: number) => void }} avisos
+ * @param {{ alCambiar: (texto: string) => void, clases: () => Set<string>, alCambiarLetra: (n: number) => void,
+ *   ayudante: () => ReturnType<import("./completar.js").crearAyudante> | null }} avisos
  */
-export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra }) {
+export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayudante }) {
   const codigo = elemento("textarea", { id: "codigo", wrap: "off", spellcheck: false, autocomplete: "off" });
   codigo.setAttribute("aria-label", "Código");
   codigo.setAttribute("autocapitalize", "off");
@@ -34,7 +40,14 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra }) {
     elemento("div", { className: "capas" }, numeros, elemento("div", { className: "texto" }, colores, codigo)));
   const fallos = elemento("button", { className: "fallos", hidden: true });
   const teclas = elemento("div", { className: "teclas" });
-  contenedor.replaceChildren(caja, fallos, teclas);
+  // Una sola franja para todo lo que ayuda: así el texto no salta mientras se escribe.
+  const sugerencias = elemento("div", { className: "sugerencias", hidden: true });
+  const firma = elemento("div", { className: "firma", hidden: true });
+  const bPlantillas = elemento("button", { className: "abrir-plantillas", textContent: "ƒ", onclick: () => abrirPlantillas(plantillas.hidden) });
+  bPlantillas.setAttribute("aria-label", "Funciones y bloques");
+  const plantillas = elemento("div", { className: "lista plantillas", hidden: true });
+  const ayuda = elemento("div", { className: "ayuda" }, bPlantillas, sugerencias, firma, fallos);
+  contenedor.replaceChildren(elemento("div", { className: "zona" }, caja, plantillas), ayuda, teclas);
 
   // ---------- Dibujo ----------
 
@@ -73,7 +86,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra }) {
       for (const linea of capa.querySelectorAll(".mal")) if (!malas.has([...capa.children].indexOf(linea))) linea.className = "";
       for (const n of malas) if (capa.children[n]) capa.children[n].className = "mal";
     }
-    fallos.hidden = !marcas.length;
+    fallos.hidden = !marcas.length || !sugerencias.hidden || !firma.hidden;
     if (!marcas.length) return;
     const cursor = lineaDelCursor();
     const actual = marcas.find((m) => m.linea === cursor) ?? marcas[0];
@@ -196,12 +209,71 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra }) {
   // ---------- Cambios ----------
 
   function trasCambiar() {
+    escrito = { texto: codigo.value, cursor: codigo.selectionEnd };
     pintar();
     verCursor();
     bDeshacer.disabled = ahora === 0;
     bRehacer.disabled = ahora === historial.length - 1;
     alCambiar(codigo.value);
+    ayudar();
   }
+
+  // ---------- Sugerencias ----------
+
+  let escrito = null; // Cómo quedó lo último que se escribió. Al mover el cursor, ya no se sugiere.
+
+  function ayudar() {
+    const cursor = codigo.selectionEnd;
+    const sinElegir = cursor === codigo.selectionStart && document.body.classList.contains("programando");
+    const quien = sinElegir && ayudante();
+    const escribiendo = escrito?.cursor === cursor && escrito.texto === codigo.value;
+    const { desde, lista = [] } = quien && escribiendo && quien.sugerir(codigo.value, cursor, sangriaDe(codigo.value)) || {};
+    sugerencias.hidden = !lista.length;
+    sugerencias.replaceChildren(...lista.map((s) => elemento("button", { onclick: () => {
+      reemplazar(desde, codigo.selectionEnd, s.insertar, desde + s.inicio, desde + s.fin);
+      escrito = null; // Ya está elegida: hasta la siguiente letra no hay más que sugerir.
+      ayudar();
+    } },
+      elemento("span", { textContent: s.nombre, className: CLASES[s.clase] ?? "" }),
+      ...(s.tipo && !/^(=|res:|escena:)/.test(s.tipo) ? [elemento("small", { textContent: s.tipo })] : []))));
+    sugerencias.scrollLeft = 0;
+    const llamada = quien && !lista.length && quien.firma(codigo.value, cursor);
+    firma.hidden = !llamada;
+    if (llamada) {
+      const actual = Math.min(llamada.indice, llamada.datos.length - 1);
+      firma.replaceChildren(`${llamada.nombre}(`, ...llamada.datos.flatMap((d, i) => [i ? ", " : "", i === actual ? elemento("b", { textContent: d }) : d]),
+        `)${llamada.tipo ? ` → ${llamada.tipo.replace(/^\w+:/, "")}` : ""}`);
+      firma.querySelector("b")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    pintarMarcas();
+  }
+
+  let pendiente = 0;
+  document.addEventListener("selectionchange", () => {
+    if (document.activeElement !== codigo) return;
+    cancelAnimationFrame(pendiente);
+    pendiente = requestAnimationFrame(ayudar);
+  });
+
+  // ---------- Funciones y bloques enteros ----------
+
+  function abrirPlantillas(si) {
+    plantillas.hidden = !si;
+    bPlantillas.setAttribute("aria-pressed", si);
+    if (!si) return;
+    const quien = ayudante();
+    plantillas.replaceChildren(...plantillasPara((c) => Boolean(quien?.hereda(c))).flatMap(([titulo, lista]) => [
+      elemento("h3", { textContent: titulo }),
+      ...lista.map(({ nombre, detalle, motivo, plantilla }) => elemento("button", { disabled: Boolean(motivo), onclick: () => {
+        abrirPlantillas(false);
+        const { texto, inicio, fin } = aplicar(plantilla, codigo.value, codigo.selectionEnd);
+        reemplazar(0, codigo.value.length, texto, inicio, fin);
+      } }, elemento("span", {}, nombre, elemento("small", { textContent: motivo || detalle })))),
+    ]));
+    plantillas.scrollTop = 0;
+  }
+  plantillas.addEventListener("mousedown", (e) => e.preventDefault());
+  ayuda.addEventListener("mousedown", (e) => e.preventDefault());
 
   /** Cambia el trozo entre dos posiciones y deja el cursor, o la selección, donde se diga. */
   function reemplazar(desde, hasta, nuevo, inicio = desde + nuevo.length, fin = inicio, tipo = "") {
@@ -339,6 +411,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra }) {
   codigo.addEventListener("keydown", (e) => { // Con un teclado de verdad.
     if (e.key !== "Tab" || e.ctrlKey || e.altKey || e.metaKey) return;
     e.preventDefault();
+    if (!e.shiftKey && !sugerencias.hidden) return sugerencias.firstChild.click();
     sangrar(!e.shiftKey);
   });
   codigo.addEventListener("scroll", () => codigo.scrollTo(0, 0)); // Lo que se mueve es la caja.
@@ -384,7 +457,12 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra }) {
   teclas.addEventListener("mousedown", (e) => e.preventDefault());
 
   codigo.addEventListener("focus", () => document.body.classList.add("programando"));
-  codigo.addEventListener("blur", () => document.body.classList.remove("programando"));
+  codigo.addEventListener("blur", () => {
+    document.body.classList.remove("programando");
+    abrirPlantillas(false);
+    sugerencias.hidden = firma.hidden = true;
+    pintarMarcas();
+  });
   // Al abrirse el teclado queda menos sitio.
   new ResizeObserver(() => { if (document.activeElement === codigo) verCursor(); }).observe(caja);
   ponerLetra(LETRA.normal);
@@ -397,6 +475,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra }) {
         ahora = 0;
       }
       marcas = [];
+      escrito = null;
       codigo.value = texto;
       codigo.setSelectionRange(0, 0);
       pintar();

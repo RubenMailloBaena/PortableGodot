@@ -2,7 +2,7 @@
 import { guionesDe } from "./archivos.js";
 import { hereda, leerDatos } from "./clases.js";
 import { nombreDeScript } from "./escena.js";
-import { limpiar, sangriaDe } from "./gdscript.js";
+import { limpiar, sangriaDe, separar } from "./gdscript.js";
 
 const SENALES = await leerDatos("datos/senales.json"); // Las del motor.
 const clases = await leerDatos("datos/clases.json");
@@ -12,19 +12,6 @@ const BASICOS = new Set(["bool", "int", "float", "String", "StringName", "NodePa
   "Color", "RID", "Callable", "Signal", "Array", "Dictionary", "Variant", "Object"]);
 
 export const guionDe = (nodo) => nodo.script ?? nodo.guion ?? null;
-
-/** Separa por comas, sin contar las que estén dentro de (), [] o {}. */
-function separar(texto) {
-  const partes = [""];
-  let nivel = 0;
-  for (const c of texto) {
-    if ("([{".includes(c)) nivel++;
-    if (")]}".includes(c)) nivel--;
-    if (c === "," && nivel === 0) partes.push("");
-    else partes[partes.length - 1] += c;
-  }
-  return partes.map((p) => p.trim().replace(/\s+/g, " ")).filter(Boolean);
-}
 
 /** Lo que hay entre el paréntesis que se abre en `i` y el que lo cierra. */
 function entreParentesis(texto, i) {

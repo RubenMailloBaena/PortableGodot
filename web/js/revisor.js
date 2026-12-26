@@ -105,16 +105,18 @@ export function crearRevisor(archivos, alRevisar) {
     const cambios = {};
     for (const [ruta, texto] of Object.entries(archivos)) if (esDelProyecto(ruta) && escritos[ruta] !== texto) cambios[ruta] = texto;
     for (const ruta of Object.keys(escritos)) if (!(ruta in archivos)) cambios[ruta] = null;
-    motor.ventana.respuesta = "[]";
+    let respuesta;
     try {
+      motor.ventana.respuesta = "[]";
       motor.ventana.revisar(actual, JSON.stringify(cambios), JSON.stringify(globales));
+      respuesta = JSON.parse(motor.ventana.respuesta);
     } catch { // El motor se ha roto: se abre otro, pero no para siempre.
       cerrar();
       if (++caidas < 3) abrir();
       return;
     }
     escritos = Object.fromEntries(Object.entries(archivos).filter(([ruta]) => esDelProyecto(ruta)));
-    const errores = JSON.parse(motor.ventana.respuesta)
+    const errores = respuesta
       .filter(([archivo, , texto]) => archivo === `res://${actual}` &&
         !Object.keys(globales).some((g) => texto === `Compile Error: Identifier not found: ${g}`)) // Solo existen con el juego en marcha.
       .map(([, linea, texto]) => ({ linea: linea - 1, texto: texto.replace(/^(Parse|Compile) Error: /, "") }));

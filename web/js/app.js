@@ -3,6 +3,7 @@ import { crearAnimador } from "./animador.js";
 import { borrarArchivo, guionesDe, principalDe } from "./archivos.js";
 import { icono } from "./clases.js";
 import { crearDocumento } from "./documento.js";
+import { cargarDatos, crearAyudante } from "./completar.js";
 import { crearEditor } from "./editor.js";
 import { ejecutar } from "./ejecutor.js";
 import { abrirHoja, confirmar, elemento, fila } from "./hojas.js";
@@ -63,7 +64,10 @@ function abrirMotor() {
   if (vistaActual !== "vista") vista?.cerrar();
   if (vistaActual !== "script") revisor?.cerrar();
   if (vistaActual === "vista") vista?.abrir();
-  if (vistaActual === "script" && abierto) revisor?.abrir();
+  if (vistaActual === "script" && abierto) {
+    revisor?.abrir();
+    cargarDatos().then(() => { conDatos = true; });
+  }
 }
 function cerrarMotores() {
   vista.cerrar();
@@ -140,8 +144,10 @@ const editor = crearEditor($("editor"), {
     revisor.pedir(abierto, PAUSA);
   },
   clases: () => new Set(guionesDe(archivos).map((r) => archivos[r].match(/^class_name\s+(\w+)/m)?.[1]).filter(Boolean)),
+  ayudante: () => (conDatos ? crearAyudante(archivos, abierto) : null),
   alCambiarLetra: (letra) => guardar("letra", letra),
 });
+let conDatos = false; // Los del autocompletado, que se leen al abrir la pestaña.
 const PAUSA = 700; // Milisegundos sin escribir antes de buscar errores.
 
 function abrirScript(ruta) {
