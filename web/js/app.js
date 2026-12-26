@@ -1,8 +1,11 @@
 import { guardar, leer } from "./almacen.js";
+import { icono } from "./clases.js";
 import { ejecutar } from "./ejecutor.js";
+import { abrirHoja, elemento, fila } from "./hojas.js";
 import { MB_POR_TEXTURA, MAXIMO, SCRIPT_MEMORIA } from "./memoria.js";
 import { crearPanel } from "./panel.js";
-import { crearProyecto, SCRIPT_EJEMPLO } from "./proyecto.js";
+import { archivosIniciales, empaquetar, ESCENA } from "./proyecto.js";
+import { crearVistaEscena } from "./vista_escena.js";
 
 const $ = (id) => document.getElementById(id);
 const codigo = $("codigo");
@@ -10,31 +13,70 @@ const panel = crearPanel($("panel"));
 const estado = (texto) => { $("estado").textContent = texto; };
 const mensaje = (e) => e?.message ?? String(e);
 
-addEventListener("error", (e) => panel.escribir("[app] " + e.message, "error"));
-addEventListener("unhandledrejection", (e) => panel.escribir("[app] " + mensaje(e.reason), "error"));
+/** Escribe en Salida y, si es un error y no está a la vista, marca la pestaña. */
+function escribir(texto, clase) {
+  panel.escribir(texto, clase);
+  if (clase === "error" && $("vista-salida").hidden) boton("salida").classList.add("con-errores");
+}
 
-// ---------- Editor y guardado automático ----------
+addEventListener("error", (e) => escribir("[app] " + e.message, "error"));
+addEventListener("unhandledrejection", (e) => escribir("[app] " + mensaje(e.reason), "error"));
 
+// ---------- Pestañas ----------
+
+const VISTAS = ["escena", "script", "salida"];
+const boton = (vista) => document.querySelector(`nav [data-vista=${vista}]`);
+let vistaActual = "escena";
+
+function mostrarVista(vista) {
+  vistaActual = vista;
+  for (const v of VISTAS) {
+    $(`vista-${v}`).hidden = v !== vista;
+    boton(v).toggleAttribute("aria-current", false);
+  }
+  boton(vista).setAttribute("aria-current", "page");
+  if (vista === "salida") boton("salida").classList.remove("con-errores");
+}
+for (const v of VISTAS) boton(v).addEventListener("click", () => mostrarVista(v));
+
+// ---------- Proyecto y guardado automático ----------
+
+let archivos = null; // Ruta → texto: los archivos .tscn y .gd del proyecto.
+let abierto = null; // Script que se ve en el editor.
 let guardando = null; // Escritura en curso, si la hay.
 let hayCambios = false;
 
-/** Guarda la última versión. Si ya hay una escritura en curso, encadena otra. */
-function guardarScript() {
+/** Guarda el proyecto. Si ya hay una escritura en curso, encadena otra al acabar. */
+function guardarProyecto() {
   hayCambios = true;
   guardando ??= (async () => {
     try {
       while (hayCambios) {
         hayCambios = false;
-        await guardar("script", codigo.value);
+        await guardar("archivos", archivos);
       }
     } catch (e) {
-      panel.escribir("[app] No se ha podido guardar el script: " + mensaje(e), "error");
+      escribir("[app] No se ha podido guardar el proyecto: " + mensaje(e), "error");
     } finally {
       guardando = null;
     }
   })();
   return guardando;
 }
+
+// ---------- Editor de scripts ----------
+
+const scripts = () => Object.keys(archivos).filter((r) => r.endsWith(".gd")).sort();
+
+function abrirScript(ruta) {
+  abierto = ruta;
+  $("archivo").replaceChildren(...scripts().map((s) => new Option(s, s, false, s === ruta)));
+  $("archivo").hidden = codigo.hidden = !ruta;
+  $("sin-scripts").hidden = Boolean(ruta);
+  codigo.value = ruta ? archivos[ruta] : "";
+  codigo.scrollTo(0, 0);
+}
+$("archivo").addEventListener("change", (e) => abrirScript(e.target.value));
 
 // iOS cambia " ' y -- por comillas y rayas tipográficas, que GDScript no entiende.
 const TIPOGRAFICOS = { "“": '"', "”": '"', "„": '"', "‘": "'", "’": "'", "—": "--" };
@@ -52,7 +94,8 @@ function enderezarComillas() {
 
 codigo.addEventListener("input", (e) => {
   if (!e.isComposing) enderezarComillas();
-  guardarScript();
+  archivos[abierto] = codigo.value;
+  guardarProyecto();
 });
 
 // ---------- Play y Stop ----------
@@ -60,39 +103,58 @@ codigo.addEventListener("input", (e) => {
 let juego = null;
 
 function mostrarJuego(si) {
-  codigo.hidden = si;
+  document.body.classList.toggle("jugando", si);
+  for (const v of VISTAS) $(`vista-${v}`).hidden = si && v !== "salida";
   $("juego").hidden = !si;
   $("play").hidden = si;
-  $("memoria").hidden = si;
+  $("menu").hidden = si;
   $("stop").hidden = !si;
   $("stop").disabled = false;
 }
 
-function iniciar(script, alRecibir) {
+let huboErrores = false;
+let parando = false;
+let ruido = false;
+
+/** Al cerrarse, el motor a veces se queja de su propia memoria interna. No es un fallo
+ *  del juego, así que tras Stop solo se muestran los errores que vienen de scripts. */
+function esRuidoDeCierre(texto) {
+  if (/^\w+( \w+)?: /.test(texto)) ruido = parando && /^(ERROR|WARNING): /.test(texto);
+  return ruido; // Las líneas "   at: ..." siguen la suerte de su error.
+}
+
+function iniciar(proyecto, alRecibir) {
   codigo.blur(); // Cierra el teclado.
   panel.limpiar();
+  huboErrores = parando = ruido = false;
+  boton("salida").classList.remove("con-errores");
   estado("Cargando…");
   mostrarJuego(true);
-  juego = ejecutar($("juego"), crearProyecto(script), (tipo, dato) => {
-    if (tipo === "salida" || tipo === "error") panel.escribir(dato, tipo);
+  juego = ejecutar($("juego"), empaquetar(proyecto), (tipo, dato) => {
+    if (tipo === "error" && esRuidoDeCierre(dato)) return;
+    if (tipo === "salida" || tipo === "error") escribir(dato, tipo);
+    if (tipo === "error") huboErrores = true;
     alRecibir(tipo, dato);
   });
 }
 
 $("play").addEventListener("click", () => {
-  guardarScript();
-  iniciar(codigo.value, (tipo) => {
+  guardarProyecto();
+  iniciar(archivos, (tipo) => {
     if (tipo === "arrancado") estado("En marcha");
   });
 });
 
 $("stop").addEventListener("click", async () => {
   $("stop").disabled = true;
+  parando = true;
   estado("Parando…");
   await juego.parar();
   juego = null;
   mostrarJuego(false);
   estado("");
+  mostrarVista(vistaActual); // La pestaña en la que se estaba antes de Play.
+  if (huboErrores && vistaActual !== "salida") boton("salida").classList.add("con-errores");
   await cerrarTest("detenido");
 });
 
@@ -117,19 +179,15 @@ async function cerrarTest(situacion) {
   const { texturas } = test;
   test = null;
   await guardarTest(situacion, texturas);
-  panel.escribir(RESULTADOS[situacion](texturas), situacion === "agotado" ? "error" : "salida");
+  escribir(RESULTADOS[situacion](texturas), situacion === "agotado" ? "error" : "salida");
 }
 
-$("memoria").addEventListener("click", async () => {
-  $("memoria").disabled = $("play").disabled = true;
-  try {
-    await guardarScript();
-    await guardarTest("en curso", 0);
-  } finally {
-    $("memoria").disabled = $("play").disabled = false;
-  }
+async function testDeMemoria() {
+  await guardarProyecto();
+  await guardarTest("en curso", 0);
   test = { texturas: 0 };
-  iniciar(SCRIPT_MEMORIA, async (tipo, n) => {
+  vistaActual = "salida"; // Al parar, se lee ahí el resultado.
+  iniciar(archivosIniciales(SCRIPT_MEMORIA), async (tipo, n) => {
     if (!test) return;
     if (tipo === "arrancado") estado("Test de memoria: preparando…");
     if (tipo === "textura") {
@@ -148,6 +206,19 @@ $("memoria").addEventListener("click", async () => {
       await cerrarTest("completado");
     }
   });
+}
+
+// ---------- Menú ----------
+
+let conexion = ""; // Estado del uso sin conexión.
+
+$("menu").append(icono("GuiTabMenuHl"));
+$("menu").addEventListener("click", () => {
+  const cerrar = abrirHoja("PhoneGodot", [
+    elemento("p", { textContent: conexion }),
+    elemento("div", { className: "lista" },
+      fila("GPUParticles2D", "Test de memoria", () => { cerrar(); testDeMemoria(); })),
+  ]);
 });
 
 // ---------- Teclado del iPhone ----------
@@ -155,52 +226,89 @@ $("memoria").addEventListener("click", async () => {
 // Al abrirse, iOS no encoge la página: solo la parte visible (visualViewport).
 function ajustarAlTeclado() {
   const vista = window.visualViewport;
-  const abierto = document.activeElement === codigo && innerHeight - vista.height > 120;
-  document.body.classList.toggle("teclado", abierto);
-  document.body.style.setProperty("--alto", abierto ? `${vista.height}px` : "100%");
-  if (abierto) scrollTo(0, 0);
+  const conTeclado = document.activeElement?.matches("textarea, input") && innerHeight - vista.height > 120;
+  document.body.classList.toggle("teclado", conTeclado);
+  if (conTeclado) {
+    document.body.style.setProperty("--alto", `${vista.height}px`);
+    scrollTo(0, 0);
+  } else {
+    document.body.style.removeProperty("--alto"); // Vuelve al alto normal del CSS.
+  }
 }
 window.visualViewport?.addEventListener("resize", ajustarAlTeclado);
-codigo.addEventListener("blur", ajustarAlTeclado);
+addEventListener("focusout", () => setTimeout(ajustarAlTeclado, 0));
 
 // ---------- Uso sin conexión ----------
 
+const VERSION_NUEVA = "Hay una versión nueva: cierra la app del todo y vuelve a abrirla.";
+
+/** El estado se lee en el menú. Si pide hacer algo, el botón lleva un punto. */
+function avisar(texto, importante = false) {
+  conexion = texto;
+  $("menu").classList.toggle("con-aviso", importante);
+}
+
 async function prepararSinConexion() {
-  const conexion = (texto) => { $("conexion").textContent = texto; };
-  if (!("serviceWorker" in navigator)) return conexion("Este navegador no permite el uso sin conexión.");
+  if (!("serviceWorker" in navigator)) return avisar("Este navegador no permite el uso sin conexión.");
   try {
     const registro = await navigator.serviceWorker.register("sw.js");
     const vigilar = (sw) => sw?.addEventListener("statechange", () => {
-      if (sw.state === "activated") conexion("Lista para usar sin conexión.");
-      else if (sw.state === "installed" && registro.active) conexion("Hay una versión nueva: cierra la app y vuelve a abrirla.");
-      else if (sw.state === "redundant" && !registro.active) conexion("No se ha podido descargar todo. Vuelve a abrir la app con conexión.");
+      if (sw.state === "activated") avisar("Lista para usar sin conexión.");
+      else if (sw.state === "installed" && registro.active) avisar(VERSION_NUEVA, true);
+      else if (sw.state === "redundant" && !registro.active) avisar("No se ha podido descargar todo. Vuelve a abrir la app con conexión.", true);
     });
     registro.addEventListener("updatefound", () => vigilar(registro.installing));
-    if (registro.waiting) conexion("Hay una versión nueva: cierra la app y vuelve a abrirla.");
-    else if (registro.active) conexion("Lista para usar sin conexión.");
-    else conexion("Descargando para poder usarla sin conexión…");
+    if (registro.waiting) avisar(VERSION_NUEVA, true);
+    else if (registro.active) avisar("Lista para usar sin conexión.");
+    else avisar("Descargando para poder usarla sin conexión…");
     vigilar(registro.installing);
   } catch (e) {
-    conexion("Sin modo sin conexión: " + mensaje(e));
+    avisar("Sin modo sin conexión: " + mensaje(e));
   }
 }
 
 // ---------- Arranque ----------
 
 async function empezar() {
-  let script;
   try {
-    script = await leer("script");
+    archivos = await leer("archivos");
+    if (!archivos) {
+      // Primera vez, o viene de la versión que solo guardaba un script.
+      archivos = archivosIniciales(await leer("script"));
+    }
     const ultimo = await leer("memoria");
-    if (ultimo) panel.escribir(RESULTADOS[ultimo.situacion](ultimo.texturas));
+    if (ultimo) escribir(RESULTADOS[ultimo.situacion](ultimo.texturas));
+    if (ultimo?.situacion === "en curso") mostrarVista("salida");
   } catch (e) {
-    panel.escribir("[app] No se ha podido leer lo guardado: " + mensaje(e), "error");
+    // Sin poder leer no se deja editar: guardar encima borraría el proyecto.
+    escribir("[app] No se ha podido leer lo guardado. Cierra la app y vuelve a abrirla. " + mensaje(e), "error");
+    mostrarVista("salida");
+    return;
   }
-  codigo.value = script ?? SCRIPT_EJEMPLO;
-  codigo.disabled = $("play").disabled = $("memoria").disabled = false;
+  crearVistaEscena({
+    arbol: $("arbol"),
+    acciones: $("acciones"),
+    texto: archivos[ESCENA],
+    scripts,
+    alCambiar(tscn) {
+      archivos[ESCENA] = tscn;
+      guardarProyecto();
+    },
+    crearScript(ruta, texto) {
+      archivos[ruta] = texto;
+      guardarProyecto();
+    },
+    abrirScript(ruta) {
+      abrirScript(ruta);
+      mostrarVista("script");
+    },
+  });
+  abrirScript(scripts()[0] ?? null);
+  $("play").disabled = $("menu").disabled = false;
   // Pide que el sistema no borre los datos por falta de espacio.
   navigator.storage?.persist?.().catch(() => {});
 }
 
+mostrarVista("escena");
 empezar();
 prepararSinConexion();

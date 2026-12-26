@@ -1,0 +1,52 @@
+// Hojas (diálogos) pensadas para el dedo.
+import { icono } from "./clases.js";
+
+export function elemento(etiqueta, propiedades = {}, ...hijos) {
+  const e = Object.assign(document.createElement(etiqueta), propiedades);
+  e.append(...hijos);
+  return e;
+}
+
+/** Abre una hoja y devuelve la función que la cierra. */
+export function abrirHoja(titulo, contenido, alCerrar) {
+  const hoja = elemento("dialog");
+  // El foco va al título: así el teclado no aparece hasta que se toca un campo.
+  const encabezado = elemento("h2", { textContent: titulo, tabIndex: -1, autofocus: true });
+  const cerrar = () => hoja.close();
+  hoja.append(
+    elemento("div", { className: "titulo" }, encabezado,
+      elemento("button", { textContent: "Cerrar", onclick: cerrar })),
+    ...contenido);
+  hoja.setAttribute("aria-label", titulo);
+  hoja.onclick = (e) => { // Tocar fuera, es decir, por debajo de la hoja.
+    if (e.target === hoja && e.clientY > hoja.getBoundingClientRect().bottom) cerrar();
+  };
+  hoja.onclose = () => { hoja.remove(); alCerrar?.(); };
+  document.body.append(hoja);
+  hoja.showModal();
+  return cerrar;
+}
+
+/** Fila de una lista: icono, texto y acción. */
+export const fila = (nombreIcono, texto, accion) =>
+  elemento("button", { onclick: accion }, icono(nombreIcono), elemento("span", { textContent: texto }));
+
+/** Pide un texto. Devuelve null si se cierra sin aceptar. */
+export function pedirTexto(titulo, valor, boton) {
+  return new Promise((resolver) => {
+    let resultado = null;
+    const campo = elemento("input", { value: valor, autocomplete: "off", spellcheck: false, enterKeyHint: "done" });
+    campo.setAttribute("autocapitalize", "off");
+    campo.setAttribute("autocorrect", "off");
+    campo.setAttribute("aria-label", titulo);
+    const formulario = elemento("form", {}, campo, elemento("button", { textContent: boton, className: "principal" }));
+    const cerrar = abrirHoja(titulo, [formulario], () => resolver(resultado));
+    formulario.onsubmit = (e) => {
+      e.preventDefault();
+      resultado = campo.value;
+      cerrar();
+    };
+    campo.focus();
+    campo.select();
+  });
+}

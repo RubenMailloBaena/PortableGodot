@@ -5,15 +5,29 @@ un script editado en un iPhone 15 (Safari, instalada en la pantalla de inicio).
 El usuario no tiene Mac y a veces solo tiene el móvil.
 
 ## Alcance
-Esta fase es SOLO una prueba técnica: editor de texto, Play/Stop, panel de errores
-y `print()`, guardado en IndexedDB y test de memoria. A largo plazo será un editor
-con árbol de nodos, inspector, etc.: NO lo construyas ni añadas funciones no pedidas.
-Si algo no es viable, dilo en vez de simularlo.
+Objetivo: un editor táctil lo más parecido posible a Godot para juegos 2D pequeños.
+Se construye por fases y el usuario da el visto bueno a cada una: no te adelantes ni
+añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
+
+1. Prueba técnica: hecha. En el iPhone aguantó 20 Play seguidos y 260-325 texturas de
+   1024×1024 (1040-1300 MB) antes de cerrarse. Presupuesto prudente: 300-400 MB por juego.
+2. Árbol de nodos y varios scripts: hecho. SIGUIENTE: inspector de propiedades, sacando
+   de ClassDB las propiedades, tipos, límites y valores por defecto (probado: funciona).
+3. Vista 2D táctil. 4. Varias escenas y copia en GitHub. 5. Imágenes y sonidos (incierto:
+   importar es tarea del editor de Godot, que aquí no está). 6. Señales, animaciones, tilemaps.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
-- `js/app.js` coordina la interfaz. `js/proyecto.js` define `project.godot`, la escena
-  y el script; `js/pck.js` los empaqueta en un `.pck` (formato 4, sin cifrar).
+- El proyecto son archivos de Godot de verdad (`principal.tscn` y varios `.gd`), guardados
+  en IndexedDB como un objeto ruta → texto. En el PC deben poder abrirse con Godot.
+- `js/app.js` coordina la interfaz; `js/vista_escena.js` es el árbol y sus acciones, sobre
+  las operaciones de `js/escena.js`; `js/hojas.js`, los diálogos.
+- `js/tscn.js` lee y escribe escenas. Guarda el valor de cada propiedad como texto, sin
+  interpretarlo. Deshacer funciona guardando el texto de la escena entera.
+- `js/proyecto.js` añade `project.godot` y la caché de `class_name`; `js/pck.js` empaqueta
+  todo en un `.pck` (formato 4, sin cifrar).
+- `datos/clases.json` (nodos) sale del motor con `herramientas/generar_clases.html`, e
+  `iconos.json` del repositorio de Godot con `herramientas/generar_iconos.py`.
 - `js/ejecutor.js` crea un iframe con `juego.html` por cada Play y lo destruye en Stop,
   para liberar memoria. Se comunican con `postMessage`.
 - `js/memoria.js`: cada textura espera a que su número esté guardado en IndexedDB.

@@ -1,8 +1,8 @@
 # PhoneGodot
 
-Prueba técnica: comprobar si un iPhone ejecuta bien el motor web oficial de
-Godot 4.8 con un script editado en el propio móvil. Es una PWA estática, sin
-backend. Proyecto personal, sin relación oficial con Godot Engine.
+Editor táctil para hacer juegos 2D pequeños con Godot 4.8 desde el iPhone, en
+construcción. De momento tiene árbol de nodos, scripts, Play y salida de errores.
+Es una PWA estática, sin backend. Proyecto personal, sin relación oficial con Godot Engine.
 
 ## Publicarla (una sola vez)
 
@@ -66,5 +66,5 @@ python herramientas/servidor.py 8060
 
 ## Licencias
 
-- Godot Engine: licencia MIT, en `web/licencias/`.
+- Godot Engine y los iconos de su editor: licencia MIT, en `web/licencias/`.
 - Logo de Godot: © 2017 Andrea Calabró, CC BY 4.0, en `web/licencias/`.

@@ -2,6 +2,8 @@
 :root {
   --fondo: #363d4a;
   --hueco: #21262e;
+  --linea: #2f3642;
+  --elegido: #3d5a78;
   --boton: #4a5466;
   --texto: #e0e6ef;
   --tenue: #aab4c4;
@@ -41,50 +43,86 @@ body {
   body { bottom: auto; height: var(--alto, 100vh); }
 }
 
-header { display: flex; gap: 8px; }
+header, nav { display: flex; gap: 8px; }
 
-button {
-  flex: 1;
-  min-height: 52px;
+button, select, input {
+  min-height: 48px;
   border: 0;
   border-radius: 10px;
   background: var(--boton);
   color: var(--texto);
-  font: 600 17px system-ui, sans-serif;
+  font: 600 16px system-ui, sans-serif;
+}
+button {
+  flex: 1;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 button:active { filter: brightness(1.25); }
-button:disabled { opacity: .45; }
+button:disabled { opacity: .4; }
 button.principal { background: var(--acento); color: var(--sobre-color); }
 button.parar { background: #ff786b; color: var(--sobre-color); }
+button.cuadrado { flex: 0 0 52px; position: relative; }
+button.con-aviso::after { content: "●"; position: absolute; top: 2px; right: 6px; color: var(--acento); }
+/* 16 px como mínimo: con menos, Safari amplía la página al tocar. */
+select, input { width: 100%; padding: 0 12px; background: var(--hueco); }
+input:focus { outline: 2px solid var(--acento); outline-offset: -2px; }
 
-main { flex: 1; min-height: 0; display: flex; }
+.icono { width: 20px; height: 20px; flex: none; vertical-align: middle; pointer-events: none; }
 
+nav button { background: none; color: var(--tenue); border-radius: 0; border-top: 3px solid transparent; }
+nav button[aria-current="page"] { color: var(--acento); border-top-color: var(--acento); }
+nav button.con-errores::after { content: " ●"; color: var(--error); }
+
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+
+/* ---------- Escena ---------- */
+#arbol { flex: 1; min-height: 0; overflow: auto; border-radius: 10px; background: var(--hueco); padding: 6px 0; }
+.nodo { display: flex; align-items: center; }
+.nodo button { background: none; border-radius: 0; font-weight: 400; min-height: 46px; }
+.nodo .nombre {
+  display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left;
+  padding: 0 8px 0 calc(12px + var(--nivel) * 20px);
+}
+.nodo .nombre span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nodo .abrir-script { flex: 0 0 52px; }
+.nodo.elegido { background: var(--elegido); }
+
+#acciones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#acciones button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 56px; font-size: 13px;
+}
+.rehacer .icono { transform: scaleX(-1); }
+
+/* ---------- Script ---------- */
+#sin-scripts { margin: 0; padding: 16px; color: var(--tenue); }
 textarea {
   flex: 1;
-  min-width: 0;
+  min-height: 0;
   resize: none;
   border: 0;
   border-radius: 10px;
   padding: 10px;
   background: var(--hueco);
   color: var(--texto);
-  /* Menos de 16 px haría que Safari ampliara la página al tocar. */
   font: 16px/1.45 var(--mono);
   white-space: pre;
   overflow: auto;
 }
 textarea:focus { outline: 2px solid var(--acento); outline-offset: -2px; }
 
-#juego { flex: 1; border-radius: 10px; overflow: hidden; background: #000; }
+/* ---------- Juego y salida ---------- */
+#juego { flex: 1; min-height: 0; border-radius: 10px; overflow: hidden; background: #000; }
 #juego iframe { display: block; width: 100%; height: 100%; border: 0; }
+body.jugando #vista-salida { flex: 0 0 30%; }
+body.jugando nav { display: none; }
 
-#salida { flex: 0 0 30%; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
-#salida p { margin: 0; }
-#estado { font-weight: 600; font-variant-numeric: tabular-nums; }
-#conexion { color: var(--tenue); font-size: 13px; }
+#estado { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+#estado:empty { display: none; }
 #panel {
   flex: 1;
   min-height: 0;
@@ -101,6 +139,36 @@ textarea:focus { outline: 2px solid var(--acento); outline-offset: -2px; }
 }
 #panel .error { color: var(--error); }
 
+/* ---------- Hojas (diálogos) ---------- */
+/* Van pegadas arriba para que el teclado no las tape. */
+dialog {
+  position: fixed;
+  inset: 0 0 auto;
+  width: min(100%, 560px);
+  max-width: none;
+  max-height: var(--alto, 100%);
+  margin: 0 auto;
+  border: 0;
+  border-radius: 0 0 16px 16px;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
+  background: var(--fondo);
+  color: var(--texto);
+}
+dialog[open] { display: flex; flex-direction: column; gap: 10px; }
+dialog::backdrop { background: rgb(0 0 0 / .6); }
+dialog .titulo { display: flex; align-items: center; gap: 8px; }
+dialog h2 { flex: 1; margin: 0; font-size: 18px; outline: none; }
+dialog .titulo button { flex: 0 0 auto; padding: 0 16px; }
+dialog form { display: flex; gap: 8px; }
+dialog form button { flex: 0 0 auto; padding: 0 16px; }
+dialog p { margin: 0; color: var(--tenue); }
+.lista { min-height: 0; overflow: auto; border-radius: 10px; background: var(--hueco); }
+.lista h3 { margin: 0; padding: 12px 12px 6px; font-size: 13px; color: var(--tenue); }
+.lista button {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 0 12px;
+  border-radius: 0; border-top: 1px solid var(--linea); background: none; font-weight: 400; text-align: left;
+}
+
 /* Escribiendo con el teclado abierto, todo el sitio es para el editor. */
-body.teclado #salida { display: none; }
+body.teclado nav { display: none; }
 body.teclado { padding-bottom: 8px; }

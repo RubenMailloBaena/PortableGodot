@@ -1,12 +1,15 @@
-// Archivos del proyecto de Godot que se empaquetan en cada Play.
+// El proyecto: un conjunto de archivos de Godot de verdad, ruta → texto.
+// Se guarda así en IndexedDB y así se empaqueta en cada Play.
 import { crearPck } from "./pck.js";
+
+export const ESCENA = "principal.tscn";
 
 const PROJECT_GODOT = `config_version=5
 
 [application]
 
 config/name="Prueba"
-run/main_scene="res://principal.tscn"
+run/main_scene="res://${ESCENA}"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [display]
@@ -22,7 +25,7 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 `;
 
-const PRINCIPAL_TSCN = `[gd_scene load_steps=2 format=3]
+const ESCENA_INICIAL = `[gd_scene format=3]
 
 [ext_resource type="Script" path="res://principal.gd" id="1"]
 
@@ -58,13 +61,39 @@ func _draw():
     draw_rect(Rect2(x, y, lado, lado), Color.ORANGE)
 `;
 
-export function crearProyecto(script) {
-  return crearPck({
-    "project.godot": PROJECT_GODOT,
-    "principal.tscn": PRINCIPAL_TSCN,
-    "principal.gd": script,
-    // El editor de Godot genera esta caché de clases globales (class_name).
-    // Aquí no hay ninguna; sin el archivo, el motor muestra un error al arrancar.
-    ".godot/global_script_class_cache.cfg": "list=[]\n",
-  });
+/** Proyecto con un solo nodo y su script. */
+export const archivosIniciales = (script = SCRIPT_EJEMPLO) =>
+  ({ [ESCENA]: ESCENA_INICIAL, "principal.gd": script });
+
+export const plantillaScript = (tipo) => `extends ${tipo}
+
+
+# Se llama una vez, cuando el nodo entra en la escena.
+func _ready() -> void:
+    pass
+
+
+# Se llama en cada fotograma. delta es el tiempo desde el anterior.
+func _process(delta: float) -> void:
+    pass
+`;
+
+/** Lista de clases globales (class_name), que en el PC mantiene el editor de Godot.
+ *  Sin ella, un script no puede usar las clases definidas en otro. */
+function cacheDeClases(archivos) {
+  const lista = [];
+  for (const [ruta, texto] of Object.entries(archivos)) {
+    const nombre = ruta.endsWith(".gd") && texto.match(/^class_name\s+(\w+)/m)?.[1];
+    if (!nombre) continue;
+    const base = texto.match(/^(?:class_name\s+\w+\s+)?extends\s+(\w+)/m)?.[1] ?? "RefCounted";
+    lista.push(`{"base": &"${base}", "class": &"${nombre}", "icon": "", "is_abstract": false, ` +
+      `"is_tool": false, "language": &"GDScript", "path": "res://${ruta}"}`);
+  }
+  return `list=[${lista.join(", ")}]\n`;
 }
+
+export const empaquetar = (archivos) => crearPck({
+  "project.godot": PROJECT_GODOT,
+  ".godot/global_script_class_cache.cfg": cacheDeClases(archivos),
+  ...archivos,
+});

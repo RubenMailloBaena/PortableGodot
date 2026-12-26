@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Generar catálogo de nodos</title>
+<!-- Pregunta al propio motor qué nodos existen y guarda web/datos/clases.json.
+     Uso: con servidor.py en marcha, abre /__clases.html. Repetir al cambiar de versión de Godot. -->
+<div id="juego" style="width:200px;height:300px"></div><p id="estado">Generando…</p>
+<script type="module">
+import { ejecutar } from "/js/ejecutor.js";
+import { crearPck } from "/js/pck.js";
+const GD = `extends Node
+
+func _ready():
+    var clases = {}
+    for c in ClassDB.get_class_list():
+        if c == "Node" or ClassDB.is_parent_class(c, "Node"):
+            clases[c] = [ClassDB.get_parent_class(c) if c != "Node" else "", ClassDB.can_instantiate(c)]
+    JavaScriptBridge.get_interface("window").datos = JSON.stringify(clases)
+    print("LISTO")
+`;
+const pck = crearPck({
+  "project.godot": 'config_version=5\n[application]\nrun/main_scene="res://a.tscn"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n',
+  "a.tscn": '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://a.gd" id="1"]\n\n[node name="A" type="Node"]\nscript = ExtResource("1")\n',
+  "a.gd": GD,
+});
+const juego = ejecutar(document.getElementById("juego"), pck, async (tipo, dato) => {
+  if (tipo !== "salida" || dato !== "LISTO") return;
+  const clases = JSON.parse(document.querySelector("iframe").contentWindow.datos);
+  const r = await fetch("/__clases", { method: "PUT", body: JSON.stringify(clases) });
+  document.getElementById("estado").textContent = `${r.ok ? "Guardado" : "ERROR"}: ${Object.keys(clases).length} clases`;
+  await juego.parar();
+});
+</script>

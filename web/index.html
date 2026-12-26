@@ -18,18 +18,30 @@
 <header>
   <button id="play" class="principal" disabled>Play</button>
   <button id="stop" class="parar" hidden>Stop</button>
-  <button id="memoria" disabled>Test de memoria</button>
+  <button id="menu" class="cuadrado" aria-label="Más opciones" disabled></button>
 </header>
 <main>
-  <textarea id="codigo" aria-label="Script" disabled wrap="off"
-    autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
+  <section id="vista-escena">
+    <div id="arbol"></div>
+    <div id="acciones"></div>
+  </section>
+  <section id="vista-script" hidden>
+    <select id="archivo" aria-label="Script abierto"></select>
+    <p id="sin-scripts" hidden>No hay ningún script. En Escena, elige un nodo y pulsa Script.</p>
+    <textarea id="codigo" aria-label="Código" wrap="off"
+      autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
+  </section>
   <div id="juego" hidden></div>
+  <section id="vista-salida" hidden>
+    <p id="estado" role="status"></p>
+    <pre id="panel" aria-label="Errores y mensajes"></pre>
+  </section>
 </main>
-<section id="salida">
-  <p id="estado" role="status"></p>
-  <pre id="panel" aria-label="Errores y mensajes"></pre>
-  <p id="conexion"></p>
-</section>
+<nav>
+  <button data-vista="escena">Escena</button>
+  <button data-vista="script">Script</button>
+  <button data-vista="salida">Salida</button>
+</nav>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

@@ -4,6 +4,7 @@ En Windows los tipos MIME salen del registro y a veces .js o .wasm llegan mal,
 así que aquí se fijan a mano. No envía COOP/COEP a propósito: GitHub Pages
 tampoco lo hace y queremos probar en las mismas condiciones.
 """
+import json
 import sys
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -24,6 +25,21 @@ class Manejador(SimpleHTTPRequestHandler):
         ".svg": "image/svg+xml",
         "": "application/octet-stream",
     }
+
+    def do_PUT(self):
+        # Único archivo que se puede escribir: el que crea generar_clases.html.
+        if self.path != "/__clases":
+            return self.send_error(405)
+        clases = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        lineas = [f"{json.dumps(c)}: {json.dumps(d)}" for c, d in sorted(clases.items())]
+        (RAIZ / "datos" / "clases.json").write_text("{\n" + ",\n".join(lineas) + "\n}\n", "utf-8", newline="\n")
+        self.send_response(204)
+        self.end_headers()
+
+    def translate_path(self, path):
+        if path == "/__clases.html":
+            return str(Path(__file__).with_name("generar_clases.html"))
+        return super().translate_path(path)
 
     def do_GET(self):
         if self.path.split("?")[0] != "/sw.js":
