@@ -8,9 +8,10 @@ const [PARA_PREPARAR, PARA_ARRANCAR] = [120000, 20000];
  * @param {HTMLElement} contenedor dónde se inserta el iframe
  * @param {ArrayBuffer | Promise<ArrayBuffer>} pck
  * @param {(tipo: string, dato?: any) => void} alRecibir mensajes del juego
+ * @param {{ args?: string[], focusCanvas?: boolean }} opciones para el motor
  * @returns {{enviar: (m: object) => void, parar: () => Promise<void>, cerrar: () => void, ventana: Window}}
  */
-export function ejecutar(contenedor, pck, alRecibir) {
+export function ejecutar(contenedor, pck, alRecibir, opciones = {}) {
   const marco = document.createElement("iframe");
   marco.title = "Juego";
   marco.allow = "autoplay; fullscreen";
@@ -36,7 +37,7 @@ export function ejecutar(contenedor, pck, alRecibir) {
     if (!motorListo || !preparado || !marco.contentWindow) return;
     paso = "entregar el proyecto al motor";
     // Se transfiere el búfer en vez de copiarlo.
-    marco.contentWindow.postMessage({ tipo: "arrancar", pck: preparado }, location.origin, [preparado]);
+    marco.contentWindow.postMessage({ tipo: "arrancar", pck: preparado, opciones }, location.origin, [preparado]);
     preparado = null;
   }
   Promise.resolve(pck).then((listo) => {

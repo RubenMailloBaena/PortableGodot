@@ -1,0 +1,415 @@
+// El editor de scripts. El texto se escribe en un campo normal de iOS, con las letras transparentes, para conservar su
+// cursor, su lupa y su menú de copiar. Debajo, y con la misma letra, está el mismo texto en colores.
+// El campo mide lo que el texto entero y lo que se desplaza es la caja que contiene a los dos: así van siempre juntos.
+import { colorear, dentroDeTexto, limpiar, sangriaDe } from "./gdscript.js";
+import { botonIcono, elemento } from "./hojas.js";
+
+const LETRA = { normal: 16, minima: 8, maxima: 40 };
+const MARGEN = 12; // Por encima de la primera línea. El mismo que en el CSS.
+const PASOS = 200; // Cuántos se pueden deshacer.
+const SEGUIDO = 1000; // Milisegundos entre dos letras para que se deshagan juntas.
+
+const PAREJAS = { "(": ")", "[": "]", "{": "}", '"': '"', "'": "'" };
+const CIERRES = new Set(Object.values(PAREJAS));
+// iOS cambia " ' y -- por comillas y rayas tipográficas, que GDScript no entiende.
+const TIPOGRAFICOS = { "“": '"', "”": '"', "„": '"', "‘": "'", "’": "'", "—": "--" };
+const enderezar = (t) => t.replace(/[“”„‘’—]/g, (c) => TIPOGRAFICOS[c]);
+
+const SIMBOLOS = ["()", ":", "=", ".", '""', "_", ",", "$", "[]", "{}", "#", "+", "-", "*", "/", "<", ">", "!", "%", "@", "->", ":=", "==", "+="];
+
+/**
+ * @param {HTMLElement} contenedor
+ * @param {{ alCambiar: (texto: string) => void, clases: () => Set<string>, alCambiarLetra: (n: number) => void }} avisos
+ */
+export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra }) {
+  const codigo = elemento("textarea", { id: "codigo", wrap: "off", spellcheck: false, autocomplete: "off" });
+  codigo.setAttribute("aria-label", "Código");
+  codigo.setAttribute("autocapitalize", "off");
+  codigo.setAttribute("autocorrect", "off");
+  const colores = elemento("div", { className: "colores" });
+  colores.setAttribute("aria-hidden", "true");
+  const numeros = elemento("div", { className: "numeros" });
+  numeros.setAttribute("aria-hidden", "true");
+  const caja = elemento("div", { className: "caja" },
+    elemento("div", { className: "capas" }, numeros, elemento("div", { className: "texto" }, colores, codigo)));
+  const fallos = elemento("button", { className: "fallos", hidden: true });
+  const teclas = elemento("div", { className: "teclas" });
+  contenedor.replaceChildren(caja, fallos, teclas);
+
+  // ---------- Dibujo ----------
+
+  let pintadas = []; // El HTML de cada línea dibujada.
+  let marcas = []; // Errores: { linea (desde 0), texto }.
+  let letra = LETRA.normal;
+  let renglon = 0; // Alto de una línea.
+  let ancho = 0; // Ancho de una letra.
+
+  function pintar() {
+    const nuevas = colorear(codigo.value.split("\n"), clases());
+    // Solo se tocan las líneas que cambian: lo de antes y lo de después se queda como está.
+    let igual = 0;
+    while (igual < Math.min(nuevas.length, pintadas.length) && nuevas[igual] === pintadas[igual]) igual++;
+    let cola = 0;
+    while (cola < Math.min(nuevas.length, pintadas.length) - igual && nuevas.at(-1 - cola) === pintadas.at(-1 - cola)) cola++;
+    const sobran = pintadas.length - igual - cola;
+    for (let i = 0; i < sobran; i++) colores.children[igual].remove();
+    const lugar = colores.children[igual] ?? null;
+    for (const html of nuevas.slice(igual, nuevas.length - cola)) {
+      const linea = elemento("div");
+      linea.innerHTML = html;
+      colores.insertBefore(linea, lugar);
+    }
+    const desfase = nuevas.length - pintadas.length;
+    if (desfase) marcas = marcas.map((m) => (m.linea > igual ? { ...m, linea: Math.max(igual, m.linea + desfase) } : m));
+    while (numeros.childElementCount > nuevas.length) numeros.lastChild.remove();
+    while (numeros.childElementCount < nuevas.length) numeros.append(elemento("div", { textContent: numeros.childElementCount + 1 }));
+    pintadas = nuevas;
+    pintarMarcas();
+  }
+
+  function pintarMarcas() {
+    const malas = new Set(marcas.map((m) => m.linea));
+    for (const capa of [colores, numeros]) {
+      for (const linea of capa.querySelectorAll(".mal")) if (!malas.has([...capa.children].indexOf(linea))) linea.className = "";
+      for (const n of malas) if (capa.children[n]) capa.children[n].className = "mal";
+    }
+    fallos.hidden = !marcas.length;
+    if (!marcas.length) return;
+    const cursor = lineaDelCursor();
+    const actual = marcas.find((m) => m.linea === cursor) ?? marcas[0];
+    fallos.replaceChildren(elemento("b", { textContent: `Línea ${actual.linea + 1}` }), ` ${actual.texto}`,
+      ...(marcas.length > 1 ? [elemento("small", { textContent: ` (${marcas.indexOf(actual) + 1} de ${marcas.length})` })] : []));
+  }
+
+  // Tocar el aviso lleva a su línea; si ya se está en ella, a la del siguiente error.
+  fallos.onclick = () => {
+    const i = marcas.findIndex((m) => m.linea === lineaDelCursor());
+    const { linea } = marcas[(i + 1) % marcas.length];
+    const inicio = inicioDe(linea);
+    codigo.setSelectionRange(inicio, inicio + codigo.value.slice(inicio).match(/^[^\S\n]*/)[0].length);
+    codigo.setSelectionRange(codigo.selectionEnd, codigo.selectionEnd);
+    irALinea(linea);
+    pintarMarcas();
+  };
+
+  const inicioDe = (linea) => codigo.value.split("\n").slice(0, linea).reduce((n, l) => n + l.length + 1, 0);
+  const lineaDelCursor = () => codigo.value.slice(0, codigo.selectionEnd).split("\n").length - 1;
+
+  function irALinea(linea) {
+    caja.scrollTo(0, Math.max(0, linea - 2) * renglon);
+  }
+
+  /** Desplaza lo justo para que se vea el cursor. */
+  function verCursor() {
+    const antes = codigo.value.slice(0, codigo.selectionEnd);
+    const columna = antes.slice(antes.lastIndexOf("\n") + 1).replace(/\t/g, "    ").length;
+    const y = MARGEN + (antes.split("\n").length - 1) * renglon;
+    const x = columna * ancho;
+    const hueco = caja.clientWidth - numeros.offsetWidth;
+    if (y < caja.scrollTop + renglon) caja.scrollTop = y - renglon;
+    else if (y + 2 * renglon > caja.scrollTop + caja.clientHeight) caja.scrollTop = y + 2 * renglon - caja.clientHeight;
+    if (x < caja.scrollLeft + 2 * ancho) caja.scrollLeft = x < hueco * 0.7 ? 0 : x - hueco / 2;
+    else if (x + 4 * ancho > caja.scrollLeft + hueco) caja.scrollLeft = x + 4 * ancho - hueco;
+  }
+
+  // ---------- Tamaño de la letra ----------
+
+  function ponerLetra(n) {
+    letra = Math.min(LETRA.maxima, Math.max(LETRA.minima, n));
+    renglon = Math.round(letra * 1.45); // Entero: con decimales, las dos capas acabarían separándose.
+    contenedor.style.setProperty("--letra", `${letra}px`);
+    contenedor.style.setProperty("--renglon", `${renglon}px`);
+    const regla = elemento("span", { textContent: "M".repeat(100) });
+    colores.append(regla);
+    ancho = regla.getBoundingClientRect().width / 100;
+    regla.remove();
+  }
+
+  let pinza = null; // { separacion, letra, y, x }: al empezar, y qué punto del texto había entre los dedos.
+  const medir = ({ touches: [a, b] }) => {
+    const { left, top } = caja.getBoundingClientRect();
+    return { separacion: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+      x: (a.clientX + b.clientX) / 2 - left, y: (a.clientY + b.clientY) / 2 - top };
+  };
+  caja.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 2) return;
+    e.preventDefault();
+    const { separacion, x, y } = medir(e);
+    pinza = { separacion, letra, linea: (caja.scrollTop + y - MARGEN) / renglon, columna: (caja.scrollLeft + x - numeros.offsetWidth) / ancho };
+  }, { passive: false });
+  caja.addEventListener("touchmove", (e) => {
+    if (!pinza || e.touches.length !== 2) return;
+    e.preventDefault();
+    const { separacion, x, y } = medir(e);
+    let nueva = Math.round(pinza.letra * separacion / pinza.separacion * 2) / 2;
+    if (Math.abs(nueva - LETRA.normal) < 1) nueva = LETRA.normal; // Fácil de volver a dejar como estaba.
+    if (nueva !== letra) ponerLetra(nueva);
+    caja.scrollTop = pinza.linea * renglon + MARGEN - y;
+    caja.scrollLeft = pinza.columna * ancho + numeros.offsetWidth - x;
+  }, { passive: false });
+  const acabarPinza = (e) => {
+    if (!pinza || e.touches.length > 1) return;
+    pinza = null;
+    alCambiarLetra(letra);
+  };
+  caja.addEventListener("touchend", acabarPinza);
+  caja.addEventListener("touchcancel", acabarPinza);
+  // Que Safari no amplíe además la página.
+  for (const tipo of ["gesturestart", "gesturechange"]) caja.addEventListener(tipo, (e) => e.preventDefault());
+
+  // ---------- Deshacer ----------
+  // Propio: el del navegador se pierde cuando el texto se cambia desde aquí.
+
+  let historial = [];
+  let ahora = 0; // En qué paso del historial está el texto.
+  let ultima = { tipo: "", hora: 0 };
+
+  /** Apunta dónde está el cursor justo antes de un cambio, para volver ahí al deshacerlo. */
+  function anotarCursor() {
+    const paso = historial[ahora];
+    if (paso?.texto === codigo.value) Object.assign(paso, { inicio: codigo.selectionStart, fin: codigo.selectionEnd });
+  }
+
+  /** @param {string} tipo los cambios seguidos del mismo tipo se deshacen de una vez */
+  function apuntar(tipo) {
+    const paso = { texto: codigo.value, inicio: codigo.selectionStart, fin: codigo.selectionEnd };
+    if (paso.texto === historial[ahora].texto) return;
+    const junto = tipo && tipo === ultima.tipo && Date.now() - ultima.hora < SEGUIDO && ahora > 0;
+    ultima = { tipo, hora: Date.now() };
+    historial.splice(ahora + (junto ? 0 : 1), Infinity, paso);
+    if (historial.length > PASOS) historial.shift();
+    ahora = historial.length - 1;
+  }
+
+  function irAPaso(n) {
+    if (!historial[n]) return;
+    ahora = n;
+    ultima.tipo = "";
+    const { texto, inicio, fin } = historial[n];
+    codigo.value = texto;
+    codigo.setSelectionRange(inicio, fin);
+    trasCambiar();
+  }
+  const deshacer = () => irAPaso(ahora - 1);
+  const rehacer = () => irAPaso(ahora + 1);
+
+  // ---------- Cambios ----------
+
+  function trasCambiar() {
+    pintar();
+    verCursor();
+    bDeshacer.disabled = ahora === 0;
+    bRehacer.disabled = ahora === historial.length - 1;
+    alCambiar(codigo.value);
+  }
+
+  /** Cambia el trozo entre dos posiciones y deja el cursor, o la selección, donde se diga. */
+  function reemplazar(desde, hasta, nuevo, inicio = desde + nuevo.length, fin = inicio, tipo = "") {
+    anotarCursor();
+    codigo.setRangeText(nuevo, desde, hasta, "end");
+    codigo.setSelectionRange(inicio, fin);
+    apuntar(tipo);
+    trasCambiar();
+  }
+
+  /** Lo que rodea al cursor. */
+  function entorno() {
+    const { value: texto, selectionStart: desde, selectionEnd: hasta } = codigo;
+    const inicioLinea = texto.lastIndexOf("\n", desde - 1) + 1;
+    return { texto, desde, hasta, inicioLinea, antes: texto.slice(inicioLinea, desde), previo: texto[desde - 1] ?? "", siguiente: texto[hasta] ?? "" };
+  }
+
+  /** Escribe algo como si se tecleara, cerrando paréntesis y comillas. Devuelve false si no hace falta ayudar. */
+  function teclear(signo) {
+    const { texto, desde, hasta, antes, previo, siguiente } = entorno();
+    const enTexto = dentroDeTexto(antes);
+    const esComilla = signo === '"' || signo === "'";
+    if (desde === hasta && signo === siguiente && CIERRES.has(signo) && (!esComilla || enTexto)) { // Ya está puesto.
+      anotarCursor();
+      codigo.setSelectionRange(desde + 1, desde + 1);
+      verCursor();
+      return true;
+    }
+    const cierre = PAREJAS[signo];
+    if (!cierre) return false;
+    if (desde !== hasta) {
+      reemplazar(desde, hasta, signo + texto.slice(desde, hasta) + cierre, desde + 1, hasta + 1);
+      return true;
+    }
+    if (enTexto || esComilla && /[\p{L}\p{N}_"']/u.test(previo) || !/^[\s)\]},:]?$/.test(siguiente)) return false;
+    reemplazar(desde, hasta, signo + cierre, desde + 1);
+    return true;
+  }
+
+  function saltoDeLinea() {
+    const { texto, desde, hasta, antes, previo, siguiente } = entorno();
+    const sangria = antes.match(/^[ \t]*/)[0];
+    const abre = /[:([{]$/.test(limpiar(antes).trimEnd()) && !(dentroDeTexto(antes) && !/#/.test(antes));
+    const dentro = abre ? sangria + sangriaDe(texto) : sangria;
+    // Entre dos paréntesis, el de cierre baja a su propia línea.
+    const cola = "([{".includes(previo || " ") && PAREJAS[previo] === siguiente ? `\n${sangria}` : "";
+    reemplazar(desde, hasta, `\n${dentro}${cola}`, desde + 1 + dentro.length);
+  }
+
+  /** Borrar en la sangría quita un nivel; entre una pareja vacía, los dos signos. Devuelve false si es un borrado normal. */
+  function borrar() {
+    const { texto, desde, hasta, antes, previo, siguiente } = entorno();
+    if (desde !== hasta) return false;
+    if (previo && PAREJAS[previo] === siguiente && (previo !== siguiente || !dentroDeTexto(antes.slice(0, -1)))) {
+      reemplazar(desde - 1, desde + 1, "");
+      return true;
+    }
+    const nivel = sangriaDe(texto).length;
+    if (!/^ {2,}$/.test(antes) || nivel < 2) return false;
+    reemplazar(desde - (antes.length % nivel || nivel), desde, "", undefined, undefined, "sangria");
+    return true;
+  }
+
+  /** Añade o quita un nivel de sangría a las líneas elegidas. */
+  function sangrar(poner) {
+    const { texto, desde, hasta, inicioLinea } = entorno();
+    const nivel = sangriaDe(texto);
+    let finLinea = texto.indexOf("\n", Math.max(desde, hasta - (hasta > desde && texto[hasta - 1] === "\n" ? 1 : 0)));
+    if (finLinea < 0) finLinea = texto.length;
+    const lineas = texto.slice(inicioLinea, finLinea).split("\n");
+    const quitar = nivel === "\t" ? /^(\t| {1,4})/ : new RegExp(`^(\t| {1,${nivel.length}})`);
+    const nuevas = lineas.map((l) => (poner ? (l || lineas.length === 1 ? nivel + l : l) : l.replace(quitar, "")));
+    const primera = nuevas[0].length - lineas[0].length;
+    const total = nuevas.join("\n").length - (finLinea - inicioLinea);
+    const inicio = Math.max(inicioLinea, desde + primera);
+    reemplazar(inicioLinea, finLinea, nuevas.join("\n"), inicio, desde === hasta ? inicio : hasta + total);
+  }
+
+  function mover(que) {
+    const { value: texto, selectionStart: desde, selectionEnd: hasta } = codigo;
+    let n = que === "izquierda" ? Math.max(0, desde === hasta ? desde - 1 : desde) : Math.min(texto.length, desde === hasta ? hasta + 1 : hasta);
+    if (que === "arriba" || que === "abajo") {
+      const lineas = texto.split("\n");
+      const linea = lineaDelCursor();
+      const columna = hasta - inicioDe(linea);
+      const otra = linea + (que === "arriba" ? -1 : 1);
+      if (otra < 0) n = 0;
+      else if (otra >= lineas.length) n = texto.length;
+      else n = inicioDe(otra) + Math.min(columna, lineas[otra].length);
+    }
+    codigo.setSelectionRange(n, n);
+    ultima.tipo = "";
+    verCursor();
+  }
+
+  codigo.addEventListener("beforeinput", (e) => {
+    if (e.isComposing) return;
+    anotarCursor();
+    const datos = e.data && enderezar(e.data);
+    const hecho = {
+      insertText: () => datos?.length === 1 && teclear(datos),
+      insertLineBreak: () => { saltoDeLinea(); return true; },
+      deleteContentBackward: borrar,
+      historyUndo: () => { deshacer(); return true; },
+      historyRedo: () => { rehacer(); return true; },
+    }[e.inputType]?.();
+    if (hecho) e.preventDefault();
+  });
+
+  codigo.addEventListener("input", (e) => {
+    if (!e.isComposing) {
+      const { value, selectionStart, selectionEnd } = codigo;
+      const nuevo = enderezar(value);
+      if (nuevo !== value) {
+        codigo.value = nuevo;
+        codigo.setSelectionRange(enderezar(value.slice(0, selectionStart)).length, enderezar(value.slice(0, selectionEnd)).length);
+      }
+    }
+    apuntar(/^(insertText|deleteContentBackward)$/.test(e.inputType) && !/\s/.test(e.data ?? "") ? e.inputType : "");
+    trasCambiar();
+  });
+
+  // Lo que se copia de una web suele venir con tabuladores, y Godot no deja mezclarlos con espacios.
+  codigo.addEventListener("paste", (e) => {
+    const texto = e.clipboardData?.getData("text/plain");
+    if (!texto) return;
+    e.preventDefault();
+    const nivel = sangriaDe(codigo.value);
+    const suyo = sangriaDe(texto);
+    const pegado = enderezar(texto.replace(/\r\n?/g, "\n")).replace(/^[ \t]+/gm, (s) =>
+      (suyo === nivel ? s : nivel.repeat(Math.floor(s.length / suyo.length)) + " ".repeat(s.length % suyo.length)));
+    reemplazar(codigo.selectionStart, codigo.selectionEnd, pegado);
+  });
+
+  codigo.addEventListener("keydown", (e) => { // Con un teclado de verdad.
+    if (e.key !== "Tab" || e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+    sangrar(!e.shiftKey);
+  });
+  codigo.addEventListener("scroll", () => codigo.scrollTo(0, 0)); // Lo que se mueve es la caja.
+
+  // ---------- Teclas ----------
+
+  const signos = elemento("div", { className: "signos" }, ...SIMBOLOS.map((s) => {
+    const b = elemento("button", { textContent: s, onclick: () => {
+      if (PAREJAS[s[0]] === s[1] && teclear(s[0])) return;
+      const signo = PAREJAS[s[0]] === s[1] ? s[0] : s;
+      reemplazar(codigo.selectionStart, codigo.selectionEnd, signo);
+    } });
+    return b;
+  }));
+
+  /** Una tecla que se repite mientras se mantiene pulsada. */
+  function repetible(boton, accion) {
+    let reloj = 0;
+    const parar = () => clearTimeout(reloj);
+    boton.addEventListener("pointerdown", () => {
+      parar();
+      accion();
+      const seguir = () => { accion(); reloj = setTimeout(seguir, 60); };
+      reloj = setTimeout(seguir, 400);
+    });
+    for (const tipo of ["pointerup", "pointercancel", "pointerleave"]) boton.addEventListener(tipo, parar);
+    return boton;
+  }
+  const tecla = (texto, nombre) => {
+    const b = elemento("button", { textContent: texto });
+    b.setAttribute("aria-label", nombre);
+    return b;
+  };
+  const conClic = (b, accion) => { b.onclick = accion; return b; };
+  const bDeshacer = botonIcono("UndoRedo", "Deshacer", deshacer);
+  const bRehacer = botonIcono("UndoRedo", "Rehacer", rehacer, "rehacer");
+  teclas.append(signos, elemento("div", { className: "mandos" },
+    conClic(tecla("⇥", "Sangrar"), () => sangrar(true)), conClic(tecla("⇤", "Quitar sangría"), () => sangrar(false)),
+    repetible(tecla("←", "Izquierda"), () => mover("izquierda")), repetible(tecla("→", "Derecha"), () => mover("derecha")),
+    repetible(tecla("↑", "Arriba"), () => mover("arriba")), repetible(tecla("↓", "Abajo"), () => mover("abajo")),
+    bDeshacer, bRehacer));
+  // Tocar una tecla no quita el foco al texto, y así no se cierra el teclado.
+  teclas.addEventListener("mousedown", (e) => e.preventDefault());
+
+  codigo.addEventListener("focus", () => document.body.classList.add("programando"));
+  codigo.addEventListener("blur", () => document.body.classList.remove("programando"));
+  // Al abrirse el teclado queda menos sitio.
+  new ResizeObserver(() => { if (document.activeElement === codigo) verCursor(); }).observe(caja);
+  ponerLetra(LETRA.normal);
+
+  return {
+    /** Abre un script. */
+    abrir(texto) {
+      if (historial[ahora]?.texto !== texto) {
+        historial = [{ texto, inicio: 0, fin: 0 }];
+        ahora = 0;
+      }
+      marcas = [];
+      codigo.value = texto;
+      codigo.setSelectionRange(0, 0);
+      pintar();
+      caja.scrollTo(0, 0);
+      bDeshacer.disabled = ahora === 0;
+      bRehacer.disabled = ahora === historial.length - 1;
+    },
+    irALinea,
+    ponerLetra,
+    /** Señala los errores: { linea (desde 0), texto }. */
+    marcar(errores) {
+      marcas = errores;
+      pintarMarcas();
+    },
+  };
+}

@@ -13,7 +13,7 @@
 <canvas id="canvas"></canvas>
 <script>
 // Página que vive dentro del iframe. La crea y la destruye js/ejecutor.js.
-//   recibe: {tipo: "arrancar", pck}, {tipo: "parar"} y {tipo: "confirmada", n}
+//   recibe: {tipo: "arrancar", pck, opciones}, {tipo: "parar"} y {tipo: "confirmada", n}
 //   envía:  {tipo, dato} con tipo lista, cargando, arrancado, sonido (¿puede sonar?), salida, error o terminado,
 //           y en los tests textura, paso, medida, agotado o completado
 let terminado = false;
@@ -63,13 +63,14 @@ function terminar() {
   enviar("terminado");
 }
 
-async function arrancar(pck) {
+async function arrancar(pck, { args = [], focusCanvas = true }) {
   enviar("cargando");
   const faltan = Engine.getMissingFeatures({ threads: false });
   if (faltan.length) throw new Error("El navegador no admite: " + faltan.join(", "));
   motor = new Engine({
     canvas,
     executable: "motor/godot",
+    focusCanvas,
     canvasResizePolicy: 2, // El canvas ocupa siempre todo el iframe.
     onPrint: (...partes) => enviar("salida", partes.join(" ")),
     onPrintError: (...partes) => enviar("error", partes.join(" ")),
@@ -77,7 +78,7 @@ async function arrancar(pck) {
   });
   await motor.init("motor/godot");
   await motor.preloadFile(pck, "juego.pck");
-  await motor.start({ args: ["--main-pack", "juego.pck"] });
+  await motor.start({ args: ["--main-pack", "juego.pck", ...args] });
   enviar("arrancado");
   setTimeout(contarSonido, 500); // El audio tarda un poco en ponerse en marcha.
 }
@@ -102,7 +103,7 @@ function completado() { enviar("completado"); }
 addEventListener("message", (e) => {
   if (e.origin !== location.origin || e.source !== parent) return;
   if (e.data.tipo === "arrancar") {
-    arrancar(e.data.pck).catch((err) => enviar("error", "[web] " + (err?.message ?? err)));
+    arrancar(e.data.pck, e.data.opciones).catch((err) => enviar("error", "[web] " + (err?.message ?? err)));
   } else if (e.data.tipo === "confirmada") {
     confirmadas = e.data.n;
   } else if (e.data.tipo === "parar") {

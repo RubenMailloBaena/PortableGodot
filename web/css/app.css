@@ -202,6 +202,68 @@ textarea {
 }
 textarea:focus { outline: 2px solid var(--acento); outline-offset: -2px; }
 
+/* ---------- Editor ---------- */
+#editor { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.caja {
+  flex: 1; min-height: 0; overflow: auto; border-radius: 10px; background: var(--hueco); overscroll-behavior: contain;
+  touch-action: pan-x pan-y; /* Pellizcar cambia la letra, no la página. */
+  font: var(--letra)/var(--renglon) var(--mono); tab-size: 4;
+}
+.capas { display: flex; min-width: 100%; width: max-content; min-height: 100%; }
+.numeros {
+  position: sticky; left: 0; z-index: 1; flex: none; padding: 12px 6px 0 8px; text-align: right;
+  color: #77829a; background: var(--hueco); user-select: none; -webkit-user-select: none;
+}
+.numeros div { height: var(--renglon); }
+.numeros .mal { background: #c0392f; color: #fff; border-radius: 4px; margin: 0 -4px; padding: 0 4px; }
+.texto { flex: 1; position: relative; }
+.colores { padding: 12px 40px 96px 6px; white-space: pre; color: #cdcfd2; }
+.colores div { height: var(--renglon); }
+/* Hasta el borde, por encima del margen. */
+.colores .mal { margin-right: -40px; background: #ff5a4a33; text-decoration: underline wavy #ff6b5e; text-decoration-skip-ink: none; text-underline-offset: 3px; }
+#codigo {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%; margin: 0; padding: 12px 0 0 6px; border-radius: 0;
+  overflow: hidden; background: none; outline: none; font: inherit; tab-size: inherit; letter-spacing: inherit;
+  color: transparent; -webkit-text-fill-color: transparent; caret-color: #fff;
+}
+#codigo::selection { background: #70bafa59; }
+/* iOS deja 3 puntos de más a los lados de lo escrito en un campo. */
+@supports (-webkit-touch-callout: none) { .colores { padding-left: 9px; } }
+
+/* Los colores del editor de Godot. */
+.g-comentario { color: #cdcfd280; }
+.g-doc { color: #99b3cccc; }
+.g-texto { color: #ffeda1; }
+.g-nombre-texto { color: #ffc2a6; }
+.g-ruta { color: #b8c47d; }
+.g-nodo { color: #63c259; }
+.g-anotacion { color: #ffb373; }
+.g-numero { color: #a1ffe0; }
+.g-signo { color: #abc9ff; }
+.g-control { color: #ff8ccc; }
+.g-palabra { color: #ff7085; }
+.g-basico { color: #42ffc2; }
+.g-clase { color: #8fffdb; }
+.g-propio { color: #c7ffed; }
+.g-funcion { color: #57b3ff; }
+.g-definicion { color: #66e6ff; }
+.g-global { color: #a3a3f5; }
+.g-miembro { color: #bce0ff; }
+
+.fallos {
+  flex: none; min-height: 40px; max-height: 4.4em; padding: 6px 12px; overflow: auto; text-align: left; font-size: 14px; font-weight: 400;
+  background: #5a2f33; color: #ffd9d5;
+}
+.fallos small { opacity: .75; }
+.teclas { display: none; flex-direction: column; gap: 6px; }
+body.programando .teclas { display: flex; }
+.teclas button { min-height: 42px; border-radius: 8px; padding: 0; font: 600 18px var(--mono); }
+.signos { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.signos::-webkit-scrollbar { display: none; }
+.signos button { flex: 0 0 42px; }
+.mandos { display: flex; gap: 6px; }
+.mandos button { flex: 1; font-size: 22px; background: var(--linea); touch-action: none; }
+
 /* ---------- Juego y salida ---------- */
 #juego { flex: 1; min-height: 0; border-radius: 10px; overflow: hidden; background: #000; }
 #juego iframe { display: block; width: 100%; height: 100%; border: 0; }
@@ -333,6 +395,7 @@ button.clave[aria-pressed=true] { opacity: 1; background: var(--elegido); }
 /* Escribiendo con el teclado abierto, todo el sitio es para el editor. */
 body.teclado nav { display: none; }
 body.teclado { padding-bottom: 8px; }
+body.teclado.programando :is(header, #barra-script) { display: none; }
 
-/* Un motor que trabaja sin que se vea (js/modelos.js). */
+/* Un motor que trabaja sin que se vea (js/modelos.js y js/revisor.js). */
 .motor-auxiliar { position: fixed; top: 0; left: 0; z-index: -1; width: 64px; height: 64px; overflow: hidden; opacity: 0; pointer-events: none; }

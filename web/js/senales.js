@@ -2,6 +2,7 @@
 import { guionesDe } from "./archivos.js";
 import { hereda, leerDatos } from "./clases.js";
 import { nombreDeScript } from "./escena.js";
+import { limpiar, sangriaDe } from "./gdscript.js";
 
 const SENALES = await leerDatos("datos/senales.json"); // Las del motor.
 const clases = await leerDatos("datos/clases.json");
@@ -11,9 +12,6 @@ const BASICOS = new Set(["bool", "int", "float", "String", "StringName", "NodePa
   "Color", "RID", "Callable", "Signal", "Array", "Dictionary", "Variant", "Object"]);
 
 export const guionDe = (nodo) => nodo.script ?? nodo.guion ?? null;
-
-/** Sin comentarios ni textos, que podrían parecer código. Las líneas siguen siendo las mismas. */
-const limpiar = (codigo) => codigo.replace(/("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|#.*$/gm, (_, texto) => (texto ? '""' : ""));
 
 /** Separa por comas, sin contar las que estén dentro de (), [] o {}. */
 function separar(texto) {
@@ -114,6 +112,5 @@ export const esNombre = (texto) => /^[\p{L}_][\p{L}\p{N}_]*$/u.test(texto);
 
 /** Añade al final de un script una función vacía, sangrada como el resto. */
 export function anadirFuncion(codigo, nombre, datos) {
-  const sangria = codigo.match(/:[^\S\n]*(?:#.*)?\n(?:[^\S\n]*(?:#.*)?\n)*([ \t]+)\S/)?.[1] ?? "    ";
-  return `${codigo.trimEnd()}\n\n\nfunc ${nombre}(${datos.join(", ")}) -> void:\n${sangria}pass # Escribe aquí lo que tiene que pasar.\n`;
+  return `${codigo.trimEnd()}\n\n\nfunc ${nombre}(${datos.join(", ")}) -> void:\n${sangriaDe(codigo)}pass # Escribe aquí lo que tiene que pasar.\n`;
 }

@@ -3,12 +3,14 @@ import { crearAnimador } from "./animador.js";
 import { borrarArchivo, guionesDe, principalDe } from "./archivos.js";
 import { icono } from "./clases.js";
 import { crearDocumento } from "./documento.js";
+import { crearEditor } from "./editor.js";
 import { ejecutar } from "./ejecutor.js";
 import { abrirHoja, confirmar, elemento, fila } from "./hojas.js";
 import { MB_POR_TEXTURA, MAXIMO, SCRIPT_MEMORIA } from "./memoria.js";
 import { crearPanel } from "./panel.js";
 import { actualizarProyecto, archivosIniciales, empaquetar } from "./proyecto.js";
 import { describirPaso, informe3D, PASOS, SCRIPT_3D } from "./prueba3d.js";
+import { crearRevisor } from "./revisor.js";
 import { crearVista } from "./vista.js";
 import { crearVistaArchivos } from "./vista_archivos.js";
 import { lineaDe } from "./senales.js";
@@ -19,7 +21,6 @@ import { crearVistaFotogramas } from "./vista_fotogramas.js";
 import { crearVistaInspector } from "./vista_inspector.js";
 
 const $ = (id) => document.getElementById(id);
-const codigo = $("codigo");
 const panel = crearPanel($("panel"));
 const estado = (texto) => { $("estado").textContent = texto; };
 const mensaje = (e) => e?.message ?? String(e);
@@ -40,6 +41,7 @@ const boton = (vista) => document.querySelector(`nav [data-vista="${vista}"]`);
 let vistaActual = "escena";
 let inspector = null;
 let vista = null; // La pestaña Vista: la escena dibujada, en 2D o en 3D.
+let revisor = null; // Busca errores en el script abierto.
 let recursos = null; // Las hojas de imágenes y sonidos.
 
 function mostrarVista(pestana) {
@@ -52,9 +54,20 @@ function mostrarVista(pestana) {
   boton(pestana).setAttribute("aria-current", "page");
   if (pestana === "salida") boton("salida").classList.remove("con-errores");
   if (pestana === "inspector") inspector?.pintar(); // El script puede tener @export nuevos.
-  // La vista es otro motor en marcha: solo existe mientras se está viendo.
-  if (pestana === "vista") vista?.abrir();
-  else vista?.cerrar();
+  abrirMotor();
+}
+
+/** La vista y el revisor de scripts son otros motores en marcha. Solo existe el de la pestaña que se
+ *  está viendo: dos a la vez gastarían el doble de memoria. */
+function abrirMotor() {
+  if (vistaActual !== "vista") vista?.cerrar();
+  if (vistaActual !== "script") revisor?.cerrar();
+  if (vistaActual === "vista") vista?.abrir();
+  if (vistaActual === "script" && abierto) revisor?.abrir();
+}
+function cerrarMotores() {
+  vista.cerrar();
+  revisor.cerrar();
 }
 
 /** Cierra el teclado. De paso, el campo que se estaba editando guarda su valor. */
@@ -92,7 +105,7 @@ function guardarProyecto() {
 /** Hace un cambio en los archivos que afecta a las escenas. La vista se vuelve a abrir,
  *  porque lleva dentro las imágenes y el tamaño de la pantalla. */
 function cambiarArchivos(cambiar) {
-  vista.cerrar();
+  cerrarMotores();
   cambiar();
   const guardado = guardarProyecto();
   doc.reabrir(doc.ruta in archivos ? doc.ruta : principalDe(archivos));
@@ -101,13 +114,13 @@ function cambiarArchivos(cambiar) {
   return guardado;
 }
 
-/** Hace algo que abre otro motor: con la vista serían dos a la vez, y mucha memoria. */
+/** Hace algo que abre otro motor. */
 async function sinVista(hacer) {
-  vista.cerrar();
+  cerrarMotores();
   try {
     return await hacer();
   } finally {
-    if (vistaActual === "vista") vista.abrir();
+    abrirMotor();
   }
 }
 
@@ -120,21 +133,32 @@ const sustituirProyecto = (nuevos) => cambiarArchivos(() => {
 
 // ---------- Editor de scripts ----------
 
+const editor = crearEditor($("editor"), {
+  alCambiar(texto) {
+    archivos[abierto] = texto;
+    guardarProyecto();
+    revisor.pedir(abierto, PAUSA);
+  },
+  clases: () => new Set(guionesDe(archivos).map((r) => archivos[r].match(/^class_name\s+(\w+)/m)?.[1]).filter(Boolean)),
+  alCambiarLetra: (letra) => guardar("letra", letra),
+});
+const PAUSA = 700; // Milisegundos sin escribir antes de buscar errores.
+
 function abrirScript(ruta) {
   abierto = ruta;
   $("archivo").replaceChildren(...guionesDe(archivos).map((s) => new Option(s, s, false, s === ruta)));
-  $("barra-script").hidden = codigo.hidden = !ruta;
+  $("barra-script").hidden = $("editor").hidden = !ruta;
   $("sin-scripts").hidden = Boolean(ruta);
-  codigo.value = ruta ? archivos[ruta] : "";
-  codigo.scrollTo(0, 0);
+  if (!ruta) return;
+  editor.abrir(archivos[ruta]);
+  revisor.pedir(ruta);
 }
 
 /** Abre un script por una de sus funciones. No enfoca el editor, para que no salga el teclado. */
 function abrirFuncion(ruta, funcion) {
   abrirScript(ruta);
   mostrarVista("script");
-  const alto = parseFloat(getComputedStyle(codigo).lineHeight);
-  codigo.scrollTop = (lineaDe(archivos[ruta], funcion) - 2) * alto;
+  editor.irALinea(lineaDe(archivos[ruta], funcion));
 }
 $("archivo").addEventListener("change", (e) => abrirScript(e.target.value));
 $("borrar-script").append(icono("Remove"));
@@ -142,26 +166,6 @@ $("borrar-script").addEventListener("click", async () => {
   const ruta = abierto;
   if (!await confirmar(`Borrar ${ruta}`, avisosDeBorrado(archivos, ruta), "Borrar")) return;
   cambiarArchivos(() => borrarArchivo(archivos, ruta));
-});
-
-// iOS cambia " ' y -- por comillas y rayas tipográficas, que GDScript no entiende.
-const TIPOGRAFICOS = { "“": '"', "”": '"', "„": '"', "‘": "'", "’": "'", "—": "--" };
-
-function enderezarComillas() {
-  const cambiar = (t) => t.replace(/[“”„‘’—]/g, (c) => TIPOGRAFICOS[c]);
-  const { value, selectionStart, selectionEnd } = codigo;
-  const nuevo = cambiar(value);
-  if (nuevo === value) return;
-  codigo.value = nuevo;
-  codigo.setSelectionRange(
-    cambiar(value.slice(0, selectionStart)).length,
-    cambiar(value.slice(0, selectionEnd)).length);
-}
-
-codigo.addEventListener("input", (e) => {
-  if (!e.isComposing) enderezarComillas();
-  archivos[abierto] = codigo.value;
-  guardarProyecto();
 });
 
 // ---------- Play y Stop ----------
@@ -195,7 +199,7 @@ function iniciar(proyecto, alRecibir) {
   boton("salida").classList.remove("con-errores");
   estado("Cargando…");
   mostrarJuego(true);
-  vista.cerrar(); // Dos motores a la vez gastarían el doble de memoria.
+  cerrarMotores();
   juego = ejecutar($("juego"), empaquetar(proyecto, (texto) => escribir("[app] " + texto, "error")), (tipo, dato) => {
     if (tipo === "error" && esRuidoDeCierre(dato)) return;
     if (tipo === "salida" || tipo === "error") escribir(dato, tipo);
@@ -347,6 +351,10 @@ function ajustarAlTeclado() {
   }
 }
 window.visualViewport?.addEventListener("resize", ajustarAlTeclado);
+// Con el teclado abierto, iOS a veces desplaza la página entera al escribir.
+window.visualViewport?.addEventListener("scroll", () => {
+  if (document.body.matches(".teclado.programando") && visualViewport.offsetTop) scrollTo(0, 0);
+});
 addEventListener("focusout", () => setTimeout(ajustarAlTeclado, 0));
 
 // ---------- Franja inferior de iOS ----------
@@ -403,6 +411,7 @@ async function empezar() {
       archivos = archivosIniciales(await leer("script"));
     }
     archivos = actualizarProyecto(archivos);
+    editor.ponerLetra(await leer("letra") ?? 16);
     for (const [clave, informe] of Object.entries(INFORMES)) {
       const ultimo = await leer(clave);
       if (ultimo) escribir(informe(ultimo));
@@ -415,6 +424,7 @@ async function empezar() {
     return;
   }
   doc = crearDocumento(archivos, principalDe(archivos), guardarProyecto);
+  revisor = crearRevisor(archivos, (ruta, errores) => { if (ruta === abierto) editor.marcar(errores); });
   const animador = crearAnimador(doc); // Antes que las vistas: cuando ellas se dibujen, ya estará al día.
   recursos = crearVistaArchivos(archivos, guardarProyecto, cambiarArchivos, sinVista);
   inspector = crearVistaInspector($("vista-inspector"), doc, archivos, recursos.elegir, {

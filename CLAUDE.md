@@ -20,9 +20,10 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    Vista 3D táctil (ver, elegir, mover, rotar, escalar, cuadrícula): hecha.
 6. Señales: hecho. Animaciones fotograma a fotograma (`AnimatedSprite2D`): hecho. `AnimationPlayer`,
    con una línea de tiempo en Vista: hecho.
-7. SIGUIENTE: programar cómodo desde el móvil (colores, autocompletado, botones de símbolos y de funciones enteras),
-   y en ⋮ la documentación de Godot y el modo IA de Google, con una forma de pasarle un script o una escena.
-   El uso principal serán prototipos para practicar mecánicas. Después, tilemaps.
+7. Programar cómodo desde el móvil, porque el uso principal serán prototipos para practicar mecánicas. Editor con colores,
+   teclas de símbolos, zoom con los dedos y errores en rojo: hecho. SIGUIENTE: autocompletado y botón de funciones enteras;
+   luego, en ⋮, la documentación de Godot y el modo IA de Google, con una forma de copiar un script o una escena para pegarlo ahí.
+   Después, tilemaps.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -60,6 +61,13 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Inspector: `js/vista_inspector.js` dibuja, `js/propiedades.js` dice qué propiedades hay
   (y lee los `@export`), `js/campos.js` crea el campo de cada tipo, `js/valores.js` convierte
   valores y texto, y `js/control.js` traduce posición y anclas de los Control a `offset_*`.
+- Editor de scripts: `js/editor.js` pone un `textarea` con las letras transparentes encima del mismo texto en colores
+  (`js/gdscript.js`), para conservar el cursor y la lupa de iOS. Las dos capas tienen que medir lo mismo: misma letra, renglón
+  en píxeles enteros y los 3 px que iOS añade a los campos. Se desplaza la caja que las contiene, no el `textarea`.
+  Deshacer es propio. La letra puede bajar de 16 px porque el `viewport` lleva `maximum-scale=1`.
+- Errores en rojo: `js/revisor.js` abre un motor sin pantalla mientras se ve la pestaña Script, y `datos/revisor.gd` le pide a Godot
+  que analice el script abierto, sin ejecutar el juego. Los textos del proyecto se le escriben en cada revisión; si cambian los
+  `class_name`, los recursos o `project.godot`, hay que abrir otro, porque solo los lee al arrancar.
 - Señales: `js/vista_senales.js` es el apartado del Inspector y `js/senales.js` lee de los scripts las
   señales y las funciones. Una conexión está en el nodo que la envía y apunta al nodo que la recibe, no a su
   ruta (`conexiones`, en `js/tscn.js`). Godot no avisa si falta la función; la app sí.
@@ -102,7 +110,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Cachés y base de datos llevan el prefijo `phonegodot`: el origen se comparte con los
   demás repositorios del usuario.
 - Sin hilos ni SharedArrayBuffer: GitHub Pages no permite COOP/COEP.
-- Los campos de texto, a 16 px como mínimo (si no, Safari amplía la página), y respeta
+- Los campos de texto, a 16 px como mínimo (si no, Safari amplía la página; el del editor es la excepción), y respeta
   las zonas seguras del iPhone.
 - Con la app instalada, iOS no dibuja en los últimos ~59 px de la pantalla: usa `height: 100%`,
   nunca `100vh`, o se cortan las pestañas (ver `medirFranja` en `js/app.js`).

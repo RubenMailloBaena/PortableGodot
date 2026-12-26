@@ -88,7 +88,7 @@ func _process(delta: float) -> void:
 
 /** Lista de clases globales (class_name), que en el PC mantiene el editor de Godot.
  *  Sin ella, un script no puede usar las clases definidas en otro. */
-function cacheDeClases(archivos) {
+export function cacheDeClases(archivos) {
   const lista = [];
   for (const [ruta, texto] of Object.entries(archivos)) {
     const nombre = ruta.endsWith(".gd") && texto.match(/^class_name\s+(\w+)/m)?.[1];
