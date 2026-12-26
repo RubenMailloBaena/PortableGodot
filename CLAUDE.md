@@ -22,8 +22,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    con una línea de tiempo en Vista: hecho.
 7. Programar cómodo desde el móvil, porque el uso principal serán prototipos para practicar mecánicas. Editor con colores,
    teclas de símbolos, zoom con los dedos y errores en rojo: hecho. Autocompletado y botón de funciones enteras: hecho.
-   SIGUIENTE: en ⋮, la documentación de Godot y el modo IA de Google, con una forma de copiar un script o una escena para pegarlo ahí.
-   Después, tilemaps.
+   Documentación de Godot y Modo IA de Google, en ⋮: hecho. SIGUIENTE: tilemaps.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -67,8 +66,12 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   Deshacer es propio. La letra puede bajar de 16 px porque el `viewport` lleva `maximum-scale=1`.
 - Autocompletado: `js/completar.js` deduce de qué tipo es lo que hay antes del cursor y dice qué se puede poner (y qué datos
   pide la función que se está llamando), leyendo solo el texto de los scripts y las escenas, sin motor. Si no sabe el tipo, sugiere
-  lo más corriente. Lo dibuja `js/editor.js` en una franja fija sobre las teclas, que comparte con el error. El botón ƒ pone las
-  funciones y los bloques de `js/plantillas.js`; al cambiar una, comprueba que Godot la acepta.
+  lo más corriente. Lo dibuja `js/editor.js` en una franja fija sobre las teclas, que comparte con el error. El botón ƒ cambia
+  esa franja por las dos filas de botones de `js/plantillas.js` (lo básico y lo ya programado; lo más usado, primero, y un color por
+  tipo); al cambiar una plantilla, comprueba que Godot la acepta.
+- Documentación (⋮): `documentacion`, en `js/completar.js`, da la página en español y el punto exacto de lo que hay en el cursor.
+- Modo IA (⋮): `js/modo_ia.js` redacta la pregunta con el script, la escena o los errores y la copia para pegarla en `google.com/ai`,
+  porque Google no deja enviarla desde fuera. Su cuadro admite 30 000 letras.
 - Errores en rojo: `js/revisor.js` abre un motor sin pantalla mientras se ve la pestaña Script, y `datos/revisor.gd` le pide a Godot
   que analice el script abierto, sin ejecutar el juego. Los textos del proyecto se le escriben en cada revisión; si cambian los
   `class_name`, los recursos o `project.godot`, hay que abrir otro, porque solo los lee al arrancar.

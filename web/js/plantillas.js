@@ -2,83 +2,76 @@
 import { limpiar, sangriaDe } from "./gdscript.js";
 
 /* Cada una puede tener:
+ *   tipo      el de su color: control, funcion, declaracion, movimiento o accion
  *   arriba    líneas para el principio del script, si no están ya
  *   funcion   [nombre, datos], y cuerpo: se crea la función o, si ya existe, se le añade el cuerpo
  *   bloque    líneas que van donde está el cursor
  *   elegir    el trozo que queda elegido, para escribir encima
  *   necesita  clase de la que tiene que ser el nodo */
 const MOVER = ["const VELOCIDAD := 300.0"];
-const PLANTILLAS = {
-  "Funciones": [
-    { nombre: "Al empezar", detalle: "_ready", funcion: ["_ready", ""], cuerpo: ["pass"] },
-    { nombre: "En cada fotograma", detalle: "_process", funcion: ["_process", "delta: float"], cuerpo: ["pass"] },
-    { nombre: "En cada paso de la física", detalle: "_physics_process", funcion: ["_physics_process", "delta: float"], cuerpo: ["pass"] },
-    { nombre: "Al tocar la pantalla", detalle: "_input", funcion: ["_input", "event: InputEvent"],
-      cuerpo: ["if event is InputEventScreenTouch and event.pressed:", "    print(event.position)"], elegir: "print(event.position)" },
-    { nombre: "Dibujar", detalle: "_draw", necesita: "CanvasItem", funcion: ["_draw", ""], cuerpo: ["draw_circle(Vector2.ZERO, 50.0, Color.ORANGE)"] },
-    { nombre: "Una función mía", detalle: "func", funcion: ["mi_funcion", ""], cuerpo: ["pass"], elegir: "mi_funcion" },
-  ],
-  "Movimiento": [
-    { nombre: "Ir hacia el dedo", detalle: "Sin física", necesita: "Node2D", arriba: MOVER, funcion: ["_process", "delta: float"], cuerpo: [
-      "if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): # Un dedo cuenta como el ratón.",
-      "    global_position = global_position.move_toward(get_global_mouse_position(), VELOCIDAD * delta)"] },
-    { nombre: "Visto desde arriba", detalle: "En todas direcciones, con choques", necesita: "CharacterBody2D", arriba: MOVER, funcion: ["_physics_process", "_delta: float"], cuerpo: [
-      'var direccion := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")',
-      "if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): # Hacia el dedo.",
-      "    var camino := get_global_mouse_position() - global_position",
-      "    direccion = camino.normalized() if camino.length() > 10.0 else Vector2.ZERO",
-      "velocity = direccion * VELOCIDAD",
-      "move_and_slide()"] },
-    { nombre: "Plataformas", detalle: "Andar y saltar", necesita: "CharacterBody2D", arriba: [...MOVER, "const SALTO := -600.0"], funcion: ["_physics_process", "delta: float"], cuerpo: [
-      'var direccion := Input.get_axis("ui_left", "ui_right")',
-      'var saltar := Input.is_action_just_pressed("ui_accept")',
-      "if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): # Anda hacia el dedo, y salta si está por encima.",
-      "    var camino := get_global_mouse_position() - global_position",
-      "    direccion = signf(camino.x) if absf(camino.x) > 20.0 else 0.0",
-      "    saltar = camino.y < -150.0",
-      "if not is_on_floor():",
-      "    velocity += get_gravity() * delta",
-      "elif saltar:",
-      "    velocity.y = SALTO",
-      "velocity.x = direccion * VELOCIDAD",
-      "move_and_slide()"] },
-    { nombre: "En 3D", detalle: "Andar por el suelo", necesita: "CharacterBody3D", arriba: ["const VELOCIDAD := 5.0"], funcion: ["_physics_process", "delta: float"], cuerpo: [
-      'var direccion := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")',
-      "if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): # Desde el centro de la pantalla hacia el dedo.",
-      "    direccion = (get_viewport().get_mouse_position() - get_viewport().get_visible_rect().size / 2.0).normalized()",
-      "velocity.x = direccion.x * VELOCIDAD",
-      "velocity.z = direccion.y * VELOCIDAD",
-      "if not is_on_floor():",
-      "    velocity += get_gravity() * delta",
-      "move_and_slide()"] },
-  ],
-  "Donde está el cursor": [
-    { nombre: "Si…", detalle: "if", bloque: ["if condicion:", "    pass"], elegir: "condicion" },
-    { nombre: "Si… y si no…", detalle: "if, else", bloque: ["if condicion:", "    pass", "else:", "    pass"], elegir: "condicion" },
-    { nombre: "Repetir varias veces", detalle: "for, range", bloque: ["for i in range(10):", "    pass"], elegir: "10" },
-    { nombre: "Por cada cosa de una lista", detalle: "for", bloque: ["for cosa in lista:", "    pass"], elegir: "lista" },
-    { nombre: "Mientras…", detalle: "while", bloque: ["while condicion:", "    pass"], elegir: "condicion" },
-    { nombre: "Según lo que valga", detalle: "match", bloque: ["match valor:", "    1:", "        pass", "    _:", "        pass"], elegir: "valor" },
-    { nombre: "Esperar un segundo", detalle: "await", bloque: ["await get_tree().create_timer(1.0).timeout"], elegir: "1.0" },
-    { nombre: "Animar una propiedad", detalle: "Tween", bloque: ["var tween := create_tween()", 'tween.tween_property(self, "position", Vector2(100, 100), 0.5)'], elegir: "Vector2(100, 100)" },
-    { nombre: "Crear una copia de una escena", detalle: "La escena se elige en el Inspector", arriba: ["@export var escena: PackedScene"],
-      bloque: ["var copia := escena.instantiate()", "copia.position = Vector2(100, 100)", "add_child(copia)"], elegir: "Vector2(100, 100)" },
-    { nombre: "Número al azar", detalle: "randf_range", bloque: ["var azar := randf_range(0.0, 100.0)"], elegir: "0.0, 100.0" },
-    { nombre: "Borrar este nodo", detalle: "queue_free", bloque: ["queue_free()"] },
-    { nombre: "Volver a empezar la escena", detalle: "reload_current_scene", bloque: ["get_tree().reload_current_scene()"] },
-  ],
-  "Al principio del script": [
-    { nombre: "Variable que sale en el Inspector", detalle: "@export", arriba: ["@export var velocidad := 300.0"], elegir: "velocidad" },
-    { nombre: "Señal mía", detalle: "signal", arriba: ["signal cambiado(valor: int)"], elegir: "cambiado" },
-  ],
-};
+// Las dos filas de botones: lo básico, con su nombre en GDScript, y lo que ya viene programado. En cada una, lo más usado va primero.
+const PLANTILLAS = [[
+  { nombre: "if", tipo: "control", bloque: ["if condicion:", "    pass"], elegir: "condicion" },
+  { nombre: "func", tipo: "funcion", funcion: ["mi_funcion", ""], cuerpo: ["pass"], elegir: "mi_funcion" },
+  { nombre: "for", tipo: "control", bloque: ["for i in range(10):", "    pass"], elegir: "10" },
+  { nombre: "for each", tipo: "control", bloque: ["for cosa in lista:", "    pass"], elegir: "lista" },
+  { nombre: "_process", tipo: "funcion", funcion: ["_process", "delta: float"], cuerpo: ["pass"] },
+  { nombre: "_ready", tipo: "funcion", funcion: ["_ready", ""], cuerpo: ["pass"] },
+  { nombre: "if else", tipo: "control", bloque: ["if condicion:", "    pass", "else:", "    pass"], elegir: "condicion" },
+  { nombre: "@export", tipo: "declaracion", arriba: ["@export var velocidad := 300.0"], elegir: "velocidad" },
+  { nombre: "_physics_process", tipo: "funcion", funcion: ["_physics_process", "delta: float"], cuerpo: ["pass"] },
+  { nombre: "_input", tipo: "funcion", funcion: ["_input", "event: InputEvent"],
+    cuerpo: ["if event is InputEventScreenTouch and event.pressed:", "    print(event.position)"], elegir: "print(event.position)" },
+  { nombre: "signal", tipo: "declaracion", arriba: ["signal cambiado(valor: int)"], elegir: "cambiado" },
+  { nombre: "match", tipo: "control", bloque: ["match valor:", "    1:", "        pass", "    _:", "        pass"], elegir: "valor" },
+  { nombre: "while", tipo: "control", bloque: ["while condicion:", "    pass"], elegir: "condicion" },
+  { nombre: "_draw", tipo: "funcion", necesita: "CanvasItem", funcion: ["_draw", ""], cuerpo: ["draw_circle(Vector2.ZERO, 50.0, Color.ORANGE)"] },
+], [
+  { nombre: "Plataformas", tipo: "movimiento", necesita: "CharacterBody2D", arriba: [...MOVER, "const SALTO := -600.0"], funcion: ["_physics_process", "delta: float"], cuerpo: [
+    'var direccion := Input.get_axis("ui_left", "ui_right")',
+    'var saltar := Input.is_action_just_pressed("ui_accept")',
+    "if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): # Anda hacia el dedo, y salta si está por encima.",
+    "    var camino := get_global_mouse_position() - global_position",
+    "    direccion = signf(camino.x) if absf(camino.x) > 20.0 else 0.0",
+    "    saltar = camino.y < -150.0",
+    "if not is_on_floor():",
+    "    velocity += get_gravity() * delta",
+    "elif saltar:",
+    "    velocity.y = SALTO",
+    "velocity.x = direccion * VELOCIDAD",
+    "move_and_slide()"] },
+  { nombre: "Desde arriba", tipo: "movimiento", necesita: "CharacterBody2D", arriba: MOVER, funcion: ["_physics_process", "_delta: float"], cuerpo: [
+    'var direccion := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")',
+    "if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): # Hacia el dedo.",
+    "    var camino := get_global_mouse_position() - global_position",
+    "    direccion = camino.normalized() if camino.length() > 10.0 else Vector2.ZERO",
+    "velocity = direccion * VELOCIDAD",
+    "move_and_slide()"] },
+  { nombre: "Andar en 3D", tipo: "movimiento", necesita: "CharacterBody3D", arriba: ["const VELOCIDAD := 5.0"], funcion: ["_physics_process", "delta: float"], cuerpo: [
+    'var direccion := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")',
+    "if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): # Desde el centro de la pantalla hacia el dedo.",
+    "    direccion = (get_viewport().get_mouse_position() - get_viewport().get_visible_rect().size / 2.0).normalized()",
+    "velocity.x = direccion.x * VELOCIDAD",
+    "velocity.z = direccion.y * VELOCIDAD",
+    "if not is_on_floor():",
+    "    velocity += get_gravity() * delta",
+    "move_and_slide()"] },
+  { nombre: "Ir al dedo", tipo: "movimiento", necesita: "Node2D", arriba: MOVER, funcion: ["_process", "delta: float"], cuerpo: [
+    "if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): # Un dedo cuenta como el ratón.",
+    "    global_position = global_position.move_toward(get_global_mouse_position(), VELOCIDAD * delta)"] },
+  // La escena que se copia se elige en el Inspector.
+  { nombre: "Crear escena", tipo: "accion", arriba: ["@export var escena: PackedScene"],
+    bloque: ["var copia := escena.instantiate()", "copia.position = Vector2(100, 100)", "add_child(copia)"], elegir: "Vector2(100, 100)" },
+  { nombre: "Esperar", tipo: "accion", bloque: ["await get_tree().create_timer(1.0).timeout"], elegir: "1.0" },
+  { nombre: "Animar", tipo: "accion", bloque: ["var tween := create_tween()", 'tween.tween_property(self, "position", Vector2(100, 100), 0.5)'], elegir: "Vector2(100, 100)" },
+  { nombre: "Al azar", tipo: "accion", bloque: ["var azar := randf_range(0.0, 100.0)"], elegir: "0.0, 100.0" },
+  { nombre: "Borrar nodo", tipo: "accion", bloque: ["queue_free()"] },
+  { nombre: "Reiniciar", tipo: "accion", bloque: ["get_tree().reload_current_scene()"] },
+]];
 
-/** [[apartado, [{ nombre, detalle, motivo, plantilla }]]]. `motivo`: por qué no se puede usar, o "".
+/** Las dos filas, sin lo que no vale para ese nodo.
  *  @param {(clase: string) => boolean} hereda del nodo que lleva el script */
-export const plantillasPara = (hereda) => Object.entries(PLANTILLAS).map(([titulo, lista]) => [titulo, lista.map((plantilla) => ({
-  nombre: plantilla.nombre, detalle: plantilla.detalle, plantilla,
-  motivo: !plantilla.necesita || hereda(plantilla.necesita) ? "" : `Es para un ${plantilla.necesita}`,
-}))]);
+export const plantillasPara = (hereda) => PLANTILLAS.map((fila) => fila.filter(({ necesita }) => !necesita || hereda(necesita)));
 
 const nombreDe = (linea) => linea.match(/\b(?:var|const|signal)\s+([\p{L}_][\p{L}\p{N}_]*)/u)[1];
 

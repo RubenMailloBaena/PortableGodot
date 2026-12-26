@@ -45,9 +45,10 @@ export function conEtiqueta(campo, etiqueta, valor) {
     elemento("span", { className: "etiqueta", textContent: etiqueta }), campo.elemento);
 }
 
-/** Fila de una lista: icono, texto y acción. */
-export const fila = (nombreIcono, texto, accion) =>
-  elemento("button", { onclick: accion }, icono(nombreIcono), elemento("span", { textContent: texto }));
+/** Fila de una lista: icono, texto, acción y, si hace falta, una explicación debajo. */
+export const fila = (nombreIcono, texto, accion, detalle) =>
+  elemento("button", { onclick: accion }, icono(nombreIcono),
+    elemento("span", {}, texto, ...(detalle ? [elemento("small", { textContent: detalle })] : [])));
 
 /** Pide un texto. Devuelve null si se cierra sin aceptar. */
 export function pedirTexto(titulo, valor, boton) {

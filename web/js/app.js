@@ -3,13 +3,14 @@ import { crearAnimador } from "./animador.js";
 import { borrarArchivo, guionesDe, principalDe } from "./archivos.js";
 import { icono } from "./clases.js";
 import { crearDocumento } from "./documento.js";
-import { cargarDatos, crearAyudante } from "./completar.js";
+import { cargarDatos, crearAyudante, paginaDeClase } from "./completar.js";
 import { crearEditor } from "./editor.js";
 import { ejecutar } from "./ejecutor.js";
 import { abrirHoja, confirmar, elemento, fila } from "./hojas.js";
 import { MB_POR_TEXTURA, MAXIMO, SCRIPT_MEMORIA } from "./memoria.js";
 import { crearPanel } from "./panel.js";
 import { actualizarProyecto, archivosIniciales, empaquetar } from "./proyecto.js";
+import { abrirModoIA } from "./modo_ia.js";
 import { describirPaso, informe3D, PASOS, SCRIPT_3D } from "./prueba3d.js";
 import { crearRevisor } from "./revisor.js";
 import { crearVista } from "./vista.js";
@@ -329,10 +330,22 @@ async function test3D() {
 let conexion = ""; // Estado del uso sin conexión.
 
 $("menu").append(icono("GuiTabMenuHl"));
+/** De qué trata la documentación que se va a abrir: de lo que hay en el cursor del script o del nodo elegido. */
+const queDocumentar = () => (vistaActual === "script" && abierto && conDatos
+  ? crearAyudante(archivos, abierto).documentacion(archivos[abierto], editor.cursor) : paginaDeClase(doc.elegido.tipo));
+const abrirDocumentacion = (pagina) => window.open(`https://docs.godotengine.org/es/4.x/${pagina}`, "_blank", "noopener");
+const preguntar = () => abrirModoIA({
+  archivos, guion: abierto, escena: doc.ruta,
+  errores: [...editor.errores.map((e) => `${abierto}, ${e}`), ...panel.errores],
+});
+
 $("menu").addEventListener("click", () => {
+  const { titulo, pagina } = queDocumentar();
   const cerrar = abrirHoja("PhoneGodot", [
     elemento("p", { textContent: conexion }),
     elemento("div", { className: "lista" },
+      fila("Help", "Documentación", () => { cerrar(); abrirDocumentacion(pagina); }, titulo),
+      fila("HelpSearch", "Modo IA de Google", () => { cerrar(); preguntar(); }, "Con tu script, tu escena o los errores"),
       fila("ImageTexture", "Imágenes", () => { cerrar(); recursos.abrir("Texture2D"); }),
       fila("AudioStreamPlayer", "Sonidos", () => { cerrar(); recursos.abrir("AudioStream"); }),
       fila("MeshInstance3D", "Modelos 3D", () => { cerrar(); recursos.abrir("PackedScene"); }),

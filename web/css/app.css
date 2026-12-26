@@ -204,9 +204,6 @@ textarea:focus { outline: 2px solid var(--acento); outline-offset: -2px; }
 
 /* ---------- Editor ---------- */
 #editor { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-.zona { flex: 1; min-height: 0; position: relative; display: flex; }
-.plantillas { position: absolute; inset: 0; z-index: 2; box-shadow: inset 0 0 0 1px var(--acento); }
-.plantillas button { min-height: 46px; }
 .caja {
   flex: 1; min-height: 0; overflow: auto; border-radius: 10px; background: var(--hueco); overscroll-behavior: contain;
   touch-action: pan-x pan-y; /* Pellizcar cambia la letra, no la página. */
@@ -259,8 +256,19 @@ textarea:focus { outline: 2px solid var(--acento); outline-offset: -2px; }
 body:not(.programando) .ayuda:has(.fallos[hidden]), body:not(.programando) .abrir-plantillas { display: none; }
 .abrir-plantillas { flex: 0 0 42px; min-height: 0; font: italic 600 22px Georgia, serif; }
 .abrir-plantillas[aria-pressed=true] { background: var(--elegido); box-shadow: inset 0 0 0 2px var(--acento); }
-.sugerencias { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-.sugerencias::-webkit-scrollbar, .firma::-webkit-scrollbar { display: none; }
+.ayuda:has(.plantillas:not([hidden])) { height: 88px; }
+.plantillas { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.botones, .sugerencias { flex: 1; min-width: 0; min-height: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.botones button {
+  flex: none; min-height: 0; padding: 0 13px; font: 600 15px var(--mono); touch-action: pan-x;
+  color: var(--color); background: color-mix(in srgb, var(--color) 20%, var(--hueco)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color) 45%, transparent);
+}
+.de-control { --color: #ff8ccc; }
+.de-funcion { --color: #66c0ff; }
+.de-declaracion { --color: #ffb373; }
+.de-movimiento { --color: #7ddb72; }
+.de-accion { --color: #ffe07a; }
+.botones::-webkit-scrollbar, .sugerencias::-webkit-scrollbar, .firma::-webkit-scrollbar { display: none; }
 .sugerencias button {
   flex: none; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 0; padding: 0 12px;
   background: var(--hueco); font: 15px/1.2 var(--mono); touch-action: pan-x;
@@ -397,6 +405,8 @@ button.clave[aria-pressed=true] { opacity: 1; background: var(--elegido); }
 /* ---------- Sprite Frames ---------- */
 .desplazable { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
 .desplazable > * { flex: none; }
+.desplazable > textarea { font: 16px/1.4 system-ui, sans-serif; }
+.oculto { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; }
 .desplazable .fila button { padding: 6px; }
 .desplazable .propiedad { padding: 4px 0; border: 0; min-height: 0; }
 .desplazable .propiedad input, .desplazable .propiedad select { background: var(--hueco); }

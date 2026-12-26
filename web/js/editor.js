@@ -45,9 +45,9 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   const firma = elemento("div", { className: "firma", hidden: true });
   const bPlantillas = elemento("button", { className: "abrir-plantillas", textContent: "ƒ", onclick: () => abrirPlantillas(plantillas.hidden) });
   bPlantillas.setAttribute("aria-label", "Funciones y bloques");
-  const plantillas = elemento("div", { className: "lista plantillas", hidden: true });
-  const ayuda = elemento("div", { className: "ayuda" }, bPlantillas, sugerencias, firma, fallos);
-  contenedor.replaceChildren(elemento("div", { className: "zona" }, caja, plantillas), ayuda, teclas);
+  const plantillas = elemento("div", { className: "plantillas", hidden: true });
+  const ayuda = elemento("div", { className: "ayuda" }, bPlantillas, plantillas, sugerencias, firma, fallos);
+  contenedor.replaceChildren(caja, ayuda, teclas);
 
   // ---------- Dibujo ----------
 
@@ -86,7 +86,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
       for (const linea of capa.querySelectorAll(".mal")) if (!malas.has([...capa.children].indexOf(linea))) linea.className = "";
       for (const n of malas) if (capa.children[n]) capa.children[n].className = "mal";
     }
-    fallos.hidden = !marcas.length || !sugerencias.hidden || !firma.hidden;
+    fallos.hidden = !marcas.length || !plantillas.hidden || !sugerencias.hidden || !firma.hidden;
     if (!marcas.length) return;
     const cursor = lineaDelCursor();
     const actual = marcas.find((m) => m.linea === cursor) ?? marcas[0];
@@ -215,7 +215,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
     bDeshacer.disabled = ahora === 0;
     bRehacer.disabled = ahora === historial.length - 1;
     alCambiar(codigo.value);
-    ayudar();
+    abrirPlantillas(false);
   }
 
   // ---------- Sugerencias ----------
@@ -225,7 +225,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   function ayudar() {
     const cursor = codigo.selectionEnd;
     const sinElegir = cursor === codigo.selectionStart && document.body.classList.contains("programando");
-    const quien = sinElegir && ayudante();
+    const quien = sinElegir && plantillas.hidden && ayudante();
     const escribiendo = escrito?.cursor === cursor && escrito.texto === codigo.value;
     const { desde, lista = [] } = quien && escribiendo && quien.sugerir(codigo.value, cursor, sangriaDe(codigo.value)) || {};
     sugerencias.hidden = !lista.length;
@@ -257,22 +257,20 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
 
   // ---------- Funciones y bloques enteros ----------
 
+  /** Sus botones ocupan el sitio de las sugerencias hasta que se toca uno o se escribe algo. */
   function abrirPlantillas(si) {
     plantillas.hidden = !si;
     bPlantillas.setAttribute("aria-pressed", si);
-    if (!si) return;
-    const quien = ayudante();
-    plantillas.replaceChildren(...plantillasPara((c) => Boolean(quien?.hereda(c))).flatMap(([titulo, lista]) => [
-      elemento("h3", { textContent: titulo }),
-      ...lista.map(({ nombre, detalle, motivo, plantilla }) => elemento("button", { disabled: Boolean(motivo), onclick: () => {
-        abrirPlantillas(false);
-        const { texto, inicio, fin } = aplicar(plantilla, codigo.value, codigo.selectionEnd);
-        reemplazar(0, codigo.value.length, texto, inicio, fin);
-      } }, elemento("span", {}, nombre, elemento("small", { textContent: motivo || detalle })))),
-    ]));
-    plantillas.scrollTop = 0;
+    if (si) {
+      const quien = ayudante();
+      plantillas.replaceChildren(...plantillasPara((c) => Boolean(quien?.hereda(c))).map((fila) => elemento("div", { className: "botones" },
+        ...fila.map((plantilla) => elemento("button", { textContent: plantilla.nombre, className: `de-${plantilla.tipo}`, onclick: () => {
+          const { texto, inicio, fin } = aplicar(plantilla, codigo.value, codigo.selectionEnd);
+          reemplazar(0, codigo.value.length, texto, inicio, fin);
+        } })))));
+    }
+    ayudar();
   }
-  plantillas.addEventListener("mousedown", (e) => e.preventDefault());
   ayuda.addEventListener("mousedown", (e) => e.preventDefault());
 
   /** Cambia el trozo entre dos posiciones y deja el cursor, o la selección, donde se diga. */
@@ -459,9 +457,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   codigo.addEventListener("focus", () => document.body.classList.add("programando"));
   codigo.addEventListener("blur", () => {
     document.body.classList.remove("programando");
-    abrirPlantillas(false);
-    sugerencias.hidden = firma.hidden = true;
-    pintarMarcas();
+    abrirPlantillas(false); // De paso, quita las sugerencias.
   });
   // Al abrirse el teclado queda menos sitio.
   new ResizeObserver(() => { if (document.activeElement === codigo) verCursor(); }).observe(caja);
@@ -485,6 +481,9 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
     },
     irALinea,
     ponerLetra,
+    get cursor() { return codigo.selectionEnd; },
+    /** Los errores que se están señalando. */
+    get errores() { return marcas.map(({ linea, texto }) => `Línea ${linea + 1}: ${texto}`); },
     /** Señala los errores: { linea (desde 0), texto }. */
     marcar(errores) {
       marcas = errores;

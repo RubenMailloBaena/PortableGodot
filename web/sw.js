@@ -48,6 +48,7 @@ const APP = [
   "js/imagenes.js",
   "js/memoria.js",
   "js/modelos.js",
+  "js/modo_ia.js",
   "js/panel.js",
   "js/pck.js",
   "js/plantillas.js",

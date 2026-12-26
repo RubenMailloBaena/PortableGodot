@@ -31,6 +31,10 @@ export function crearPanel(elemento) {
         setTimeout(volcar, 50);
       }
     },
+    /** Los errores que hay a la vista, sin repetir. */
+    get errores() {
+      return [...new Set([...elemento.querySelectorAll(".error")].map((linea) => linea.textContent))];
+    },
     limpiar() {
       pendientes = [];
       elemento.replaceChildren();

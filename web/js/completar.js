@@ -15,7 +15,12 @@ const NOMBRE = "[\\p{L}_][\\p{L}\\p{N}_]*";
 const MAXIMO = 40; // Sugerencias.
 
 let G = null; // Lo que sabe de Godot: datos/autocompletado.json (herramientas/generar_autocompletado.py).
-export const cargarDatos = async () => { G ??= await leerDatos("datos/autocompletado.json"); };
+export const cargarDatos = async () => {
+  if (G) return;
+  const datos = await leerDatos("datos/autocompletado.json");
+  for (const tabla of [datos.clases, datos.basicos]) Object.setPrototypeOf(tabla, null); // "constructor" no es una clase de Godot.
+  G = datos;
+};
 
 const FUNCIONES_PROPIAS = ["range(n: int)Array[int]", "preload(ruta: String)Resource", "load(ruta: String)Resource", "len(var: Variant)int",
   "is_instance_of(value: Variant, type: Variant)bool", "char(code: int)String", "ord(char: String)int", "print_debug(...)", "print_stack()"];
@@ -131,6 +136,32 @@ function leerEscena(archivos, ruta) {
   }
   return escenas.get(ruta).raiz;
 }
+
+// ---------- Documentación ----------
+
+const ancla = (...partes) => partes.join("-").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+/** La página de una clase, o de algo suyo: { titulo, pagina }. */
+const paginaDe = (clase, nombre = "", tipo = "") => ({
+  titulo: nombre ? `${clase.replace(/^@.*/, "")}.${nombre}`.replace(/^\./, "") : clase,
+  pagina: `classes/class_${clase.toLowerCase()}.html${tipo ? `#${ancla("class", clase.replace("@", ""), tipo, nombre.replace(/^_/, ""))}` : ""}`,
+});
+export const paginaDeClase = (clase) => paginaDe(clase);
+
+/** Dónde está explicado un miembro: en la clase o en una de las que hereda. */
+function paginaDeMiembro(clase, nombre) {
+  const esta = (lista, fin) => lista?.some((x) => x === nombre || x.startsWith(nombre + fin));
+  for (let c = clase; c; c = G.clases[c]?.p) {
+    const d = G.clases[c] ?? G.basicos[c] ?? {};
+    const tipo = esta(d.f, "(") || esta(d.e, "(") ? "method" : esta(d.v, "(") ? "private-method" : esta(d.m, ":") ? "property"
+      : esta(d.s, "(") ? "signal" : esta(d.c, ":") ? "constant" : "";
+    if (tipo) return paginaDe(c, nombre, tipo);
+    if (d.n?.includes(nombre)) return paginaDe(c);
+  }
+  return null;
+}
+const DEL_LENGUAJE = { if: "if-else-elif", elif: "if-else-elif", else: "if-else-elif", for: "for", while: "while", match: "match", func: "functions",
+  return: "functions", var: "variables", const: "constants", enum: "enums", signal: "signals", await: "awaiting-signals-or-coroutines", class: "inner-classes",
+  class_name: "classes", extends: "inheritance", super: "inheritance", self: "self", static: "static-functions", as: "casting", assert: "assert-keyword" };
 
 /**
  * Prepara el autocompletado de un script.
@@ -485,6 +516,40 @@ export function crearAyudante(archivos, ruta) {
       const prefijo = linea.match(/[\p{L}_][\p{L}\p{N}_]*$/u)?.[0];
       if (!prefijo || /\d$/.test(linea.slice(0, -prefijo.length))) return null;
       return listo(prefijo, delAmbito(ambito), { sinLlamar: ESPERA_FUNCION.test(linea) });
+    },
+
+    /** La página de la documentación sobre lo que hay en el cursor o, si no hay nada, sobre la clase del script. */
+    documentacion(texto, cursor) {
+      const delScript = paginaDe(G.clases[claseBase()] ? claseBase() : "Node");
+      const fin = cursor + texto.slice(cursor).match(/^[\p{L}\p{N}_]*/u)[0].length;
+      const linea = texto.slice(texto.lastIndexOf("\n", cursor - 1) + 1, fin);
+      const nombre = linea.match(new RegExp(`${NOMBRE}$`, "u"))?.[0];
+      const antes = linea.slice(0, linea.length - (nombre?.length ?? 0));
+      if (!nombre || dentroDeTexto(antes)) return delScript;
+      if (antes.endsWith("@")) return paginaDe("@GDScript", nombre, "annotation");
+      const ambito = ambitoEn(texto, cursor);
+      /** La clase de Godot que hay detrás de un tipo. */
+      const claseDe = (tipo) => {
+        const t = tipoEscrito(tipo.replace(/^=(?!enum)/, ""));
+        const clase = t.startsWith("escena:") ? "PackedScene" : t.startsWith("res:") ? claseBase(t.slice(4)) : t.replace(/\[.*/, "");
+        return G.clases[clase] || G.basicos[clase] ? clase : "";
+      };
+      if (antes.endsWith(".")) {
+        const clase = claseDe(cadena(expresionFinal(antes.slice(0, -1)), ambito).tipo);
+        const propio = clase && claseDe(cadena(expresionFinal(linea), ambito).tipo);
+        return clase ? paginaDeMiembro(clase, nombre) ?? paginaDe(propio || clase) : delScript;
+      }
+      if (/[$%/"]$/.test(antes)) return paginaDe(claseDe(cadena(expresionFinal(linea), ambito).tipo) || "Node");
+      const suyo = [...ambito.locales, ...leerGuion(archivos, ruta).miembros].find((m) => m.nombre === nombre && nombre[0] !== "_");
+      if (suyo?.clase === "funcion") return delScript;
+      const global = !suyo && (paginaDeMiembro(claseBase(), nombre)
+        ?? (G.clases[nombre] || G.basicos[nombre] ? paginaDe(nombre) : null)
+        ?? (G.funciones.some((f) => f.startsWith(`${nombre}(`)) ? paginaDe("@GlobalScope", nombre, "method") : null)
+        ?? (FUNCIONES_PROPIAS.some((f) => f.startsWith(`${nombre}(`)) ? paginaDe("@GDScript", nombre, "method") : null)
+        ?? (G.constantes.includes(nombre) ? paginaDe("@GlobalScope", nombre, "constant") : null)
+        ?? (Object.hasOwn(DEL_LENGUAJE, nombre) ? { titulo: nombre, pagina: `tutorials/scripting/gdscript/gdscript_basics.html#${DEL_LENGUAJE[nombre]}` } : null));
+      const clase = claseDe(variable(nombre, ambito).tipo); // Algo mío: la clase de lo que contiene.
+      return global || (clase ? paginaDe(clase) : delScript);
     },
 
     /** La función que se está llamando en el cursor: { nombre, datos: ["a: int"], indice, tipo }, o null. */
