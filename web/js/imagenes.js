@@ -15,15 +15,25 @@ export const comoBlob = (ruta, bytes) => new Blob([bytes], { type: TIPOS[extensi
 /** Memoria de una imagen dentro del juego: 4 bytes por píxel. */
 export const megas = (ancho, alto) => ancho * alto * 4 / 2 ** 20;
 
-/** Blob → <img> ya cargada. Falla si el navegador no sabe leerla. */
+/** Falla si la promesa tarda demasiado: nada puede dejar Play esperando para siempre. */
+const conLimite = (promesa, segundos) => Promise.race([promesa,
+  new Promise((_, fallar) => { setTimeout(() => fallar(new Error("tarda demasiado")), segundos * 1000); })]);
+
+/** Blob → <img> ya cargada. Falla si el navegador no sabe leerla.
+ *  Sin img.decode(): hay versiones de Safari en las que a veces no contesta nunca. */
 export async function abrirImagen(blob) {
   const img = new Image();
-  img.src = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(blob);
   try {
-    await img.decode();
+    await conLimite(new Promise((resolver, fallar) => {
+      img.onload = resolver;
+      img.onerror = () => fallar(new Error("formato no admitido"));
+      img.src = url;
+    }), 15);
   } finally {
-    URL.revokeObjectURL(img.src);
+    URL.revokeObjectURL(url);
   }
+  if (!img.naturalWidth) throw new Error("no tiene tamaño");
   return img;
 }
 
@@ -39,7 +49,7 @@ function dibujar(img, ancho, alto) {
 const aBytes = async (blob) => new Uint8Array(await blob.arrayBuffer());
 
 async function codificar(canvas, tipo) {
-  const blob = await new Promise((resolver) => canvas.toBlob(resolver, tipo, 0.9));
+  const blob = await conLimite(new Promise((resolver) => canvas.toBlob(resolver, tipo, 0.9)), 15);
   canvas.width = canvas.height = 0; // En iOS, la memoria de un canvas tarda en soltarse.
   return aBytes(blob);
 }
@@ -143,16 +153,25 @@ function puedeSerTransparente(png) {
   return false;
 }
 
-async function crearTextura(ruta, bytes) {
+let sinCompresor = false; // Si CompressionStream falla una vez, no se vuelve a esperar por él.
+
+async function crearTextura(ruta, bytes, avisar) {
   const esPng = extension(ruta) === "png";
   const img = await abrirImagen(comoBlob(ruta, bytes));
   const [ancho, alto] = [img.naturalWidth, img.naturalHeight];
-  let png = bytes;
+  let png = esPng ? bytes : null;
   if (!esPng || puedeSerTransparente(bytes)) {
     const canvas = dibujar(img, ancho, alto);
     const pixeles = canvas.getContext("2d").getImageData(0, 0, ancho, alto);
-    if (extenderBordes(pixeles)) png = await escribirPng(pixeles);
-    else if (!esPng) png = await codificar(canvas, "image/png");
+    if (extenderBordes(pixeles) && !sinCompresor) {
+      try {
+        png = await conLimite(escribirPng(pixeles), 5);
+      } catch (e) {
+        sinCompresor = true;
+        avisar(`Las imágenes pueden verse con un borde oscuro: no se han podido comprimir (${e?.message ?? e})`);
+      }
+    }
+    png ??= await codificar(canvas, "image/png");
     canvas.width = canvas.height = 0;
   }
   const RGBA8 = 5;
@@ -165,15 +184,15 @@ async function crearTextura(ruta, bytes) {
 const preparadas = new WeakMap(); // bytes → textura, para no repetirlo en cada Play.
 
 /** Lo que va en el .pck en lugar de las imágenes.
- *  @param {(texto: string) => void} alFallar recibe un aviso por cada imagen que no se puede leer */
+ *  @param {(texto: string) => void} alFallar recibe un aviso por cada problema */
 export async function texturasDe(archivos, alFallar) {
   const salida = {};
   for (const [i, ruta] of imagenesDe(archivos).entries()) { // De una en una, por la memoria.
     const bytes = archivos[ruta];
     try {
-      if (!preparadas.has(bytes)) preparadas.set(bytes, await crearTextura(ruta, bytes));
-    } catch {
-      alFallar(`No se puede leer la imagen ${ruta}`);
+      if (!preparadas.has(bytes)) preparadas.set(bytes, await crearTextura(ruta, bytes, alFallar));
+    } catch (e) {
+      alFallar(`No se puede leer la imagen ${ruta} (${e?.message ?? e})`);
       continue;
     }
     const destino = `.godot/imported/${i}.ctex`;

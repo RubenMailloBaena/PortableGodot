@@ -14,7 +14,7 @@
 <script>
 // Página que vive dentro del iframe. La crea y la destruye js/ejecutor.js.
 //   recibe: {tipo: "arrancar", pck}, {tipo: "parar"} y {tipo: "confirmada", n}
-//   envía:  {tipo, dato} con tipo lista, arrancado, salida, error o terminado,
+//   envía:  {tipo, dato} con tipo lista, cargando, arrancado, salida, error o terminado,
 //           y en los tests textura, paso, medida, agotado o completado
 let terminado = false;
 const enviar = (tipo, dato) => parent.postMessage({ tipo, dato }, location.origin);
@@ -40,6 +40,7 @@ function terminar() {
 }
 
 async function arrancar(pck) {
+  enviar("cargando");
   const faltan = Engine.getMissingFeatures({ threads: false });
   if (faltan.length) throw new Error("El navegador no admite: " + faltan.join(", "));
   motor = new Engine({

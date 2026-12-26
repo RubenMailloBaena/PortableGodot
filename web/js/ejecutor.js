@@ -1,6 +1,8 @@
 // Ejecuta un .pck en un iframe nuevo y lo destruye al parar, para que el
 // navegador pueda recuperar la memoria del motor.
 
+const ESPERA = 20000; // Milisegundos sin arrancar antes de avisar.
+
 /**
  * @param {HTMLElement} contenedor dónde se inserta el iframe
  * @param {ArrayBuffer | Promise<ArrayBuffer>} pck
@@ -17,14 +19,35 @@ export function ejecutar(contenedor, pck, alRecibir) {
   const fin = new Promise((resolver) => { avisarFin = resolver; });
   let parada = null;
 
+  // Si no arranca, que se sepa en qué paso se ha quedado.
+  let paso = "preparar el proyecto";
+  let motorListo = false;
+  let preparado = null;
+  const vigilante = setTimeout(() => alRecibir("error",
+    `[app] El juego no arranca. Se ha quedado en: ${paso}${motorListo ? "" : " (y falta cargar la página del motor)"}.`), ESPERA);
+
+  function entregar() {
+    if (!motorListo || !preparado || !marco.contentWindow) return;
+    paso = "entregar el proyecto al motor";
+    // Se transfiere el búfer en vez de copiarlo.
+    marco.contentWindow.postMessage({ tipo: "arrancar", pck: preparado }, location.origin, [preparado]);
+    preparado = null;
+  }
+  Promise.resolve(pck).then((listo) => { preparado = listo; entregar(); }, (e) => {
+    clearTimeout(vigilante);
+    alRecibir("error", "[app] No se ha podido preparar el juego: " + (e?.message ?? e));
+  });
+
   function recibir(e) {
     if (e.source !== marco.contentWindow || e.origin !== location.origin) return;
     const { tipo, dato } = e.data;
     if (tipo === "lista") {
-      // Se transfiere el búfer en vez de copiarlo. Si ya se ha parado, no hay ventana.
-      Promise.resolve(pck).then(
-        (listo) => marco.contentWindow?.postMessage({ tipo: "arrancar", pck: listo }, location.origin, [listo]),
-        (e) => alRecibir("error", "[app] No se ha podido preparar el juego: " + (e?.message ?? e)));
+      motorListo = true;
+      entregar();
+    } else if (tipo === "cargando") {
+      paso = "cargar el motor";
+    } else if (tipo === "arrancado") {
+      clearTimeout(vigilante);
     } else if (tipo === "terminado") {
       avisarFin();
     }
@@ -41,11 +64,13 @@ export function ejecutar(contenedor, pck, alRecibir) {
     /** Cierra al momento, sin que el motor se despida. Vale aunque el iframe esté oculto,
      *  cuando el motor no recibe fotogramas y no podría contestar. */
     cerrar() {
+      clearTimeout(vigilante);
       removeEventListener("message", recibir);
       marco.contentWindow?.terminar?.(); // Suelta la memoria gráfica.
       marco.remove();
     },
     parar() {
+      clearTimeout(vigilante);
       parada ??= (async () => {
         enviar({ tipo: "parar" });
         // Como mucho 1,5 s: si el juego no contesta, se elimina igualmente.
