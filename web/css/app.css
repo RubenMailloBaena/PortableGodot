@@ -225,6 +225,14 @@ dialog .titulo button { flex: 0 0 auto; padding: 0 16px; }
 dialog form { display: flex; gap: 8px; }
 dialog form button { flex: 0 0 auto; padding: 0 16px; }
 dialog p { margin: 0; color: var(--tenue); }
+.copia { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
+.copia button { flex: none; }
+.copia ol { margin: 0; padding-left: 22px; line-height: 1.5; }
+.copia li { margin-bottom: 8px; }
+.copia a { color: var(--acento); }
+dialog form.conexion { flex-direction: column; }
+.conexion label { display: flex; flex-direction: column; gap: 4px; color: var(--tenue); }
+dialog p.error { color: var(--error); }
 .lista { min-height: 0; overflow: auto; border-radius: 10px; background: var(--hueco); }
 .lista h3 { margin: 0; padding: 12px 12px 6px; font-size: 13px; color: var(--tenue); }
 .lista button {

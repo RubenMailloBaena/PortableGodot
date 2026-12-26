@@ -85,3 +85,38 @@ export function renombrarEscena(archivos, ruta, nueva) {
   archivos[nueva] = archivos[ruta];
   delete archivos[ruta];
 }
+
+// ---------- Proyectos que vienen de fuera ----------
+
+/** Archivos que la app entiende. Los demás se quedan en GitHub. */
+export const esDelProyecto = (ruta) =>
+  ruta === "project.godot" || (/\.(tscn|gd)$/.test(ruta) && !ruta.split("/").some((p) => p.startsWith(".")));
+
+/** Adapta un proyecto guardado con el editor de Godot y comprueba que se puede abrir.
+ *  Devuelve { proyecto, problemas: frases }. */
+export function prepararRecuperado(archivos) {
+  const proyecto = Object.fromEntries(Object.entries(archivos).map(([r, t]) => [r, t.replaceAll("\r\n", "\n")]));
+  const problemas = [];
+  // El editor nombra la escena principal por su uid.
+  const uid = proyecto[PROYECTO].match(/^run\/main_scene="(uid:.*)"$/m)?.[1];
+  if (uid) {
+    const ruta = escenasDe(proyecto).find((r) => proyecto[r].match(/^\[gd_scene[^\]]*\]/)?.[0].includes(`uid="${uid}"`));
+    if (ruta) proyecto[PROYECTO] = proyecto[PROYECTO].replace(`"${uid}"`, () => `"res://${ruta}"`);
+  }
+  if (!proyecto[principalDe(proyecto)]) problemas.push("El proyecto no tiene escena principal.");
+  for (const r of escenasDe(proyecto)) {
+    try {
+      abrirEscena(proyecto, r);
+    } catch (e) {
+      problemas.push(`${r}: ${e.message}.`);
+    }
+  }
+  return { proyecto, problemas };
+}
+
+/** Tamaño de la pantalla del juego. Si no está escrito, es el que usa Godot. */
+export function pantallaDe(archivos) {
+  const leer = (nombre, defecto) =>
+    Number(archivos[PROYECTO].match(new RegExp(`^window/size/viewport_${nombre}=(\\d+)$`, "m"))?.[1] ?? defecto);
+  return { ancho: leer("width", 1152), alto: leer("height", 648) };
+}

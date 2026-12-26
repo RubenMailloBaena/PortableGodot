@@ -1,13 +1,13 @@
 // Pestaña 2D: la escena dibujada por el propio motor, sin ejecutar los scripts.
 // El motor corre en un iframe con datos/visor.gd; los gestos se atienden aquí.
-import { abrirEscena, dependencias } from "./archivos.js";
+import { abrirEscena, dependencias, pantallaDe } from "./archivos.js";
 import { hereda, icono } from "./clases.js";
 import * as control from "./control.js";
 import { ejecutar } from "./ejecutor.js";
 import { buscarRuta, padreDe, rutaDe } from "./escena.js";
 import { botonIcono, elemento } from "./hojas.js";
 import { heredado, ordenar } from "./propiedades.js";
-import { empaquetarVisor, PANTALLA } from "./proyecto.js";
+import { empaquetarVisor } from "./proyecto.js";
 import { escribirTscn } from "./tscn.js";
 import { escribirValor, leerValor, sonIguales, T } from "./valores.js";
 
@@ -84,7 +84,7 @@ export function crearVista2D(contenedor, doc, archivos) {
     const guion = await (await fetch("datos/visor.gd")).text();
     if (mio !== turno) return;
     let fallo = "";
-    motor = ejecutar(lienzo, empaquetarVisor(guion), (tipo, dato) => {
+    motor = ejecutar(lienzo, empaquetarVisor(guion, pantallaDe(archivos)), (tipo, dato) => {
       if (tipo === "visor") {
         lista = true;
         if (!encuadre) encajar();
@@ -170,8 +170,9 @@ export function crearVista2D(contenedor, doc, archivos) {
 
   function encajar() {
     const { clientWidth: ancho, clientHeight: alto } = lienzo;
-    const z = Math.min((ancho - 24) / PANTALLA.ancho, (alto - 24) / PANTALLA.alto);
-    encuadre = { z, x: (ancho - PANTALLA.ancho * z) / 2, y: (alto - PANTALLA.alto * z) / 2 };
+    const pantalla = pantallaDe(archivos);
+    const z = Math.min((ancho - 24) / pantalla.ancho, (alto - 24) / pantalla.alto);
+    encuadre = { z, x: (ancho - pantalla.ancho * z) / 2, y: (alto - pantalla.alto * z) / 2 };
   }
 
   function encuadrar() {

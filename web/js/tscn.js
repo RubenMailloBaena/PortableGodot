@@ -8,6 +8,10 @@
 //
 // Un nodo que es una copia de otra escena lleva además { instancia, base, guion }: la ruta
 // de esa escena y las propiedades y el script que toma de ella. Su tipo también sale de allí.
+//
+// Lo que la app no usa pero Godot escribe se conserva: los demás atributos de cada nodo, como
+// sus grupos, en `otros`, y el uid de la escena en la raíz. Lo que no se sabría conservar es
+// un error: mejor no abrir una escena que estropearla.
 
 export const comillas = (t) => `"${t.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 export const sinComillas = (t) => t.slice(1, -1).replace(/\\(.)/gs, "$1");
@@ -73,13 +77,18 @@ export function leerTscn(texto, original) {
     for (const [clave, valor] of Object.entries(props)) {
       const id = valor.match(/^SubResource\("(.+)"\)$/)?.[1];
       if (id) props[clave] = propios[id];
+      else if (/\b(Ext|Sub)Resource\(/.test(valor.replace(/"(?:[^"\\]|\\.)*"/gs, '""'))) {
+        throw new Error(`usa un recurso que aún no se admite (${clave})`);
+      }
     }
     return props;
   };
   let raiz = null;
+  let uid;
   for (const { tipo, atributos, props } of secciones(texto)) {
-    if (tipo === "gd_scene") continue;
-    if (tipo === "ext_resource") {
+    if (tipo === "gd_scene") {
+      uid = atributos.uid;
+    } else if (tipo === "ext_resource") {
       recursos[sinComillas(atributos.id)] = sinComillas(atributos.path).replace("res://", "");
     } else if (tipo === "sub_resource") {
       propios[sinComillas(atributos.id)] = { tipo: sinComillas(atributos.type), props: enlazar(props) };
@@ -88,8 +97,9 @@ export function leerTscn(texto, original) {
       const externo = (valor) => recursos[valor?.match(/^ExtResource\("(.+)"\)$/)?.[1]];
       const instancia = externo(atributos.instance);
       const nombre = sinComillas(atributos.name);
+      if (script && !externo(script)) throw new Error(`el script del nodo ${nombre} no está en un archivo aparte, y eso aún no se admite`);
       if (!instancia && !atributos.type) {
-        throw new Error(`El nodo ${nombre} cambia algo de dentro de otra escena, y eso aún no se admite`);
+        throw new Error(`el nodo ${nombre} cambia algo de dentro de otra escena, y eso aún no se admite`);
       }
       const nodo = {
         nombre,
@@ -98,12 +108,15 @@ export function leerTscn(texto, original) {
         props: enlazar(resto),
         hijos: [],
       };
+      const { name, type, parent, instance, ...otros } = atributos;
+      if (Object.keys(otros).length) nodo.otros = otros;
       if (instancia) {
         const { tipo, base, guion } = original(instancia);
         Object.assign(nodo, { tipo, instancia, base, guion });
       }
       if (!atributos.parent) {
         raiz = nodo;
+        if (uid) raiz.uid = uid;
       } else {
         const ruta = sinComillas(atributos.parent);
         const padre = ruta === "." ? raiz : ruta.split("/").reduce(
@@ -112,7 +125,7 @@ export function leerTscn(texto, original) {
         padre.hijos.push(nodo);
       }
     } else {
-      throw new Error(`Escena .tscn con una sección que aún no se admite: ${tipo}`);
+      throw new Error(`tiene una sección que aún no se admite (${tipo})`);
     }
   }
   if (!raiz) throw new Error("La escena no tiene ningún nodo");
@@ -146,6 +159,7 @@ export function escribirTscn(raiz, carpeta = "res://") {
     if (!nodo.instancia) nodos += ` type=${comillas(nodo.tipo)}`;
     if (padre !== null) nodos += ` parent=${comillas(padre)}`;
     if (nodo.instancia) nodos += ` instance=${externo("PackedScene", nodo.instancia)}`;
+    for (const [clave, valor] of Object.entries(nodo.otros ?? {})) nodos += ` ${clave}=${valor}`;
     nodos += "]\n";
     if (nodo.script) nodos += `script = ${externo("Script", nodo.script)}\n`;
     nodos += escribirProps(nodo.props);
@@ -154,5 +168,5 @@ export function escribirTscn(raiz, carpeta = "res://") {
   };
   visitar(raiz, null);
   const recursos = externos.map((linea, i) => `${linea} id="${i + 1}"]\n`).join("");
-  return `[gd_scene format=3]\n${recursos && "\n" + recursos}${subrecursos}${nodos}`;
+  return `[gd_scene format=3${raiz.uid ? ` uid=${raiz.uid}` : ""}]\n${recursos && "\n" + recursos}${subrecursos}${nodos}`;
 }

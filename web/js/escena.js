@@ -52,6 +52,7 @@ export function quitar(raiz, nodo) {
 export function duplicar(raiz, nodo) {
   const padre = padreDe(raiz, nodo);
   const copia = structuredClone(nodo);
+  for (const { nodo: n } of recorrer(copia)) delete n.otros?.unique_id; // Godot le dará otro.
   anadir(padre, copia, padre.hijos.indexOf(nodo) + 1);
   return copia;
 }

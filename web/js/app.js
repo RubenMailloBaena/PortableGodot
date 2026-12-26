@@ -8,6 +8,7 @@ import { MB_POR_TEXTURA, MAXIMO, SCRIPT_MEMORIA } from "./memoria.js";
 import { crearPanel } from "./panel.js";
 import { actualizarProyecto, archivosIniciales, empaquetar } from "./proyecto.js";
 import { crearVista2D } from "./vista_2d.js";
+import { abrirCopia } from "./vista_copia.js";
 import { avisosDeBorrado, crearVistaEscena } from "./vista_escena.js";
 import { crearVistaInspector } from "./vista_inspector.js";
 
@@ -79,6 +80,16 @@ function guardarProyecto() {
     }
   })();
   return guardando;
+}
+
+/** Cambia el proyecto entero por otro. El objeto `archivos` es siempre el mismo, porque
+ *  lo comparten todas las vistas. */
+async function sustituirProyecto(nuevos) {
+  for (const ruta of Object.keys(archivos)) delete archivos[ruta];
+  Object.assign(archivos, nuevos);
+  await guardarProyecto();
+  doc.reabrir(principalDe(archivos));
+  abrirScript(guionesDe(archivos)[0] ?? null);
 }
 
 // ---------- Editor de scripts ----------
@@ -242,6 +253,7 @@ $("menu").addEventListener("click", () => {
   const cerrar = abrirHoja("PhoneGodot", [
     elemento("p", { textContent: conexion }),
     elemento("div", { className: "lista" },
+      fila("Save", "Copia en GitHub", () => { cerrar(); abrirCopia(archivos, sustituirProyecto); }),
       fila("GPUParticles2D", "Test de memoria", () => { cerrar(); testDeMemoria(); })),
   ]);
 });

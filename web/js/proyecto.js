@@ -4,9 +4,6 @@ import { crearPck } from "./pck.js";
 
 const ESCENA = "principal.tscn";
 
-/** Tamaño de la pantalla del juego. */
-export const PANTALLA = { ancho: 720, alto: 1280 };
-
 const PROJECT_GODOT = `config_version=5
 
 [application]
@@ -17,8 +14,8 @@ config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [display]
 
-window/size/viewport_width=${PANTALLA.ancho}
-window/size/viewport_height=${PANTALLA.alto}
+window/size/viewport_width=720
+window/size/viewport_height=1280
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
@@ -104,8 +101,9 @@ export const empaquetar = (archivos) => crearPck({
 });
 
 /** El visor de la pestaña 2D: un proyecto aparte que solo contiene su script. */
-export const empaquetarVisor = (guion) => crearPck({
-  "project.godot": PROJECT_GODOT.replace(ESCENA, "visor.tscn").replace('aspect="expand"', 'aspect="ignore"') +
+export const empaquetarVisor = (guion, { ancho, alto }) => crearPck({
+  "project.godot": PROJECT_GODOT.replace(ESCENA, "visor.tscn").replace('aspect="expand"', 'aspect="ignore"')
+    .replace("width=720", `width=${ancho}`).replace("height=1280", `height=${alto}`) +
     '\n[audio]\n\ndriver/driver="Dummy"\n', // Sin sonido.
   ".godot/global_script_class_cache.cfg": cacheDeClases({}),
   "visor.tscn": ESCENA_INICIAL.replace("principal.gd", "visor.gd").replace('type="Node2D"', 'type="Node"'),

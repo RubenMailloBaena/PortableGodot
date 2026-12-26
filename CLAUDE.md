@@ -13,9 +13,9 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    1024×1024 (1040-1300 MB) antes de cerrarse. Presupuesto prudente: 300-400 MB por juego.
 2. Árbol de nodos, varios scripts e inspector de propiedades: hecho.
 3. Vista 2D táctil (elegir, mover, rotar, escalar, tiradores de tamaño, cuadrícula): hecha.
-4. Varias escenas y copias de unas dentro de otras: hecho. SIGUIENTE: copia en GitHub con una
-   clave de acceso limitada a un repositorio (la API admite CORS; iniciar sesión con OAuth, no).
-5. Imágenes y sonidos (incierto:
+4. Varias escenas y copias de unas dentro de otras: hecho. Copia en GitHub con una clave de acceso
+   limitada a un repositorio (la API admite CORS; iniciar sesión con OAuth, no): hecha.
+5. SIGUIENTE: imágenes y sonidos (incierto:
    importar es tarea del editor de Godot, que aquí no está). 6. Señales, animaciones, tilemaps.
 
 ## Cómo funciona
@@ -27,6 +27,12 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   operaciones de `js/escena.js`) e Inspector. `js/hojas.js`, los diálogos.
 - `js/archivos.js`: escena principal, usos, renombrar y borrar. Un nodo que es copia de otra
   escena lleva `{ instancia, base, guion }`; lo que no guarda sale de `base` (`heredado`).
+- Copia en GitHub: `js/github.js` habla con la API (un commit por copia; no toca los archivos
+  que no son del proyecto) y `js/vista_copia.js` es la hoja. `conocidos` son los identificadores
+  de la última vez que móvil y GitHub coincidieron: si allí hay otros, es un conflicto. La
+  clave está sin cifrar en IndexedDB: nunca en Salida, en el proyecto ni en los commits.
+- Un proyecto recuperado puede venir del editor: `prepararRecuperado` lo adapta, y lo que no
+  se sepa conservar se rechaza sin cambiar nada (`leerTscn` lanza un error).
 - Inspector: `js/vista_inspector.js` dibuja, `js/propiedades.js` dice qué propiedades hay
   (y lee los `@export`), `js/campos.js` crea el campo de cada tipo, `js/valores.js` convierte
   valores y texto, y `js/control.js` traduce posición y anclas de los Control a `offset_*`.

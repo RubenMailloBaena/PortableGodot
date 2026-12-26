@@ -65,7 +65,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
 
   function duplicarEscena() {
     const ruta = proyecto.rutaLibre(archivos, doc.ruta.replace(/(_\d+)?\.tscn$/, ""), ".tscn");
-    archivos[ruta] = archivos[doc.ruta];
+    archivos[ruta] = archivos[doc.ruta].replace(/^(\[gd_scene[^\]]*?) uid="[^"]*"/, "$1"); // Es de la original.
     guardar();
     doc.abrir(ruta);
   }
