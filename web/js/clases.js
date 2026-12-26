@@ -24,13 +24,17 @@ export const HABITUALES = ["Node2D", "Sprite2D", "AnimatedSprite2D", "CharacterB
   "RigidBody2D", "Area2D", "CollisionShape2D", "Camera2D", "TileMapLayer", "Label", "Button",
   "CanvasLayer", "ColorRect", "Timer", "AudioStreamPlayer", "AnimationPlayer", "Node"];
 
-/** Imagen con el icono de un nodo (o de su clase padre) o de la interfaz. */
-export function icono(nombre) {
+export function svgDe(nombre) {
   let c = nombre;
   while (c && !iconos[c]) c = clases[c]?.[0];
+  return iconos[c || "Node"];
+}
+
+/** Imagen con el icono de un nodo (o de su clase padre) o de la interfaz. */
+export function icono(nombre) {
   const img = document.createElement("img");
   img.className = "icono";
   img.alt = "";
-  img.src = "data:image/svg+xml," + encodeURIComponent(iconos[c || "Node"]);
+  img.src = "data:image/svg+xml," + encodeURIComponent(svgDe(nombre));
   return img;
 }

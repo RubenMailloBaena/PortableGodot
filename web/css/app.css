@@ -94,10 +94,10 @@ main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; 
 }
 .rehacer .icono { transform: scaleX(-1); }
 
-/* ---------- Vista 2D ---------- */
+/* ---------- Vista ---------- */
 .lienzo { flex: 1; min-height: 0; position: relative; border-radius: 10px; overflow: hidden; background: var(--hueco); }
 .lienzo iframe { width: 100%; height: 100%; border: 0; display: block; }
-/* Por encima del iframe: el motor solo dibuja, los dedos se atienden en js/vista_2d.js. */
+/* Por encima del iframe: el motor solo dibuja, los dedos se atienden en js/vista.js. */
 .herramientas { display: flex; gap: 6px; }
 .herramientas button {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
@@ -114,6 +114,14 @@ main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; 
   text-align: center; background: var(--hueco); color: var(--tenue);
 }
 .aviso button { flex: none; padding: 0 20px; }
+.nota {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; margin: 0; padding: 8px 12px; pointer-events: none;
+  text-align: center; font-size: 13px; color: var(--tenue); background: #20242cbf;
+}
+.nota:empty { display: none; }
+.selector { position: absolute; top: 8px; left: 8px; z-index: 3; display: flex; border-radius: 10px; overflow: hidden; }
+.selector button { flex: none; width: 48px; min-height: 40px; padding: 0; border-radius: 0; color: var(--tenue); }
+.selector button[aria-pressed=true] { background: var(--elegido); color: var(--acento); }
 
 /* ---------- Inspector ---------- */
 .cabecera { display: flex; gap: 6px; align-items: center; }

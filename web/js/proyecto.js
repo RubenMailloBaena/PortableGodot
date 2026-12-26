@@ -107,13 +107,20 @@ export const empaquetar = async (archivos, alFallar) => crearPck({
   ...await importar(archivos, alFallar),
 });
 
-/** El visor de la pestaña 2D: un proyecto aparte con su script y las imágenes del usuario. */
-export const empaquetarVisor = async (guion, { ancho, alto }, archivos, alFallar) => crearPck({
-  "project.godot": PROJECT_GODOT.replace(ESCENA, "visor.tscn").replace('aspect="expand"', 'aspect="ignore"')
-    .replace("width=720", `width=${ancho}`).replace("height=1280", `height=${alto}`) +
-    '\n[audio]\n\ndriver/driver="Dummy"\n', // Sin sonido.
-  ".godot/global_script_class_cache.cfg": cacheDeClases({}),
-  "visor.tscn": ESCENA_INICIAL.replace("principal.gd", "visor.gd").replace('type="Node2D"', 'type="Node"'),
-  "visor.gd": guion,
-  ...await importar(archivos, alFallar, true),
-});
+/** El visor de la pestaña Vista: un proyecto aparte con sus scripts y los recursos del usuario.
+ *  @param {"2D" | "3D"} vista
+ *  @param {string} comun visor.gd
+ *  @param {string} guion el de esa vista, que hereda de él */
+export async function empaquetarVisor(vista, comun, guion, { ancho, alto }, archivos, alFallar) {
+  const proyecto = PROJECT_GODOT.replace(ESCENA, "visor.tscn").replace("width=720", `width=${ancho}`).replace("height=1280", `height=${alto}`)
+    // En 2D, la pantalla del juego se estira hasta llenar el canvas; en 3D, un píxel es un píxel.
+    .replace('aspect="expand"', 'aspect="ignore"').replace('mode="canvas_items"', vista === "2D" ? "$&" : 'mode="disabled"');
+  return crearPck({
+    "project.godot": `${proyecto}\n[audio]\n\ndriver/driver="Dummy"\n`, // Sin sonido.
+    ".godot/global_script_class_cache.cfg": cacheDeClases({}),
+    "visor.tscn": ESCENA_INICIAL.replace("principal.gd", "vista.gd").replace('type="Node2D"', 'type="Node"'),
+    "visor.gd": comun,
+    "vista.gd": guion,
+    ...await importar(archivos, alFallar, vista),
+  });
+}

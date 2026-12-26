@@ -8,7 +8,7 @@ import { MB_POR_TEXTURA, MAXIMO, SCRIPT_MEMORIA } from "./memoria.js";
 import { crearPanel } from "./panel.js";
 import { actualizarProyecto, archivosIniciales, empaquetar } from "./proyecto.js";
 import { describirPaso, informe3D, PASOS, SCRIPT_3D } from "./prueba3d.js";
-import { crearVista2D } from "./vista_2d.js";
+import { crearVista } from "./vista.js";
 import { crearVistaArchivos } from "./vista_archivos.js";
 import { sonidosEn } from "./sonidos.js";
 import { abrirCopia } from "./vista_copia.js";
@@ -32,26 +32,26 @@ addEventListener("unhandledrejection", (e) => escribir("[app] " + mensaje(e.reas
 
 // ---------- Pestañas ----------
 
-const VISTAS = ["escena", "2d", "inspector", "script", "salida"];
+const VISTAS = ["escena", "vista", "inspector", "script", "salida"];
 const boton = (vista) => document.querySelector(`nav [data-vista="${vista}"]`);
 let vistaActual = "escena";
 let inspector = null;
-let vista2d = null;
+let vista = null; // La pestaña Vista: la escena dibujada, en 2D o en 3D.
 let recursos = null; // Las hojas de imágenes y sonidos.
 
-function mostrarVista(vista) {
+function mostrarVista(pestana) {
   soltarCampo();
-  vistaActual = vista;
+  vistaActual = pestana;
   for (const v of VISTAS) {
-    $(`vista-${v}`).hidden = v !== vista;
+    $(`vista-${v}`).hidden = v !== pestana;
     boton(v).toggleAttribute("aria-current", false);
   }
-  boton(vista).setAttribute("aria-current", "page");
-  if (vista === "salida") boton("salida").classList.remove("con-errores");
-  if (vista === "inspector") inspector?.pintar(); // El script puede tener @export nuevos.
-  // La vista 2D es otro motor en marcha: solo existe mientras se está viendo.
-  if (vista === "2d") vista2d?.abrir();
-  else vista2d?.cerrar();
+  boton(pestana).setAttribute("aria-current", "page");
+  if (pestana === "salida") boton("salida").classList.remove("con-errores");
+  if (pestana === "inspector") inspector?.pintar(); // El script puede tener @export nuevos.
+  // La vista es otro motor en marcha: solo existe mientras se está viendo.
+  if (pestana === "vista") vista?.abrir();
+  else vista?.cerrar();
 }
 
 /** Cierra el teclado. De paso, el campo que se estaba editando guarda su valor. */
@@ -86,10 +86,10 @@ function guardarProyecto() {
   return guardando;
 }
 
-/** Hace un cambio en los archivos que afecta a las escenas. La vista 2D se vuelve a abrir,
+/** Hace un cambio en los archivos que afecta a las escenas. La vista se vuelve a abrir,
  *  porque lleva dentro las imágenes y el tamaño de la pantalla. */
 function cambiarArchivos(cambiar) {
-  vista2d.cerrar();
+  vista.cerrar();
   cambiar();
   const guardado = guardarProyecto();
   doc.reabrir(doc.ruta in archivos ? doc.ruta : principalDe(archivos));
@@ -98,13 +98,13 @@ function cambiarArchivos(cambiar) {
   return guardado;
 }
 
-/** Hace algo que abre otro motor: con la vista 2D serían dos a la vez, y mucha memoria. */
-async function sinVista2D(hacer) {
-  vista2d.cerrar();
+/** Hace algo que abre otro motor: con la vista serían dos a la vez, y mucha memoria. */
+async function sinVista(hacer) {
+  vista.cerrar();
   try {
     return await hacer();
   } finally {
-    if (vistaActual === "2d") vista2d.abrir();
+    if (vistaActual === "vista") vista.abrir();
   }
 }
 
@@ -184,7 +184,7 @@ function iniciar(proyecto, alRecibir) {
   boton("salida").classList.remove("con-errores");
   estado("Cargando…");
   mostrarJuego(true);
-  vista2d.cerrar(); // Dos motores a la vez gastarían el doble de memoria.
+  vista.cerrar(); // Dos motores a la vez gastarían el doble de memoria.
   juego = ejecutar($("juego"), empaquetar(proyecto, (texto) => escribir("[app] " + texto, "error")), (tipo, dato) => {
     if (tipo === "error" && esRuidoDeCierre(dato)) return;
     if (tipo === "salida" || tipo === "error") escribir(dato, tipo);
@@ -404,9 +404,9 @@ async function empezar() {
     return;
   }
   doc = crearDocumento(archivos, principalDe(archivos), guardarProyecto);
-  recursos = crearVistaArchivos(archivos, guardarProyecto, cambiarArchivos, sinVista2D);
+  recursos = crearVistaArchivos(archivos, guardarProyecto, cambiarArchivos, sinVista);
   inspector = crearVistaInspector($("vista-inspector"), doc, archivos, recursos.elegir);
-  vista2d = crearVista2D($("vista-2d"), doc, archivos);
+  vista = crearVista($("vista-vista"), doc, archivos);
   crearVistaEscena(doc, {
     barra: $("escenas"),
     arbol: $("arbol"),

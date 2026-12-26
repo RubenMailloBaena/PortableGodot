@@ -1,5 +1,5 @@
 // La escena abierta: el árbol, el nodo elegido y el historial para deshacer.
-// Las pestañas Escena, 2D e Inspector trabajan sobre el mismo documento.
+// Las pestañas Escena, Vista e Inspector trabajan sobre el mismo documento.
 import { abrirEscena } from "./archivos.js";
 import { buscarRuta, rutaDe } from "./escena.js";
 import { escribirTscn } from "./tscn.js";

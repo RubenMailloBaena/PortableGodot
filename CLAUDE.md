@@ -5,7 +5,7 @@ un script editado en un iPhone 15 (Safari, instalada en la pantalla de inicio).
 El usuario no tiene Mac y a veces solo tiene el móvil.
 
 ## Alcance
-Objetivo: un editor táctil lo más parecido posible a Godot para juegos 2D pequeños.
+Objetivo: un editor táctil lo más parecido posible a Godot para juegos pequeños, 2D y 3D.
 Se construye por fases y el usuario da el visto bueno a cada una: no te adelantes ni
 añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 
@@ -15,8 +15,9 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 3. Vista 2D táctil (elegir, mover, rotar, escalar, tiradores de tamaño, cuadrícula): hecha.
 4. Varias escenas y copias de unas dentro de otras: hecho. Copia en GitHub con una clave de acceso
    limitada a un repositorio (la API admite CORS; iniciar sesión con OAuth, no): hecha.
-5. Imágenes, sonidos (MP3 y WAV) y modelos `.glb`: hecha. SIGUIENTE: vista 3D táctil: en el
+5. Imágenes, sonidos (MP3 y WAV) y modelos `.glb`: hecha. En el
    iPhone el 3D aguanta unos 300 objetos a la vista con sombras, u 800 sin ellas, a 60 fps.
+   Vista 3D táctil: hecha la entrega A (ver, moverse y elegir). SIGUIENTE: B (mover, rotar, escalar, cuadrícula).
 6. Señales, animaciones, tilemaps.
 
 ## Cómo funciona
@@ -55,9 +56,13 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Inspector: `js/vista_inspector.js` dibuja, `js/propiedades.js` dice qué propiedades hay
   (y lee los `@export`), `js/campos.js` crea el campo de cada tipo, `js/valores.js` convierte
   valores y texto, y `js/control.js` traduce posición y anclas de los Control a `offset_*`.
-- Vista 2D: `js/vista_2d.js` atiende los gestos y abre un segundo motor en un iframe con
-  `datos/visor.gd`, que dibuja la escena sin scripts ni física, y calcula y aplica cada
-  arrastre; al soltar, JavaScript guarda el resultado. Se llaman por funciones en `window`. Solo existe mientras se ve la pestaña: nunca dos motores a la vez (memoria).
+- Pestaña Vista: `js/vista.js` abre un segundo motor en un iframe, que dibuja la escena sin scripts ni
+  física, y atiende los gestos. Lo propio de cada vista está en `js/vista_2d.js` y `js/vista_3d.js`, con
+  `datos/visor_2d.gd` y `datos/visor_3d.gd`, que heredan de `datos/visor.gd`. El visor calcula y aplica cada
+  arrastre; al soltar, JavaScript guarda el resultado. Se llaman por funciones en `window`. Solo existe
+  mientras se ve la pestaña: nunca dos motores a la vez (memoria).
+- Vista 3D: la cámara la lleva JavaScript; el visor traza un rayo contra los triángulos para saber qué se
+  toca. Las mallas con huesos se hornean en su postura: sus vértices no están donde dice la malla.
 - Las propiedades se guardan en el orden de Godot (`ordenar`): al cargar, el orden importa.
 - `js/tscn.js` lee y escribe escenas. Guarda el valor de cada propiedad como texto, sin
   interpretarlo; los recursos propios (formas de colisión) son `{ tipo, props }`. Deshacer funciona guardando el texto de la escena entera.
@@ -69,8 +74,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - `js/ejecutor.js` crea un iframe con `juego.html` por cada Play y lo destruye en Stop,
   para liberar memoria. Se comunican con `postMessage`.
 - `js/memoria.js`: cada textura espera a que su número esté guardado en IndexedDB.
-- `js/prueba3d.js`: Test 3D (fps con objetos, sombras, media resolución y física). Sirve para
-  decidir si el 3D merece una fase; de momento el editor es solo 2D.
+- `js/prueba3d.js`: Test 3D (fps con objetos, sombras, media resolución y física). Sirvió para
+  decidir si el 3D merecía una fase.
 - `sw.js`: todo se sirve desde la caché. La versión nueva entra al cerrar y abrir la app.
 - `web/motor/` no está en el repositorio: lo obtiene `herramientas/preparar_motor.py`
   (plantilla oficial `web_nothreads_debug`, con SHA-512 fijado). No modificar el motor.

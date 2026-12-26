@@ -1,0 +1,282 @@
+// Pestaña Vista: la escena dibujada por el propio motor, sin ejecutar los scripts.
+// El motor corre en un iframe con datos/visor.gd; los gestos se atienden aquí. Lo que cambia
+// entre 2D y 3D está en vista_2d.js y vista_3d.js, cada una con su motor: solo hay uno abierto.
+import { abrirEscena, dependencias, pantallaDe } from "./archivos.js";
+import { hereda, icono } from "./clases.js";
+import { ejecutar } from "./ejecutor.js";
+import { buscarRuta, recorrer, rutaDe } from "./escena.js";
+import { botonIcono, elemento } from "./hojas.js";
+import { empaquetarVisor } from "./proyecto.js";
+import { escribirTscn } from "./tscn.js";
+import { crearVista2D } from "./vista_2d.js";
+import { crearVista3D } from "./vista_3d.js";
+
+const ORIGEN = "vista";
+const UMBRAL = 8; // Puntos que tiene que moverse el dedo para que no sea un toque.
+const MARGEN_TOQUE = 22; // Un dedo no acierta en algo más pequeño.
+
+const sinScripts = (nodo) => ({ ...nodo, script: null, hijos: nodo.hijos.map(sinScripts) });
+
+const CARPETA = "/tmp/escena/"; // Dentro del visor: "res://" no se puede escribir.
+
+/** @param {ReturnType<import("./documento.js").crearDocumento>} doc */
+export function crearVista(contenedor, doc, archivos) {
+  let motor = null; // El iframe, mientras la pestaña está a la vista.
+  let lista = false; // Ya se le pueden pedir cosas al visor.
+  let cargada = null; // Lo que está dibujando: la escena y las que lleva dentro.
+  let cargas = 0;
+  let encuadrada = false;
+  let fallos = []; // Imágenes y modelos que no se han podido preparar.
+
+  const nombre = elemento("span");
+  const detalle = elemento("small");
+  const cabecera = elemento("div", { className: "nombre" });
+  const deshacer = botonIcono("UndoRedo", "Deshacer", doc.deshacer);
+  const rehacer = botonIcono("UndoRedo", "Rehacer", doc.rehacer, "rehacer");
+  const centrar = botonIcono("CenterView", "Centrar", () => { if (lista) modo.centrar(); });
+  const aviso = elemento("p", { className: "aviso" });
+  aviso.setAttribute("role", "status");
+  const gestos = elemento("div", { className: "gestos" });
+  const nota = elemento("p", { className: "nota" });
+  const selector = elemento("div", { className: "selector" });
+  const lienzo = elemento("div", { className: "lienzo" }, gestos, nota, aviso, selector);
+
+  /** Llama a una función pública del visor y devuelve su respuesta. */
+  function pedir(funcion, ...datos) {
+    motor.ventana.respuesta = "null"; // Algunas no responden nada.
+    motor.ventana[funcion](...datos);
+    return JSON.parse(motor.ventana.respuesta);
+  }
+
+  const comun = {
+    doc, archivos, lienzo, pedir, actualizar,
+    get lista() { return lista; },
+    get ventana() { return motor.ventana; },
+    get densidad() { return motor.ventana.devicePixelRatio; },
+    get rutaElegida() { return ruta(doc.elegido); },
+    anotar(texto) { nota.textContent = texto; },
+  };
+  /* Cada vista tiene:
+   *   barra                       sus botones, debajo del lienzo
+   *   alAbrir(), centrar()        encuadre inicial, y el del botón
+   *   antesDeCargar?(), alCargar?()
+   *   elegir(ruta)                pasa al visor el nodo elegido
+   *   porQueNo(nodo), describir(nodo)   lo que se dice de él en la cabecera
+   *   tirador(aqui)               el que hay bajo el dedo, o null
+   *   queArrastra(tirador)        qué hace un dedo al moverse, o null si mueve la vista
+   *   guardar(nodo, cambios)      pasa a la escena un arrastre
+   *   desplazar(dx, dy), pinza(antes, ahora)   mueven la vista */
+  const vistas = { "2D": crearVista2D(comun), "3D": crearVista3D(comun) };
+  let modo = vistas["2D"];
+  const preferidas = new Map(); // Escena → la vista que se ha elegido a mano.
+  for (const v of Object.keys(vistas)) {
+    selector.append(elemento("button", { textContent: v, onclick: () => {
+      preferidas.set(doc.ruta, v);
+      cerrar();
+      abrir();
+    } }));
+  }
+
+  contenedor.replaceChildren(
+    elemento("div", { className: "cabecera" }, cabecera, centrar, deshacer, rehacer), lienzo,
+    ...Object.values(vistas).map((v) => v.barra));
+
+  /** La que se ha elegido o, si no, la del primer nodo que sea de una de las dos. */
+  function vistaDe() {
+    if (preferidas.has(doc.ruta)) return preferidas.get(doc.ruta);
+    for (const { nodo } of recorrer(doc.raiz)) {
+      if (hereda(nodo.tipo, "Node3D")) return "3D";
+      if (hereda(nodo.tipo, "CanvasItem")) return "2D";
+    }
+    return "2D";
+  }
+
+  const mostrarAviso = (...contenido) => {
+    aviso.replaceChildren(...contenido);
+    aviso.hidden = !contenido.length;
+  };
+
+  // ---------- Abrir y cerrar ----------
+
+  let turno = 0; // Para no abrir si se ha cambiado de pestaña mientras se descargaba.
+
+  async function abrir() {
+    if (motor) return;
+    const mio = ++turno;
+    const cual = vistaDe();
+    modo = vistas[cual];
+    for (const v of Object.values(vistas)) v.barra.hidden = v !== modo || !v.barra.children.length;
+    for (const b of selector.children) b.setAttribute("aria-pressed", b.textContent === cual);
+    nota.textContent = "";
+    pintarCabecera();
+    mostrarAviso("Abriendo la vista…");
+    const [base, guion] = await Promise.all(["visor", `visor_${cual.toLowerCase()}`].map(async (r) => (await fetch(`datos/${r}.gd`)).text()));
+    if (mio !== turno) return;
+    let fallo = "";
+    fallos = [];
+    const pck = empaquetarVisor(cual, base, guion, pantallaDe(archivos), archivos, (texto) => fallos.push(texto));
+    motor = ejecutar(lienzo, pck, (tipo, dato) => {
+      if (tipo === "visor") {
+        lista = true;
+        mostrarAviso();
+        actualizar();
+      } else if (tipo === "agotado") {
+        cerrar();
+        mostrarAviso("El navegador ha cerrado la vista, quizá por falta de memoria.",
+          elemento("button", { textContent: "Abrir otra vez", onclick: abrir }));
+      } else if (tipo === "error" && !lista && !fallo && /^\[|ERROR/.test(dato)) {
+        fallo = dato; // Solo el primero: los demás suelen ser consecuencia suya.
+        mostrarAviso(`No se ha podido abrir la vista. ${fallo}`);
+      }
+    });
+  }
+
+  function cerrar() {
+    turno++;
+    motor?.cerrar();
+    motor = cargada = null;
+    lista = encuadrada = false;
+    dedos.clear();
+    gesto = null;
+  }
+
+  // ---------- Escena ----------
+
+  function actualizar(origen) {
+    if (contenedor.hidden) return;
+    pintarCabecera();
+    if (!lista) return;
+    const texto = JSON.stringify(Object.fromEntries([...dependencias(archivos, doc.ruta, doc.raiz)].map((r) =>
+      [CARPETA + r, escribirTscn(sinScripts(r === doc.ruta ? doc.raiz : abrirEscena(archivos, r)), CARPETA)])));
+    // Lo que se arrastra aquí ya está movido en el visor.
+    if (texto !== cargada && origen !== ORIGEN) {
+      const carpeta = CARPETA.replace("escena", `escena_${++cargas}`);
+      modo.antesDeCargar?.();
+      const bien = pedir("cargar", texto.replaceAll(CARPETA, carpeta), carpeta + doc.ruta);
+      mostrarAviso(...(bien ? [] : [`Godot no ha podido cargar la escena. ${fallos.join(". ")}`]));
+      cargada = bien ? texto : null;
+      if (!bien) return;
+      modo.alCargar?.();
+      if (!encuadrada) modo.alAbrir();
+      encuadrada = true;
+    } else {
+      if (!cargada) return; // Sigue sin poder cargarse.
+      cargada = texto;
+    }
+    modo.elegir(ruta(doc.elegido));
+  }
+  doc.alCambiar(actualizar);
+
+  const ruta = (nodo) => rutaDe(doc.raiz, nodo).join("/") || ".";
+
+  function pintarCabecera() {
+    const nodo = doc.elegido;
+    nombre.replaceChildren(nodo.nombre, detalle);
+    cabecera.replaceChildren(icono(nodo.tipo), nombre);
+    detalle.textContent = nodo === doc.raiz ? "Toca un nodo para elegirlo" : modo.porQueNo(nodo) ?? modo.describir(nodo);
+    deshacer.disabled = !doc.puedeDeshacer;
+    rehacer.disabled = !doc.puedeRehacer;
+  }
+
+  // ---------- Gestos ----------
+
+  const dedos = new Map(); // Dedo → { x, y } dentro del lienzo.
+  let ultimoToque = null; // Dónde, si desde entonces no se ha movido nada.
+  let gesto = null; // { tipo: "toque" | "arrastre" | "desplazar" | "pinza" | "nada", ... }
+
+  const lugar = (e) => {
+    const { left, top } = gestos.getBoundingClientRect();
+    return { x: e.clientX - left, y: e.clientY - top };
+  };
+
+  /** Centro y separación de los dos primeros dedos. */
+  function medirPinza() {
+    const [a, b] = [...dedos.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, separacion: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
+  }
+
+  /** Un punto del lienzo, en píxeles del canvas. */
+  const enPixeles = ({ x, y }) => [x, y].map((n) => n * comun.densidad);
+
+  function arrastrar(aqui) {
+    gesto.cambios = pedir("arrastrar", ...enPixeles(aqui));
+    detalle.textContent = gesto.cambios.texto;
+  }
+
+  /** Deja el nodo donde estaba. */
+  function cancelar() {
+    if (gesto?.tipo !== "arrastre") return;
+    pedir("cancelar");
+    pintarCabecera();
+  }
+
+  /** Pasa a la escena lo que el visor ya ha cambiado. */
+  function soltar() {
+    modo.guardar(gesto.nodo, gesto.cambios);
+    doc.cambio(ORIGEN);
+  }
+
+  function tocar(aqui) {
+    const rutas = pedir("tocar", ...enPixeles(aqui), MARGEN_TOQUE * comun.densidad);
+    // Al volver a tocar en el mismo sitio, le toca al que hay debajo del elegido.
+    const repetido = ultimoToque && Math.hypot(aqui.x - ultimoToque.x, aqui.y - ultimoToque.y) < MARGEN_TOQUE;
+    ultimoToque = aqui;
+    const siguiente = rutas[repetido ? (rutas.indexOf(ruta(doc.elegido)) + 1) % rutas.length : 0];
+    doc.elegir(siguiente ? buscarRuta(doc.raiz, siguiente.split("/")) ?? doc.raiz : doc.raiz);
+  }
+
+  gestos.addEventListener("pointerdown", (e) => {
+    if (!lista || !cargada) return;
+    e.preventDefault();
+    try { gestos.setPointerCapture(e.pointerId); } catch { /* el dedo ya no está */ }
+    dedos.set(e.pointerId, lugar(e));
+    if (dedos.size === 1) {
+      const desde = lugar(e);
+      gesto = { tipo: "toque", desde, tirador: modo.tirador(enPixeles(desde), MARGEN_TOQUE * comun.densidad) };
+    } else if (dedos.size === 2) {
+      ultimoToque = null;
+      cancelar(); // El segundo dedo convierte el arrastre en una pinza.
+      gesto = { tipo: "pinza", ...medirPinza() };
+    }
+  });
+
+  gestos.addEventListener("pointermove", (e) => {
+    if (!dedos.has(e.pointerId) || !gesto) return;
+    const aqui = lugar(e);
+    dedos.set(e.pointerId, aqui);
+    if (gesto.tipo === "toque" && Math.hypot(aqui.x - gesto.desde.x, aqui.y - gesto.desde.y) > UMBRAL) {
+      // Se cuenta desde aquí, para que no dé un salto del tamaño del umbral.
+      ultimoToque = null;
+      const que = modo.queArrastra(gesto.tirador);
+      if (que) {
+        pedir("empezar", que, ...enPixeles(aqui));
+        gesto = { tipo: "arrastre", nodo: doc.elegido };
+      } else {
+        gesto = { tipo: "desplazar", ...aqui };
+      }
+    }
+    if (gesto.tipo === "arrastre") {
+      arrastrar(aqui);
+    } else if (gesto.tipo === "desplazar") {
+      modo.desplazar(aqui.x - gesto.x, aqui.y - gesto.y);
+      Object.assign(gesto, aqui);
+    } else if (gesto.tipo === "pinza") {
+      const ahora = medirPinza();
+      modo.pinza(gesto, ahora);
+      Object.assign(gesto, ahora);
+    }
+  });
+
+  function levantar(e) {
+    if (!dedos.delete(e.pointerId) || !gesto) return;
+    if (e.type === "pointercancel") cancelar();
+    else if (gesto.tipo === "arrastre" && gesto.cambios) soltar();
+    else if (gesto.tipo === "toque") tocar(gesto.desde);
+    // Hasta que no se levanten todos los dedos no empieza otro gesto.
+    gesto = dedos.size ? { tipo: "nada" } : null;
+  }
+  gestos.addEventListener("pointerup", levantar);
+  gestos.addEventListener("pointercancel", levantar);
+
+  return { abrir, cerrar };
+}

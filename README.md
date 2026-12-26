@@ -1,7 +1,7 @@
 # PhoneGodot
 
-Editor táctil para hacer juegos 2D pequeños con Godot 4.8 desde el iPhone, en
-construcción. De momento tiene varias escenas, árbol de nodos, imágenes, sonidos, modelos 3D, vista 2D, inspector, scripts, Play, salida de
+Editor táctil para hacer juegos 2D y 3D pequeños con Godot 4.8 desde el iPhone, en
+construcción. De momento tiene varias escenas, árbol de nodos, imágenes, sonidos, modelos 3D, vista 2D y 3D, inspector, scripts, Play, salida de
 errores y copia en GitHub.
 Es una PWA estática, sin backend. Proyecto personal, sin relación oficial con Godot Engine.
 

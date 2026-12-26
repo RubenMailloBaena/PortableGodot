@@ -32,9 +32,9 @@ export const muestra = (archivos, ruta) =>
  * @param {Record<string, string | Uint8Array>} archivos
  * @param {() => void} guardar
  * @param {(cambiar: () => void) => void} cambiarArchivos hace un cambio que afecta a las escenas
- * @param {(hacer: () => Promise<any>) => Promise<any>} sinVista2D hace algo que necesita el motor para él solo
+ * @param {(hacer: () => Promise<any>) => Promise<any>} sinVista hace algo que necesita el motor para él solo
  */
-export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista2D) {
+export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista) {
   /** Fila con miniatura, nombre y tamaño. */
   function filaDeImagen(ruta, accion, alMedir) {
     const datos = elemento("small");
@@ -124,7 +124,7 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista2
     decir("Preparando con Godot… Puede tardar unos segundos.");
     const leidos = [];
     for (const archivo of elegidos) leidos.push(new Uint8Array(await archivo.arrayBuffer()));
-    const resultados = await sinVista2D(() => convertirModelos(leidos));
+    const resultados = await sinVista(() => convertirModelos(leidos));
     const nuevos = [];
     const fallos = [];
     for (const [i, { error }] of resultados.entries()) {
@@ -235,7 +235,7 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista2
     const datos = elemento("p", { textContent: "Leyendo…" });
     const animaciones = elemento("p");
     const cerrar = abrirHoja(ruta, [datos, animaciones, ...acciones(ruta, () => cerrar(), alCambiar)]);
-    const [{ error, datos: d }] = await sinVista2D(() => convertirModelos([archivos[ruta]]));
+    const [{ error, datos: d }] = await sinVista(() => convertirModelos([archivos[ruta]]));
     if (error) {
       datos.textContent = `No se puede usar: ${error}.`;
       return;

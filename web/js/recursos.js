@@ -10,10 +10,9 @@ export const esBinario = (ruta) => Boolean(tipoDe(ruta));
 
 /** Lo que va en el .pck en lugar de esos archivos.
  *  @param {(texto: string) => void} alFallar recibe un aviso por cada problema
- *  @param {boolean} solo2D para la vista 2D, que no necesita sonidos ni modelos */
-export const importar = async (archivos, alFallar, solo2D = false) =>
-  ({
+ *  @param {"juego" | "2D" | "3D"} para las vistas no necesitan sonidos, ni la 2D los modelos */
+export const importar = async (archivos, alFallar, para = "juego") => ({
   ...await texturasDe(archivos, alFallar),
-  ...sonidosDe(archivos, alFallar, solo2D),
-  ...await escenasDeModelos(archivos, alFallar, solo2D),
+  ...sonidosDe(archivos, alFallar, para !== "juego"),
+  ...await escenasDeModelos(archivos, alFallar, para === "2D"),
 });
