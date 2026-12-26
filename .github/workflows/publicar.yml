@@ -1,0 +1,49 @@
+name: Publicar en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # Permite relanzarlo a mano, también desde el móvil.
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # El motor (32 MB) se guarda entre ejecuciones. Solo se vuelven a bajar los
+      # 1,35 GB de plantillas oficiales si cambia preparar_motor.py.
+      - uses: actions/cache@v6
+        id: motor
+        with:
+          path: web/motor
+          key: motor-${{ hashFiles('herramientas/preparar_motor.py') }}
+
+      - name: Descargar y verificar el motor oficial
+        if: steps.motor.outputs.cache-hit != 'true'
+        run: python3 herramientas/preparar_motor.py
+
+      - name: Comprobar que no falta ningún archivo
+        run: python3 herramientas/comprobar.py
+
+      - name: Poner la versión al service worker
+        run: sed -i "s/__VERSION__/${GITHUB_SHA}/" web/sw.js
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web
+      - uses: actions/deploy-pages@v5
+        id: despliegue

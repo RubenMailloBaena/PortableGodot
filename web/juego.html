@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Juego</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; touch-action: none; }
+  canvas { display: block; outline: none; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+// Página que vive dentro del iframe. La crea y la destruye js/ejecutor.js.
+//   recibe: {tipo: "arrancar", pck}, {tipo: "parar"} y {tipo: "confirmada", n}
+//   envía:  {tipo, dato} con tipo lista, arrancado, salida, error o terminado,
+//           y en el test de memoria textura, agotado o completado
+let terminado = false;
+const enviar = (tipo, dato) => parent.postMessage({ tipo, dato }, location.origin);
+
+// El motor usa alert() para algunos avisos, y un alert() congela la página: al panel.
+window.alert = (texto) => { if (!terminado) enviar("error", "[motor] " + texto); };
+
+// Los fallos de la propia página también tienen que verse en el panel.
+addEventListener("error", (e) => enviar("error", "[web] " + (e.message || "No se pudo cargar un recurso")), true);
+addEventListener("unhandledrejection", (e) => enviar("error", "[web] " + (e.reason?.message ?? e.reason)));
+</script>
+<script src="motor/godot.js"></script>
+<script>
+const canvas = document.getElementById("canvas");
+let motor = null;
+
+function terminar() {
+  if (terminado) return;
+  terminado = true;
+  // Se suelta el contexto WebGL a mano, sin esperar al recolector de basura.
+  canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+  enviar("terminado");
+}
+
+async function arrancar(pck) {
+  const faltan = Engine.getMissingFeatures({ threads: false });
+  if (faltan.length) throw new Error("El navegador no admite: " + faltan.join(", "));
+  motor = new Engine({
+    canvas,
+    executable: "motor/godot",
+    canvasResizePolicy: 2, // El canvas ocupa siempre todo el iframe.
+    onPrint: (...partes) => enviar("salida", partes.join(" ")),
+    onPrintError: (...partes) => enviar("error", partes.join(" ")),
+    onExit: terminar,
+  });
+  await motor.init("motor/godot");
+  await motor.preloadFile(pck, "juego.pck");
+  await motor.start({ args: ["--main-pack", "juego.pck"] });
+  enviar("arrancado");
+}
+
+// Test de memoria: estas funciones las llama js/memoria.js desde GDScript.
+var confirmadas = 0; // Última textura que la app ya ha guardado en IndexedDB.
+
+function textura(n) {
+  const gl = canvas.getContext("webgl2");
+  // Sin esta comprobación se seguirían contando texturas que ya no existen.
+  if (gl.isContextLost() || gl.getError() === gl.OUT_OF_MEMORY) enviar("agotado");
+  else enviar("textura", n);
+}
+
+function completado() { enviar("completado"); }
+
+addEventListener("message", (e) => {
+  if (e.origin !== location.origin || e.source !== parent) return;
+  if (e.data.tipo === "arrancar") {
+    arrancar(e.data.pck).catch((err) => enviar("error", "[web] " + (err?.message ?? err)));
+  } else if (e.data.tipo === "confirmada") {
+    confirmadas = e.data.n;
+  } else if (e.data.tipo === "parar") {
+    if (!motor?.rtenv) return terminar();
+    motor.requestQuit();
+    // Si el motor no responde (por ejemplo, porque ha fallado), se fuerza la salida.
+    setTimeout(() => {
+      if (terminado) return;
+      try { motor.forceQuit(); } catch { /* emscripten sale lanzando una excepción */ }
+      terminar();
+    }, 700);
+  }
+});
+
+canvas.addEventListener("webglcontextlost", () => {
+  if (terminado) return;
+  enviar("error", "[web] El navegador ha retirado el contexto WebGL (posible falta de memoria).");
+  enviar("agotado");
+});
+
+enviar("lista");
+</script>
+</body>
+</html>

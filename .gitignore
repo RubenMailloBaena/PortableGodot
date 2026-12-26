@@ -1,0 +1,4 @@
+# Descargas y motor: se obtienen con herramientas/preparar_motor.py
+.descargas/
+web/motor/
+__pycache__/

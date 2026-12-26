@@ -1,0 +1,68 @@
+// Service worker: descarga todo en la primera visita y después sirve siempre
+// desde la caché, haya o no conexión.
+//
+// La versión de CACHE_APP la pone GitHub Actions con el commit (y servidor.py, en local,
+// con la fecha de los archivos). Al cambiar, el navegador instala la versión
+// nueva, que entra en uso cuando se cierra y se vuelve a abrir la app.
+
+// El prefijo importa: en GitHub Pages todos tus repositorios comparten cachés.
+const PREFIJO = "phonegodot-";
+const CACHE_APP = PREFIJO + "app-__VERSION__";
+// El motor va aparte para no volver a bajar 32 MB con cada cambio de la app.
+const CACHE_MOTOR = PREFIJO + "motor-4.8-stable";
+
+const APP = [
+  "index.html",
+  "juego.html",
+  "manifest.webmanifest",
+  "css/app.css",
+  "js/almacen.js",
+  "js/app.js",
+  "js/ejecutor.js",
+  "js/memoria.js",
+  "js/panel.js",
+  "js/pck.js",
+  "js/proyecto.js",
+  "iconos/180.png",
+  "iconos/192.png",
+  "iconos/godot.svg",
+];
+const MOTOR = [
+  "motor/godot.js",
+  "motor/godot.wasm",
+  "motor/godot.audio.worklet.js",
+  "motor/godot.audio.position.worklet.js",
+];
+
+self.addEventListener("install", (e) => e.waitUntil((async () => {
+  const app = await caches.open(CACHE_APP);
+  // "reload" evita mezclar archivos nuevos con otros antiguos de la caché HTTP.
+  await app.addAll(APP.map((ruta) => new Request(ruta, { cache: "reload" })));
+  const motor = await caches.open(CACHE_MOTOR);
+  for (const ruta of MOTOR) {
+    if (!await motor.match(ruta)) await motor.add(new Request(ruta, { cache: "reload" }));
+  }
+})()));
+
+self.addEventListener("activate", (e) => e.waitUntil((async () => {
+  for (const nombre of await caches.keys()) {
+    if (nombre.startsWith(PREFIJO) && nombre !== CACHE_APP && nombre !== CACHE_MOTOR) {
+      await caches.delete(nombre);
+    }
+  }
+  await self.clients.claim();
+})()));
+
+self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET" || !url.href.startsWith(self.registration.scope)) return;
+  const limpia = url.origin + url.pathname; // Sin parámetros.
+  const ruta = limpia === self.registration.scope ? "index.html" : limpia;
+  e.respondWith((async () => {
+    for (const nombre of [CACHE_APP, CACHE_MOTOR]) {
+      const guardada = await (await caches.open(nombre)).match(ruta);
+      if (guardada) return guardada;
+    }
+    return fetch(e.request);
+  })());
+});

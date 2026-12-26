@@ -1,0 +1,100 @@
+/* Paleta del tema azul clásico del editor de Godot. */
+:root {
+  --fondo: #363d4a;
+  --hueco: #21262e;
+  --boton: #4a5466;
+  --texto: #e0e6ef;
+  --tenue: #aab4c4;
+  --acento: #70bafa;
+  --error: #ff8f84;
+  --sobre-color: #14202c;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+
+body {
+  position: fixed;
+  inset: 0;
+  /* Con el teclado abierto, js/app.js ajusta el alto a la parte visible. */
+  height: var(--alto, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding:
+    max(8px, env(safe-area-inset-top))
+    max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
+  background: var(--fondo);
+  color: var(--texto);
+  font: 15px system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+header { display: flex; gap: 8px; }
+
+button {
+  flex: 1;
+  min-height: 52px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--boton);
+  color: var(--texto);
+  font: 600 17px system-ui, sans-serif;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+button:active { filter: brightness(1.25); }
+button:disabled { opacity: .45; }
+button.principal { background: var(--acento); color: var(--sobre-color); }
+button.parar { background: #ff786b; color: var(--sobre-color); }
+
+main { flex: 1; min-height: 0; display: flex; }
+
+textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px;
+  background: var(--hueco);
+  color: var(--texto);
+  /* Menos de 16 px haría que Safari ampliara la página al tocar. */
+  font: 16px/1.45 var(--mono);
+  white-space: pre;
+  overflow: auto;
+}
+textarea:focus { outline: 2px solid var(--acento); outline-offset: -2px; }
+
+#juego { flex: 1; border-radius: 10px; overflow: hidden; background: #000; }
+#juego iframe { display: block; width: 100%; height: 100%; border: 0; }
+
+#salida { flex: 0 0 30%; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+#salida p { margin: 0; }
+#estado { font-weight: 600; font-variant-numeric: tabular-nums; }
+#conexion { color: var(--tenue); font-size: 13px; }
+#panel {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--hueco);
+  font: 13px/1.4 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#panel .error { color: var(--error); }
+
+/* Escribiendo con el teclado abierto, todo el sitio es para el editor. */
+body.teclado #salida { display: none; }
+body.teclado { padding-bottom: 8px; }

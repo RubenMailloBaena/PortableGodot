@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PhoneGodot</title>
+<meta name="theme-color" content="#363d4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PhoneGodot">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="iconos/192.png">
+<link rel="apple-touch-icon" href="iconos/180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header>
+  <button id="play" class="principal" disabled>Play</button>
+  <button id="stop" class="parar" hidden>Stop</button>
+  <button id="memoria" disabled>Test de memoria</button>
+</header>
+<main>
+  <textarea id="codigo" aria-label="Script" disabled wrap="off"
+    autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
+  <div id="juego" hidden></div>
+</main>
+<section id="salida">
+  <p id="estado" role="status"></p>
+  <pre id="panel" aria-label="Errores y mensajes"></pre>
+  <p id="conexion"></p>
+</section>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
