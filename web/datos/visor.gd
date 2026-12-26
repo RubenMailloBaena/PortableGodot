@@ -15,6 +15,8 @@ var marco = Node.new() # Contiene la escena, parada.
 var lienzo = Node2D.new() # Dibuja por encima la selección y las ayudas.
 var escena: Node
 var elegido: Node
+var herramienta = "" # "mover", "rotar" o "escalar"; vacía si el nodo no la admite.
+var arrastre = {} # Estado del nodo al empezar a arrastrar.
 var punto = 1.0 # Píxeles del canvas por cada punto de la pantalla del móvil.
 
 
@@ -71,6 +73,10 @@ func propio(n):
     while n != escena and n.owner != escena:
         n = n.owner if n.owner else n.get_parent() # Sin dueño: lo ha creado el propio motor.
     return n
+
+
+func numero(valor):
+    return str(snappedf(valor, 0.01)).trim_suffix(".0")
 
 
 # ---------- Lo que pone cada vista ----------

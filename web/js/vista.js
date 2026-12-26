@@ -48,16 +48,37 @@ export function crearVista(contenedor, doc, archivos) {
     return JSON.parse(motor.ventana.respuesta);
   }
 
+  // ---------- Herramientas ----------
+
+  let herramienta = "mover"; // "mover", "rotar" o "escalar".
+  let cuadricula = false;
+  const barra = elemento("div", { className: "herramientas" });
+  const boton = (texto, nombreIcono, activo, accion) => {
+    const b = elemento("button", {}, icono(nombreIcono), texto);
+    b.onclick = () => { accion(); marcarBarra(); actualizar(); };
+    barra.append(b);
+    return () => b.setAttribute("aria-pressed", activo());
+  };
+  const usar = (nombreH) => [() => herramienta === nombreH, () => { herramienta = nombreH; }];
+  const marcas = [
+    boton("Mover", "ToolMove", ...usar("mover")),
+    boton("Rotar", "ToolRotate", ...usar("rotar")),
+    boton("Escalar", "ToolScale", ...usar("escalar")),
+    boton("Cuadrícula", "SnapGrid", () => cuadricula, () => { cuadricula = !cuadricula; }),
+  ];
+  const marcarBarra = () => { for (const marcar of marcas) marcar(); };
+  marcarBarra();
+
   const comun = {
     doc, archivos, lienzo, pedir, actualizar,
-    get lista() { return lista; },
+    get herramienta() { return herramienta; },
+    get cuadricula() { return cuadricula; },
     get ventana() { return motor.ventana; },
     get densidad() { return motor.ventana.devicePixelRatio; },
     get rutaElegida() { return ruta(doc.elegido); },
     anotar(texto) { nota.textContent = texto; },
   };
   /* Cada vista tiene:
-   *   barra                       sus botones, debajo del lienzo
    *   alAbrir(), centrar()        encuadre inicial, y el del botón
    *   antesDeCargar?(), alCargar?()
    *   elegir(ruta)                pasa al visor el nodo elegido
@@ -65,6 +86,7 @@ export function crearVista(contenedor, doc, archivos) {
    *   tirador(aqui)               el que hay bajo el dedo, o null
    *   queArrastra(tirador)        qué hace un dedo al moverse, o null si mueve la vista
    *   guardar(nodo, cambios)      pasa a la escena un arrastre
+   *   alSoltar?()
    *   desplazar(dx, dy), pinza(antes, ahora)   mueven la vista */
   const vistas = { "2D": crearVista2D(comun), "3D": crearVista3D(comun) };
   let modo = vistas["2D"];
@@ -78,8 +100,7 @@ export function crearVista(contenedor, doc, archivos) {
   }
 
   contenedor.replaceChildren(
-    elemento("div", { className: "cabecera" }, cabecera, centrar, deshacer, rehacer), lienzo,
-    ...Object.values(vistas).map((v) => v.barra));
+    elemento("div", { className: "cabecera" }, cabecera, centrar, deshacer, rehacer), lienzo, barra);
 
   /** La que se ha elegido o, si no, la del primer nodo que sea de una de las dos. */
   function vistaDe() {
@@ -105,7 +126,6 @@ export function crearVista(contenedor, doc, archivos) {
     const mio = ++turno;
     const cual = vistaDe();
     modo = vistas[cual];
-    for (const v of Object.values(vistas)) v.barra.hidden = v !== modo || !v.barra.children.length;
     for (const b of selector.children) b.setAttribute("aria-pressed", b.textContent === cual);
     nota.textContent = "";
     pintarCabecera();
@@ -213,6 +233,7 @@ export function crearVista(contenedor, doc, archivos) {
   /** Pasa a la escena lo que el visor ya ha cambiado. */
   function soltar() {
     modo.guardar(gesto.nodo, gesto.cambios);
+    modo.alSoltar?.();
     doc.cambio(ORIGEN);
   }
 

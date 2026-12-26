@@ -17,8 +17,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    limitada a un repositorio (la API admite CORS; iniciar sesión con OAuth, no): hecha.
 5. Imágenes, sonidos (MP3 y WAV) y modelos `.glb`: hecha. En el
    iPhone el 3D aguanta unos 300 objetos a la vista con sombras, u 800 sin ellas, a 60 fps.
-   Vista 3D táctil: hecha la entrega A (ver, moverse y elegir). SIGUIENTE: B (mover, rotar, escalar, cuadrícula).
-6. Señales, animaciones, tilemaps.
+   Vista 3D táctil (ver, elegir, mover, rotar, escalar, cuadrícula): hecha.
+6. SIGUIENTE: señales, animaciones, tilemaps.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -63,6 +63,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   mientras se ve la pestaña: nunca dos motores a la vez (memoria).
 - Vista 3D: la cámara la lleva JavaScript; el visor traza un rayo contra los triángulos para saber qué se
   toca. Las mallas con huesos se hornean en su postura: sus vértices no están donde dice la malla.
+  Se mueve y se gira según los ejes de la escena, y se escala según los del nodo.
 - Las propiedades se guardan en el orden de Godot (`ordenar`): al cargar, el orden importa.
 - `js/tscn.js` lee y escribe escenas. Guarda el valor de cada propiedad como texto, sin
   interpretarlo; los recursos propios (formas de colisión) son `{ tipo, props }`. Deshacer funciona guardando el texto de la escena entera.

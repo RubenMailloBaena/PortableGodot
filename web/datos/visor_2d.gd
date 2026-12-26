@@ -10,9 +10,7 @@ const FORMAS = {
 var pantalla = Vector2(
     ProjectSettings.get_setting("display/window/size/viewport_width"),
     ProjectSettings.get_setting("display/window/size/viewport_height"))
-var herramienta = "" # "mover", "rotar" o "escalar"; vacía si el nodo no la admite.
 var cuadricula = 0 # Separación en píxeles del juego, o 0 si está desactivada.
-var arrastre = {} # Estado del nodo al empezar a arrastrar.
 var encuadre = Transform2D() # De la escena a píxeles del canvas.
 
 
@@ -258,10 +256,6 @@ func ajustar(lugar):
 func largo(valor):
     var paso = maxf(cuadricula, 1)
     return maxf(snappedf(valor, paso), paso)
-
-
-func numero(valor):
-    return str(snappedf(valor, 0.01)).trim_suffix(".0")
 
 
 func valores(objeto, claves):

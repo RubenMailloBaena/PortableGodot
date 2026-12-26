@@ -2,12 +2,16 @@ extends "res://visor.gd"
 # La vista 3D. Con js/vista_3d.js.
 
 const RADIO_ICONO = 14 # Puntos.
+const BRAZO = 95 # Puntos que miden las flechas y el radio de los aros.
+const EJES = ["x", "y", "z"]
+const COLORES = [ROJO, VERDE, AZUL]
 
 var camara = Camera3D.new()
 var luz = DirectionalLight3D.new() # De prueba, para las escenas que no tienen ninguna.
 var entorno = Environment.new() # El de la luz de prueba: aclara las sombras.
 var suelo = MeshInstance3D.new() # La cuadrícula de y = 0.
 var cuadros = Vector4.ZERO # Con qué separación y centro está hecha.
+var cuadricula = false # Ajustar a pasos fijos.
 var iconos = {} # Clase → textura.
 var puntos = [] # Los nodos que se dibujan con un icono.
 var caja = null # Lo que rodea al elegido, en sus coordenadas, o null.
@@ -16,7 +20,7 @@ var triangulos = {} # Malla → TriangleMesh, para saber si se ha tocado.
 
 
 func publicas():
-    return ["cargar", "encuadrar", "tocar", "elegir", "medir", "dibujos"]
+    return ["cargar", "encuadrar", "tocar", "elegir", "medir", "dibujos", "tirador", "empezar", "arrastrar", "soltar", "cancelar"]
 
 
 func iniciar(_capa):
@@ -145,13 +149,242 @@ func tocar(a):
     responder(rutas)
 
 
-# [ruta]
+# [ruta, herramienta, cuadrícula]
 func elegir(a):
+    herramienta = a[1]
+    cuadricula = a[2]
     elegido = escena.get_node_or_null(NodePath(a[0]))
     if elegido == escena or not elegido is Node3D or not elegido.is_visible_in_tree():
         elegido = null
     caja = caja_de(elegido) if elegido else null
     lienzo.queue_redraw()
+
+
+# [x, y, margen] → nombre del tirador que hay ahí, o null
+func tirador(a):
+    var toque = Vector2(a[0], a[1])
+    var mejor = null
+    var distancia = a[2]
+    for t in tiradores():
+        var suya = INF
+        for i in t.puntos.size() - 1:
+            suya = minf(suya, Geometry2D.get_closest_point_to_segment(toque, t.puntos[i], t.puntos[i + 1]).distance_to(toque))
+        if t.forma == "cuadro" and Geometry2D.is_point_in_polygon(toque, t.puntos):
+            suya = 0
+        if suya < distancia:
+            distancia = suya
+            mejor = t.nombre
+    responder(mejor)
+
+
+# [tirador, x, y]
+func empezar(a):
+    var n = elegido
+    var nombre = a[0]
+    arrastre = {
+        "que": nombre, "eje": EJES.find(nombre), "t": n.transform, "escala": n.scale, "origen": n.global_position,
+        "padre": padre_de(n), "base": base_de_tiradores(),
+        "largo": largo_de_tiradores(), "inicio": Vector2(a[1], a[2]), "giro": 0.0}
+    arrastre.desde = lugar_de_arrastre(arrastre.inicio)
+    if herramienta == "rotar":
+        preparar_giro()
+
+
+# [x, y] → {parte, valor, texto: descripción}
+func arrastrar(a):
+    var toque = Vector2(a[0], a[1])
+    var n = elegido
+    var parte = {"mover": "position", "rotar": "rotation", "escalar": "scale"}[herramienta]
+    var texto = ""
+    match herramienta:
+        "mover":
+            mover(n, toque)
+            texto = "x %s, y %s, z %s" % [numero(n.position.x), numero(n.position.y), numero(n.position.z)]
+        "rotar":
+            rotar(n, toque)
+            var g = n.rotation_degrees
+            texto = "x %s°, y %s°, z %s°" % [numero(g.x), numero(g.y), numero(g.z)]
+        "escalar":
+            escalar(n, toque)
+            texto = "Escala %s, %s, %s" % [numero(n.scale.x), numero(n.scale.y), numero(n.scale.z)]
+    lienzo.queue_redraw()
+    var v = n.get(parte)
+    responder({"parte": parte, "valor": [v.x, v.y, v.z], "texto": texto})
+
+
+func soltar(_a):
+    arrastre = {}
+    lienzo.queue_redraw()
+
+
+# Deja el nodo como estaba al empezar.
+func cancelar(_a):
+    elegido.transform = arrastre.t
+    arrastre = {}
+    lienzo.queue_redraw()
+
+
+# ---------- Herramientas ----------
+
+# Como en el editor: se mueve y se gira según los ejes de la escena, y se escala según los del nodo.
+func base_de_tiradores():
+    return elegido.global_basis.orthonormalized() if herramienta == "escalar" else Basis.IDENTITY
+
+
+# De dónde parte la posición del nodo.
+func padre_de(n):
+    var padre = n.get_parent()
+    return padre.global_transform if padre is Node3D and not n.top_level else Transform3D.IDENTITY
+
+
+# Metros que hacen que un tirador mida BRAZO puntos, esté el nodo cerca o lejos.
+func largo_de_tiradores():
+    var lejos = (elegido.global_position - camara.global_position).dot(-camara.global_basis.z)
+    return BRAZO * punto * 2 * lejos * tan(deg_to_rad(camara.fov / 2)) / get_viewport().get_visible_rect().size.y
+
+
+# Dónde toca el dedo la recta o el plano por el que se arrastra, o null si apunta fuera.
+func lugar_de_arrastre(toque):
+    var a = arrastre
+    var rayo = camara.project_ray_normal(toque)
+    var normal
+    if a.eje < 0: # Un plano: su nombre dice los dos ejes en los que se mueve.
+        normal = a.base[normal_de(a.que)] if a.que != "todo" else camara.global_basis.z
+    else: # El plano que contiene el eje y mira más de frente a la cámara.
+        var eje = a.base[a.eje]
+        normal = eje.cross(eje.cross(camara.global_position - a.origen)).normalized()
+    var lugar = Plane(normal, a.origen).intersects_ray(camara.global_position, rayo)
+    # Cerca del horizonte, un dedo son kilómetros.
+    if lugar == null or lugar.distance_to(camara.global_position) > camara.global_position.distance_to(a.origen) * 20:
+        return null
+    return lugar - a.origen if a.eje < 0 else a.base[a.eje] * (lugar - a.origen).dot(a.base[a.eje])
+
+
+func normal_de(plano):
+    for i in 3:
+        if not EJES[i] in plano:
+            return i
+
+
+func mover(n, toque):
+    var hasta = lugar_de_arrastre(toque)
+    if hasta == null or arrastre.desde == null:
+        return
+    var lugar = arrastre.origen + hasta - arrastre.desde
+    var paso = 1.0 if cuadricula else 0.01 if arrastre.largo > 0.2 else 0.001
+    for i in 3:
+        lugar[i] = snappedf(lugar[i], paso) if EJES[i] in arrastre.que else arrastre.origen[i]
+    n.position = arrastre.padre.affine_inverse() * lugar
+
+
+# Un aro que se ve de frente se gira dando vueltas; uno que se ve de canto, tirando de él.
+func preparar_giro():
+    var a = arrastre
+    var eje = a.base[a.eje]
+    a.de_frente = absf(eje.dot(a.origen.direction_to(camara.global_position))) > 0.4
+    if a.de_frente:
+        a.angulo = angulo_en_aro(a.inicio)
+        return
+    var mejor = INF
+    var u = perpendicular(eje)
+    for i in 64:
+        var p = u.rotated(eje, TAU * i / 64) * a.largo
+        if p.dot(camara.global_position - a.origen) < 0:
+            continue
+        var aqui = camara.unproject_position(a.origen + p)
+        if aqui.distance_to(a.inicio) < mejor:
+            mejor = aqui.distance_to(a.inicio)
+            var siguiente = camara.unproject_position(a.origen + p.rotated(eje, 0.05))
+            a.sentido = aqui.direction_to(siguiente)
+
+
+# Ángulo alrededor del eje de donde toca el dedo, o null.
+func angulo_en_aro(toque):
+    var a = arrastre
+    var eje = a.base[a.eje]
+    var lugar = Plane(eje, a.origen).intersects_ray(camara.global_position, camara.project_ray_normal(toque))
+    return perpendicular(eje).signed_angle_to(lugar - a.origen, eje) if lugar != null else null
+
+
+func rotar(n, toque):
+    var a = arrastre
+    if a.de_frente:
+        var angulo = angulo_en_aro(toque)
+        if angulo == null or a.angulo == null:
+            return
+        a.giro += angle_difference(a.angulo, angulo) # Poco a poco, para poder pasar de media vuelta.
+        a.angulo = angulo
+    else:
+        a.giro = (toque - a.inicio).dot(a.sentido) / (BRAZO * punto)
+    var giro = deg_to_rad(snappedf(rad_to_deg(a.giro), 15 if cuadricula else 1))
+    var eje = (a.padre.basis.orthonormalized().inverse() * a.base[a.eje]).normalized()
+    n.transform = Transform3D(Basis(eje, giro) * a.t.basis, a.t.origin)
+
+
+func escalar(n, toque):
+    var a = arrastre
+    var paso = 0.1 if cuadricula else 0.01
+    var nueva = a.escala
+    if a.que == "todo":
+        var tirado = toque - a.inicio
+        var factor = maxf(1 + (tirado.x - tirado.y) / (BRAZO * punto), 0)
+        # Se redondea el lado mayor, y los demás lo siguen para no deformarse.
+        var mayor = a.escala.abs().max_axis_index()
+        var grande = absf(a.escala[mayor])
+        nueva = a.escala * maxf(snappedf(grande * factor, paso), paso) / grande
+    else:
+        var hasta = lugar_de_arrastre(toque)
+        if hasta == null or a.desde == null:
+            return
+        var factor = maxf(1 + (hasta - a.desde).dot(a.base[a.eje]) / a.largo, 0)
+        nueva[a.eje] = maxf(snappedf(absf(nueva[a.eje]) * factor, paso), paso) * signf(nueva[a.eje])
+    n.transform = Transform3D(a.t.basis * Basis.from_scale(nueva / a.escala), a.t.origin)
+
+
+func perpendicular(eje):
+    return eje.cross(Vector3.UP if absf(eje.y) < 0.9 else Vector3.RIGHT).normalized()
+
+
+# Los del nodo elegido: [{nombre, forma, color, puntos (en píxeles del canvas)}]
+func tiradores():
+    if not herramienta or not elegido or camara.is_position_behind(elegido.global_position):
+        return []
+    # Dentro de algo aplastado a escala 0 no hay a dónde moverse.
+    if padre_de(elegido).basis.determinant() == 0:
+        return []
+    var lista = []
+    var origen = elegido.global_position
+    var a_camara = origen.direction_to(camara.global_position)
+    var base = base_de_tiradores()
+    var largo = largo_de_tiradores()
+    var en_pantalla = func(p): return camara.unproject_position(origen + p * largo)
+    for i in 3:
+        var eje = base[i]
+        if herramienta == "rotar":
+            # De canto solo se ve la mitad de delante.
+            var aro = PackedVector2Array()
+            var de_frente = absf(eje.dot(a_camara)) > 0.9
+            var u = a_camara.cross(eje).normalized() if not de_frente else perpendicular(eje)
+            if not de_frente and u.cross(eje).dot(a_camara) > 0:
+                u = -u
+            var vuelta = TAU if de_frente else PI
+            for k in 41:
+                aro.append(en_pantalla.call(u.rotated(eje, vuelta * k / 40)))
+            lista.append({"nombre": EJES[i], "forma": "aro", "color": COLORES[i], "puntos": aro})
+            continue
+        if absf(eje.dot(a_camara)) < 0.96: # Si apunta a la cámara no se puede tirar de él.
+            lista.append({"nombre": EJES[i], "forma": "flecha", "color": COLORES[i],
+                "puntos": PackedVector2Array([en_pantalla.call(eje * 0.3), en_pantalla.call(eje)])})
+        if herramienta == "mover" and absf(eje.dot(a_camara)) > 0.25:
+            var u = base[(i + 1) % 3]
+            var v = base[(i + 2) % 3]
+            lista.append({"nombre": "xyz".replace(EJES[i], ""), "forma": "cuadro", "color": COLORES[i], "puntos": PackedVector2Array([
+                en_pantalla.call(u * 0.35 + v * 0.35), en_pantalla.call(u * 0.6 + v * 0.35),
+                en_pantalla.call(u * 0.6 + v * 0.6), en_pantalla.call(u * 0.35 + v * 0.6)])})
+    if herramienta == "escalar":
+        var centro = camara.unproject_position(origen)
+        lista.append({"nombre": "todo", "forma": "centro", "color": Color.WHITE, "puntos": PackedVector2Array([centro, centro])})
+    return lista
 
 
 # ---------- Escena ----------
@@ -316,6 +549,36 @@ func dibujar():
         var icono = iconos.get(n.get_class())
         if icono:
             lienzo.draw_texture(icono, lugar - icono.get_size() / 2)
+    dibujar_tiradores()
+
+
+func dibujar_tiradores():
+    if arrastre and arrastre.eje >= 0 and herramienta != "rotar": # La recta por la que se mueve.
+        var eje = arrastre.base[arrastre.eje] * arrastre.largo * 20
+        linea(arrastre.origen - eje, arrastre.origen + eje, Color(COLORES[arrastre.eje], 0.5))
+    for t in tiradores():
+        if arrastre and t.nombre != arrastre.que:
+            continue # Mientras se arrastra uno, los demás estorban.
+        var color = t.color.lightened(0.35) if arrastre else t.color
+        var fin = t.puntos[-1]
+        match t.forma:
+            "aro":
+                lienzo.draw_polyline(t.puntos, Color(0, 0, 0, 0.35), 6 * punto, true)
+                lienzo.draw_polyline(t.puntos, color, 3.5 * punto, true)
+            "cuadro":
+                lienzo.draw_colored_polygon(t.puntos, Color(color, 0.55))
+                lienzo.draw_polyline(t.puntos + PackedVector2Array([t.puntos[0]]), color, 1.5 * punto, true)
+            "centro":
+                lienzo.draw_circle(fin, 11 * punto, Color(0, 0, 0, 0.35))
+                lienzo.draw_circle(fin, 9 * punto, color)
+            "flecha":
+                lienzo.draw_line(t.puntos[0], fin, Color(0, 0, 0, 0.35), 6 * punto, true)
+                lienzo.draw_line(t.puntos[0], fin, color, 3.5 * punto, true)
+                if herramienta == "escalar":
+                    lienzo.draw_rect(Rect2(fin, Vector2.ZERO).grow(8 * punto), color)
+                else:
+                    var hacia = t.puntos[0].direction_to(fin) * 11 * punto
+                    lienzo.draw_colored_polygon(PackedVector2Array([fin + hacia, fin + hacia.orthogonal() * 0.8 - hacia * 0.6, fin - hacia.orthogonal() * 0.8 - hacia * 0.6]), color)
 
 
 func dibujar_elegido():

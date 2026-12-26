@@ -1,9 +1,9 @@
-// La vista 3D de la pestaña Vista: la cámara, que gira alrededor de un punto. Con datos/visor_3d.gd.
+// La vista 3D de la pestaña Vista: la cámara, que gira alrededor de un punto, y los arrastres. Con datos/visor_3d.gd.
 import { hereda, svgDe } from "./clases.js";
-import { leerParte, seEntiende } from "./espacio.js";
+import { escribirParte, leerParte, seEntiende } from "./espacio.js";
 import { recorrer } from "./escena.js";
-import { elemento } from "./hojas.js";
-import { leerValor, T } from "./valores.js";
+import { ordenar } from "./propiedades.js";
+import { escribirValor, leerValor, T } from "./valores.js";
 
 const CAMPO = 70 * Math.PI / 180; // El ángulo de visión, de arriba abajo, de la cámara del visor.
 const GIRO = 0.4 * Math.PI / 180; // Lo que gira por cada punto que se mueve el dedo.
@@ -70,13 +70,44 @@ export function crearVista3D(vista) {
 
   function porQueNo(nodo) {
     if (hereda(nodo.tipo, "CanvasItem")) return "Se ve en 2D";
-    return hereda(nodo.tipo, "Node3D") && seEntiende(nodo, "position") ? null : "No tiene posición";
+    if (!hereda(nodo.tipo, "Node3D") || !seEntiende(nodo, "position")) return "No tiene posición";
+    if (vista.herramienta === "rotar" && !seEntiende(nodo, "rotation")) return "Gira en un orden que aquí no se admite";
+    // Con escala 0, la matriz ya no guarda el giro ni el tamaño.
+    if (vista.herramienta !== "mover" && leerValor(T.VECTOR3, leerParte(nodo, "scale")).includes(0)) {
+      return "Con escala 0, cámbiala en el Inspector";
+    }
+    if (vista.herramienta === "escalar") {
+      // La física no cuenta con la escala: el choque no coincidiría con lo que se ve.
+      if (hereda(nodo.tipo, "CollisionShape3D")) return "Cambia su tamaño en el Inspector";
+      if (hereda(nodo.tipo, "RigidBody3D")) return "La física no permite escalarlo";
+    }
+    return null;
+  }
+
+  const PARTES = { mover: "position", rotar: "rotation", escalar: "scale" };
+
+  /** Lo que cambia la herramienta actual, según lo que hay guardado. */
+  function describir(nodo) {
+    const parte = PARTES[vista.herramienta];
+    const grados = parte === "rotation";
+    const valores = leerValor(T.VECTOR3, leerParte(nodo, parte)).map((v) => redondo(grados ? v * 180 / Math.PI : v));
+    return parte === "scale" ? `Escala ${valores.join(", ")}` : valores.map((v, i) => `${"xyz"[i]} ${v}${grados ? "°" : ""}`).join(", ");
+  }
+
+  /** Los números vienen del visor con el error de los decimales de 32 bits. */
+  const LIMPIAR = {
+    position: (v) => Number(v.toFixed(5)),
+    rotation: (v) => Number((v * 180 / Math.PI).toFixed(2)) * Math.PI / 180,
+    scale: (v) => Number(v.toPrecision(6)),
+  };
+
+  function guardar(nodo, { parte, valor }) {
+    escribirParte(nodo, parte, escribirValor(T.VECTOR3, valor.map(LIMPIAR[parte])));
+    ordenar(nodo);
   }
 
   return {
-    barra: elemento("div", { className: "herramientas" }),
-    porQueNo, desplazar, pinza,
-    describir: (nodo) => leerValor(T.VECTOR3, leerParte(nodo, "position")).map((v, i) => `${"xyz"[i]} ${redondo(v)}`).join(", "),
+    porQueNo, describir, guardar, desplazar, pinza,
     alAbrir() {
       if (camara()) encuadrar();
       else mirar(".");
@@ -87,8 +118,9 @@ export function crearVista3D(vista) {
       pedir("dibujos", JSON.stringify(Object.fromEntries([...clases].map((c) => [c, svgDe(c)]))), vista.densidad);
     },
     alCargar: () => vista.anotar(vista.ventana.conLuzDePrueba ? "Luz de prueba, solo en esta vista. En el juego hace falta una." : ""),
-    elegir: (ruta) => pedir("elegir", ruta),
-    tirador: () => null,
-    queArrastra: () => null,
+    elegir: (ruta) => pedir("elegir", ruta, porQueNo(doc.elegido) ? "" : vista.herramienta, vista.cuadricula),
+    tirador: ([x, y], margen) => pedir("tirador", x, y, margen),
+    queArrastra: (tirador) => tirador,
+    alSoltar: () => pedir("soltar"),
   };
 }
