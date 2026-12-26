@@ -50,3 +50,10 @@ export function pedirTexto(titulo, valor, boton) {
     campo.select();
   });
 }
+
+/** Botón cuadrado con un icono; el texto es para el lector de pantalla. */
+export function botonIcono(nombre, texto, accion, clase = "") {
+  const b = elemento("button", { onclick: accion, className: `cuadrado ${clase}` }, icono(nombre));
+  b.setAttribute("aria-label", texto);
+  return b;
+}

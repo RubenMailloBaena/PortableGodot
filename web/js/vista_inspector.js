@@ -3,7 +3,7 @@ import { crearCampo, unidadDe } from "./campos.js";
 import { hereda, icono } from "./clases.js";
 import * as control from "./control.js";
 import { padreDe } from "./escena.js";
-import { abrirHoja, elemento, fila } from "./hojas.js";
+import { abrirHoja, botonIcono, elemento, fila } from "./hojas.js";
 import { exportadas, ordenar, porDefecto, recursosPara, seccionesDe } from "./propiedades.js";
 import { sonIguales, T } from "./valores.js";
 
@@ -37,11 +37,6 @@ export function crearVistaInspector(contenedor, doc, leerScript) {
   }, true);
 
   const nombreNodo = elemento("div", { className: "nombre" });
-  const botonIcono = (nombre, texto, accion, clase = "") => {
-    const b = elemento("button", { onclick: accion, className: `cuadrado ${clase}` }, icono(nombre));
-    b.setAttribute("aria-label", texto);
-    return b;
-  };
   const deshacer = botonIcono("UndoRedo", "Deshacer", doc.deshacer);
   const rehacer = botonIcono("UndoRedo", "Rehacer", doc.rehacer, "rehacer");
   cabecera.append(nombreNodo, deshacer, rehacer);

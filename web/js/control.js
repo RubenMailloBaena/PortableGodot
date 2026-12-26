@@ -40,6 +40,13 @@ export function escribirRect(nodo, cual, [x, y]) {
   }
 }
 
+/** Propiedades de un Control desplazado, con su esquina en un píxel entero. */
+export function desplazado(nodo, dx, dy) {
+  const antes = margenes(nodo);
+  const paso = [Math.round(antes[0] + dx) - antes[0], Math.round(antes[1] + dy) - antes[1]];
+  return Object.fromEntries(LADOS.map((l, n) => [`offset_${l}`, escribirFloat(antes[n] + paso[n % 2])]));
+}
+
 // Anclas [izquierda, arriba, derecha, abajo] de cada ajuste de Godot.
 const AJUSTES = {
   0: [0, 0, 0, 0], 1: [1, 0, 1, 0], 2: [0, 1, 0, 1], 3: [1, 1, 1, 1],

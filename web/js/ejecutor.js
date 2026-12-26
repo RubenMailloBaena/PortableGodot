@@ -5,7 +5,7 @@
  * @param {HTMLElement} contenedor dónde se inserta el iframe
  * @param {ArrayBuffer} pck
  * @param {(tipo: string, dato?: any) => void} alRecibir mensajes del juego
- * @returns {{enviar: (m: object) => void, parar: () => Promise<void>}}
+ * @returns {{enviar: (m: object) => void, parar: () => Promise<void>, cerrar: () => void, ventana: Window}}
  */
 export function ejecutar(contenedor, pck, alRecibir) {
   const marco = document.createElement("iframe");
@@ -35,6 +35,14 @@ export function ejecutar(contenedor, pck, alRecibir) {
 
   return {
     enviar,
+    get ventana() { return marco.contentWindow; },
+    /** Cierra al momento, sin que el motor se despida. Vale aunque el iframe esté oculto,
+     *  cuando el motor no recibe fotogramas y no podría contestar. */
+    cerrar() {
+      removeEventListener("message", recibir);
+      marco.contentWindow?.terminar?.(); // Suelta la memoria gráfica.
+      marco.remove();
+    },
     parar() {
       parada ??= (async () => {
         enviar({ tipo: "parar" });

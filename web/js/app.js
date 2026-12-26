@@ -6,6 +6,7 @@ import { abrirHoja, elemento, fila } from "./hojas.js";
 import { MB_POR_TEXTURA, MAXIMO, SCRIPT_MEMORIA } from "./memoria.js";
 import { crearPanel } from "./panel.js";
 import { archivosIniciales, empaquetar, ESCENA } from "./proyecto.js";
+import { crearVista2D } from "./vista_2d.js";
 import { crearVistaEscena } from "./vista_escena.js";
 import { crearVistaInspector } from "./vista_inspector.js";
 
@@ -26,10 +27,11 @@ addEventListener("unhandledrejection", (e) => escribir("[app] " + mensaje(e.reas
 
 // ---------- Pestañas ----------
 
-const VISTAS = ["escena", "inspector", "script", "salida"];
-const boton = (vista) => document.querySelector(`nav [data-vista=${vista}]`);
+const VISTAS = ["escena", "2d", "inspector", "script", "salida"];
+const boton = (vista) => document.querySelector(`nav [data-vista="${vista}"]`);
 let vistaActual = "escena";
 let inspector = null;
+let vista2d = null;
 
 function mostrarVista(vista) {
   soltarCampo();
@@ -41,6 +43,9 @@ function mostrarVista(vista) {
   boton(vista).setAttribute("aria-current", "page");
   if (vista === "salida") boton("salida").classList.remove("con-errores");
   if (vista === "inspector") inspector?.pintar(); // El script puede tener @export nuevos.
+  // La vista 2D es otro motor en marcha: solo existe mientras se está viendo.
+  if (vista === "2d") vista2d?.abrir();
+  else vista2d?.cerrar();
 }
 
 /** Cierra el teclado. De paso, el campo que se estaba editando guarda su valor. */
@@ -139,6 +144,7 @@ function iniciar(proyecto, alRecibir) {
   boton("salida").classList.remove("con-errores");
   estado("Cargando…");
   mostrarJuego(true);
+  vista2d.cerrar(); // Dos motores a la vez gastarían el doble de memoria.
   juego = ejecutar($("juego"), empaquetar(proyecto), (tipo, dato) => {
     if (tipo === "error" && esRuidoDeCierre(dato)) return;
     if (tipo === "salida" || tipo === "error") escribir(dato, tipo);
@@ -315,6 +321,7 @@ async function empezar() {
     guardarProyecto();
   });
   inspector = crearVistaInspector($("vista-inspector"), doc, (ruta) => archivos[ruta] ?? "");
+  vista2d = crearVista2D($("vista-2d"), doc);
   crearVistaEscena(doc, {
     arbol: $("arbol"),
     acciones: $("acciones"),
