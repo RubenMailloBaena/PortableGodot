@@ -7,6 +7,7 @@ import { abrirHoja, confirmar, elemento, fila } from "./hojas.js";
 import { MB_POR_TEXTURA, MAXIMO, SCRIPT_MEMORIA } from "./memoria.js";
 import { crearPanel } from "./panel.js";
 import { actualizarProyecto, archivosIniciales, empaquetar } from "./proyecto.js";
+import { describirPaso, informe3D, PASOS, SCRIPT_3D } from "./prueba3d.js";
 import { crearVista2D } from "./vista_2d.js";
 import { abrirCopia } from "./vista_copia.js";
 import { avisosDeBorrado, crearVistaEscena } from "./vista_escena.js";
@@ -187,6 +188,9 @@ $("stop").addEventListener("click", async () => {
   estado("Parando…");
   await juego.parar();
   juego = null;
+  pantalla?.release();
+  pantalla = null;
+  document.body.classList.remove("sin-panel");
   mostrarJuego(false);
   estado("");
   mostrarVista(vistaActual); // La pestaña en la que se estaba antes de Play.
@@ -194,9 +198,10 @@ $("stop").addEventListener("click", async () => {
   await cerrarTest("detenido");
 });
 
-// ---------- Test de memoria ----------
+// ---------- Tests ----------
 
-let test = null; // {texturas} mientras hay un test en marcha.
+let pantalla = null; // Lo que la mantiene encendida durante el Test 3D.
+let test = null; // { clave, datos } mientras hay uno en marcha.
 
 const cantidad = (n) => `${n} ${n === 1 ? "textura" : "texturas"} (${n * MB_POR_TEXTURA} MB)`;
 
@@ -206,41 +211,71 @@ const RESULTADOS = {
   agotado: (n) => `Último test de memoria: el navegador se quedó sin memoria gráfica tras ${cantidad(n)}.`,
   completado: (n) => `Último test de memoria: completado, ${cantidad(n)}.`,
 };
+// Clave de cada test en IndexedDB → cómo se cuenta su resultado.
+const INFORMES = {
+  memoria: ({ situacion, texturas }) => RESULTADOS[situacion](texturas),
+  prueba3d: informe3D,
+};
 
-const guardarTest = (situacion, texturas) => guardar("memoria", { situacion, texturas });
+const guardarTest = () => guardar(test.clave, { ...test.datos, situacion: "en curso" });
 
 /** Anota cómo acabó el test. Solo cuenta el primer final. */
 async function cerrarTest(situacion) {
   if (!test) return;
-  const { texturas } = test;
+  const { clave } = test;
+  const datos = { ...test.datos, situacion };
   test = null;
-  await guardarTest(situacion, texturas);
-  escribir(RESULTADOS[situacion](texturas), situacion === "agotado" ? "error" : "salida");
+  await guardar(clave, datos);
+  escribir(INFORMES[clave](datos), situacion === "agotado" ? "error" : "salida");
 }
 
-async function testDeMemoria() {
+async function empezarTest(clave, datos, proyecto, alRecibir) {
   await guardarProyecto();
-  await guardarTest("en curso", 0);
-  test = { texturas: 0 };
+  test = { clave, datos };
+  await guardarTest();
   vistaActual = "salida"; // Al parar, se lee ahí el resultado.
-  iniciar(archivosIniciales(SCRIPT_MEMORIA), async (tipo, n) => {
-    if (!test) return;
-    if (tipo === "arrancado") estado("Test de memoria: preparando…");
-    if (tipo === "textura") {
-      test.texturas = n;
-      await guardarTest("en curso", n);
-      if (!test) return;
-      estado(`Test de memoria: ${cantidad(n)}`);
-      juego.enviar({ tipo: "confirmada", n });
+  iniciar(proyecto, (tipo, dato) => { if (test) alRecibir(tipo, dato); });
+}
+
+/** Guarda por dónde va el test y, solo entonces, deja que siga. */
+async function confirmarTest(n) {
+  await guardarTest();
+  if (test) juego.enviar({ tipo: "confirmada", n });
+}
+
+const testDeMemoria = () => empezarTest("memoria", { texturas: 0 }, archivosIniciales(SCRIPT_MEMORIA), async (tipo, n) => {
+  if (tipo === "arrancado") estado("Test de memoria: preparando…");
+  if (tipo === "textura") {
+    test.datos.texturas = n;
+    estado(`Test de memoria: ${cantidad(n)}`);
+    await confirmarTest(n);
+  }
+  if (tipo === "agotado") {
+    estado(`Memoria gráfica agotada tras ${cantidad(test.datos.texturas)}`);
+    await cerrarTest("agotado");
+  }
+  if (tipo === "completado") {
+    estado(`Completado: ${cantidad(MAXIMO)}`);
+    await cerrarTest("completado");
+  }
+});
+
+async function test3D() {
+  // Que la pantalla no se apague a mitad: dura casi un minuto y no hay que tocarla.
+  pantalla = await navigator.wakeLock?.request("screen").catch(() => null);
+  const acabar = async (situacion) => {
+    await cerrarTest(situacion);
+    $("stop").click(); // La tabla se lee en Salida.
+  };
+  document.body.classList.add("sin-panel"); // Más sitio para el juego: mide el caso difícil.
+  await empezarTest("prueba3d", { paso: 0, medidas: [] }, archivosIniciales(SCRIPT_3D, "Node3D"), async (tipo, dato) => {
+    if (tipo === "paso") {
+      test.datos.paso = dato;
+      estado(`${dato + 1} de ${PASOS.length}. ${describirPaso(dato)}`);
+      await confirmarTest(dato + 1);
     }
-    if (tipo === "agotado") {
-      estado(`Memoria gráfica agotada tras ${cantidad(test.texturas)}`);
-      await cerrarTest("agotado");
-    }
-    if (tipo === "completado") {
-      estado(`Completado: ${cantidad(MAXIMO)}`);
-      await cerrarTest("completado");
-    }
+    if (tipo === "medida") test.datos.medidas.push(dato);
+    if (tipo === "agotado" || tipo === "completado") await acabar(tipo);
   });
 }
 
@@ -254,7 +289,8 @@ $("menu").addEventListener("click", () => {
     elemento("p", { textContent: conexion }),
     elemento("div", { className: "lista" },
       fila("Save", "Copia en GitHub", () => { cerrar(); abrirCopia(archivos, sustituirProyecto); }),
-      fila("GPUParticles2D", "Test de memoria", () => { cerrar(); testDeMemoria(); })),
+      fila("GPUParticles2D", "Test de memoria", () => { cerrar(); testDeMemoria(); }),
+      fila("MeshInstance3D", "Test 3D (1 minuto)", () => { cerrar(); test3D(); })),
   ]);
 });
 
@@ -329,9 +365,11 @@ async function empezar() {
       archivos = archivosIniciales(await leer("script"));
     }
     archivos = actualizarProyecto(archivos);
-    const ultimo = await leer("memoria");
-    if (ultimo) escribir(RESULTADOS[ultimo.situacion](ultimo.texturas));
-    if (ultimo?.situacion === "en curso") mostrarVista("salida");
+    for (const [clave, informe] of Object.entries(INFORMES)) {
+      const ultimo = await leer(clave);
+      if (ultimo) escribir(informe(ultimo));
+      if (ultimo?.situacion === "en curso") mostrarVista("salida");
+    }
   } catch (e) {
     // Sin poder leer no se deja editar: guardar encima borraría el proyecto.
     escribir("[app] No se ha podido leer lo guardado. Cierra la app y vuelve a abrirla. " + mensaje(e), "error");

@@ -50,6 +50,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - `js/ejecutor.js` crea un iframe con `juego.html` por cada Play y lo destruye en Stop,
   para liberar memoria. Se comunican con `postMessage`.
 - `js/memoria.js`: cada textura espera a que su número esté guardado en IndexedDB.
+- `js/prueba3d.js`: Test 3D (fps con objetos, sombras, media resolución y física). Sirve para
+  decidir si el 3D merece una fase; de momento el editor es solo 2D.
 - `sw.js`: todo se sirve desde la caché. La versión nueva entra al cerrar y abrir la app.
 - `web/motor/` no está en el repositorio: lo obtiene `herramientas/preparar_motor.py`
   (plantilla oficial `web_nothreads_debug`, con SHA-512 fijado). No modificar el motor.

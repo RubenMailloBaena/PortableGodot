@@ -36,6 +36,7 @@ const APP = [
   "js/pck.js",
   "js/propiedades.js",
   "js/proyecto.js",
+  "js/prueba3d.js",
   "js/tscn.js",
   "js/valores.js",
   "js/vista_2d.js",
