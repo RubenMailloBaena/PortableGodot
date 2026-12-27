@@ -1,6 +1,13 @@
 // Guardado en IndexedDB: un único almacén clave → valor.
-// Claves: "archivos" (los textos del proyecto), "archivo:ruta" (cada imagen o sonido),
-// "modelo:…" (cada modelo 3D ya convertido, ver modelos.js), "github" (la copia, ver vista_copia.js), "letra" y "letraGuia" (el tamaño de la del editor y la de la guía), "cuadriculas" (el paso de la de cada vista), "memoria" y "prueba3d" (último resultado de cada test) y "script" (de la primera versión, que solo tenía uno).
+// Claves:
+//   "proyectos": la lista y cuál está abierto (ver proyectos.js)
+//   "archivos" y "archivo:ruta": los textos y cada imagen, sonido o modelo del primer proyecto
+//   "proyecto:id:archivos" y "proyecto:id:archivo:ruta": los de los demás
+//   "modelo:…": cada modelo 3D ya convertido (ver modelos.js), y "modelosDe:id": los que usa cada proyecto
+//   "github": la copia (ver vista_copia.js)
+//   "letra" y "letraGuia": el tamaño de la del editor y la de la guía. "cuadriculas": el paso de la de cada vista
+//   "memoria" y "prueba3d": el último resultado de cada test
+//   "script": de la primera versión, que solo tenía uno
 
 const BASE = "phonegodot";
 const ALMACEN = "datos";
@@ -49,31 +56,75 @@ export async function borrarSalvo(prefijo, claves) {
   for (const clave of sobran) await transaccion("readwrite", (a) => a.delete(clave));
 }
 
-// ---------- Proyecto ----------
-// Los textos van juntos y se escriben enteros en cada cambio. Lo demás (imágenes, sonidos y
+// ---------- Proyectos ----------
+// De cada uno, los textos van juntos y se escriben enteros en cada cambio. Lo demás (imágenes, sonidos y
 // modelos), cada uno en su entrada, y solo se escriben cuando son nuevos.
+// Sus claves empiezan por "proyecto:id:", salvo las del primero, que se guardaba antes de que hubiera varios y tiene
+// el id vacío: así no ha habido que mover nada.
 
-const ARCHIVO = "archivo:";
-let guardadas = new Map(); // Ruta → bytes que ya están en la base.
+const raizDe = (id) => (id ? `proyecto:${id}:` : "");
+const textosDe = (id) => `${raizDe(id)}archivos`;
+const binariosDe = (id) => `${raizDe(id)}archivo:`;
+const modelosDe = (id) => `modelosDe:${id}`;
 
-/** Devuelve { ruta: texto o bytes }, o undefined si aún no hay proyecto. */
-export async function leerProyecto() {
-  const rango = conPrefijo(ARCHIVO);
-  const [textos, claves, valores] = await Promise.all([leer("archivos"),
-    transaccion("readonly", (a) => a.getAllKeys(rango)), transaccion("readonly", (a) => a.getAll(rango))]);
-  guardadas = new Map(claves.map((clave, i) => [clave.slice(ARCHIVO.length), valores[i]]));
-  return textos && { ...textos, ...Object.fromEntries(guardadas) };
+let abierto = { id: "", guardadas: new Map() }; // guardadas: ruta → bytes que ya están en la base.
+
+/** Los textos por un lado y lo demás por otro. */
+function separar(archivos) {
+  const esTexto = ([, contenido]) => typeof contenido === "string";
+  return {
+    textos: Object.fromEntries(Object.entries(archivos).filter(esTexto)),
+    binarios: new Map(Object.entries(archivos).filter((a) => !esTexto(a))),
+  };
 }
 
-/** Guarda todo en una sola transacción: o queda entero, o como estaba. */
+/** Devuelve { id, guardadas, archivos: { ruta: texto o bytes } }; sin `archivos` si no existe. */
+export async function leerProyecto(id) {
+  const rango = conPrefijo(binariosDe(id));
+  const [textos, claves, valores] = await Promise.all([leer(textosDe(id)),
+    transaccion("readonly", (a) => a.getAllKeys(rango)), transaccion("readonly", (a) => a.getAll(rango))]);
+  const guardadas = new Map(claves.map((clave, i) => [clave.slice(binariosDe(id).length), valores[i]]));
+  return { id, guardadas, archivos: textos && { ...textos, ...Object.fromEntries(guardadas) } };
+}
+
+/** A partir de ahora, `guardarProyecto` guarda en este. @param leido lo que devuelve `leerProyecto` */
+export function ponerAbierto({ id, guardadas }) {
+  abierto = { id, guardadas };
+}
+export const idAbierto = () => abierto.id;
+
+/** Guarda el proyecto abierto en una sola transacción: o queda entero, o como estaba. */
 export async function guardarProyecto(archivos) {
-  const esTexto = ([, contenido]) => typeof contenido === "string";
-  const textos = Object.fromEntries(Object.entries(archivos).filter(esTexto));
-  const binarios = new Map(Object.entries(archivos).filter((a) => !esTexto(a)));
+  const este = abierto;
+  const { textos, binarios } = separar(archivos);
   await transaccion("readwrite", (a) => {
-    for (const [ruta, bytes] of binarios) if (guardadas.get(ruta) !== bytes) a.put(bytes, ARCHIVO + ruta);
-    for (const ruta of guardadas.keys()) if (!binarios.has(ruta)) a.delete(ARCHIVO + ruta);
-    return a.put(textos, "archivos");
+    for (const [ruta, bytes] of binarios) if (este.guardadas.get(ruta) !== bytes) a.put(bytes, binariosDe(este.id) + ruta);
+    for (const ruta of este.guardadas.keys()) if (!binarios.has(ruta)) a.delete(binariosDe(este.id) + ruta);
+    return a.put(textos, textosDe(este.id));
   });
-  guardadas = binarios;
+  este.guardadas = binarios;
+}
+
+/** Escribe entero un proyecto que no es el abierto, junto con la lista de proyectos: o las dos cosas, o ninguna. */
+export function escribirProyecto(id, archivos, indice) {
+  const { textos, binarios } = separar(archivos);
+  return transaccion("readwrite", (a) => {
+    a.delete(conPrefijo(binariosDe(id)));
+    for (const [ruta, bytes] of binarios) a.put(bytes, binariosDe(id) + ruta);
+    a.put(textos, textosDe(id));
+    return a.put(indice, "proyectos");
+  });
+}
+
+export const borrarProyecto = (id, indice) => transaccion("readwrite", (a) => {
+  a.delete(conPrefijo(binariosDe(id)));
+  a.delete(textosDe(id));
+  a.delete(modelosDe(id));
+  return a.put(indice, "proyectos");
+});
+
+/** Anota qué modelos convertidos usa un proyecto y borra los que ya no usa ninguno. */
+export async function anotarModelos(id, claves) {
+  await guardar(modelosDe(id), claves);
+  await borrarSalvo("modelo:", (await transaccion("readonly", (a) => a.getAll(conPrefijo(modelosDe(""))))).flat());
 }

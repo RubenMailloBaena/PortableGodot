@@ -108,6 +108,7 @@ export function crearVista3D(vista) {
 
   return {
     porQueNo, describir, guardar, desplazar, pinza,
+    olvidar: () => camaras.clear(),
     alAbrir() {
       if (camara()) encuadrar();
       else mirar(".");

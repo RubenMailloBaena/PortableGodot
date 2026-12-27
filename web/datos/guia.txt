@@ -30,6 +30,17 @@ El nodo que eliges en una pestaña es el mismo en las demás.
 2. Crea el script y escribe tu código. Para saber cómo leer los controles, mira [[Controles en pantalla]].
 3. En [GuiTabMenuHl|] junto al nombre de la escena, márcala como la que arranca con [Play|Play].
 
+## Folder | Proyectos | Un proyecto para cada mecánica
+En [Escena], arriba del todo, está el nombre del proyecto abierto. Tócalo para ver los demás.
+### Cambiar y crear
+- Toca uno para abrirlo. El que dejas se guarda solo.
+- [Proyecto nuevo] pide un nombre y si es 2D o 3D. Empieza con una escena vacía.
+### Los tres puntos de cada uno
+- [Duplicate|Duplicar]: para probar una variante sin estropear lo que ya funciona.
+- [Rename|Renombrar].
+- [Remove|Borrar]: no se puede deshacer. Si tiene copia en GitHub, allí se queda.
+> Cada proyecto tiene sus propias imágenes, sonidos y modelos. No se comparten: al duplicar, ocupan el doble.
+
 # Montar el juego
 
 ## Add | Nodos | Añadir, ordenar, duplicar y borrar
@@ -426,16 +437,17 @@ Lo que escribe `print` sale debajo del juego y en [Salida], junto con los errore
 - No pases de 300 o 400 MB entre imágenes, sonidos y modelos.
 
 ## Save | Copia en GitHub | Guardar fuera del móvil
-Si borras la app, se borra el proyecto. Una copia lo evita.
+Si borras la app, se borran tus proyectos. Una copia lo evita.
 ### Preparar, una sola vez
-1. Crea en GitHub un repositorio **privado** para el juego.
+1. Crea en GitHub un repositorio **privado**. Vale el mismo para todos tus proyectos.
 2. En [GuiTabMenuHl|], abre [Save|Copia en GitHub] y sigue los pasos para crear la clave.
 ### Después
-- [Guardar copia] sube el proyecto.
-- [Recuperar copia] cambia lo que hay en el móvil por lo de GitHub.
+- [Guardar copia] sube el proyecto abierto a su propia carpeta. Hazlo en cada uno.
+- [Recuperar un proyecto] enseña los que hay en GitHub. Si no está en el móvil, lo añade; si está, lo cambia por el de GitHub.
+- Las claves caducan. Cuando pase, toca [Desconectar] y pon otra: seguirá usando las mismas carpetas.
 > La clave se guarda en el móvil sin cifrar. Dale permiso solo para ese repositorio.
 ### Seguir en el PC
-El proyecto es de Godot 4.8 normal. Descarga el repositorio y ábrelo con el editor.
+Son proyectos de Godot 4.8 normales. Descarga el repositorio y abre con el editor la carpeta del que quieras.
 
 ## Help | Más ayuda | Documentación de Godot y Modo IA
 En [GuiTabMenuHl|] hay dos ayudas más, que necesitan conexión:

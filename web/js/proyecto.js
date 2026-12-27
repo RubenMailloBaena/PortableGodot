@@ -63,12 +63,30 @@ func _draw():
     draw_rect(Rect2(x, y, lado, lado), Color.ORANGE)
 `;
 
-/** Proyecto con un solo nodo y su script. */
-export const archivosIniciales = (script = SCRIPT_EJEMPLO, tipo = "Node2D") => ({
+/** Proyecto con un solo nodo y su script, o sin él si es null. */
+export const archivosIniciales = (script = SCRIPT_EJEMPLO, tipo = "Node2D") => (script === null ? {
+  "project.godot": PROJECT_GODOT,
+  [ESCENA]: `[gd_scene format=3]\n\n[node name="Principal" type="${tipo}"]\n`,
+} : {
   "project.godot": PROJECT_GODOT,
   [ESCENA]: ESCENA_INICIAL.replace("Node2D", tipo),
   "principal.gd": script,
 });
+
+/** El nombre del proyecto está en su project.godot, como en el editor. */
+const NOMBRE = /^config\/name=(".*")$/m;
+export function nombreDe(texto) {
+  try {
+    return JSON.parse(texto.match(NOMBRE)[1]) || "Juego";
+  } catch {
+    return "Juego";
+  }
+}
+export function conNombre(texto, nombre) {
+  const linea = `config/name=${JSON.stringify(nombre)}`;
+  if (NOMBRE.test(texto)) return texto.replace(NOMBRE, () => linea);
+  return /^\[application\]$/m.test(texto) ? texto.replace(/^\[application\]$/m, (t) => `${t}\n\n${linea}`) : `${texto}\n[application]\n\n${linea}\n`;
+}
 
 /** Completa un proyecto guardado por una versión anterior, que tenía una sola escena. */
 export const actualizarProyecto = (archivos) => ({ "project.godot": PROJECT_GODOT, ...archivos });

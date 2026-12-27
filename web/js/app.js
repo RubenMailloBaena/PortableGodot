@@ -1,4 +1,4 @@
-import { guardar, guardarProyecto as guardarArchivos, leer, leerProyecto } from "./almacen.js";
+import { guardar, guardarProyecto as guardarArchivos, leer } from "./almacen.js";
 import { crearAnimador } from "./animador.js";
 import { borrarArchivo, guionesDe, principalDe } from "./archivos.js";
 import { icono } from "./clases.js";
@@ -9,7 +9,8 @@ import { ejecutar } from "./ejecutor.js";
 import { abrirHoja, confirmar, elemento, fila } from "./hojas.js";
 import { MB_POR_TEXTURA, MAXIMO, SCRIPT_MEMORIA } from "./memoria.js";
 import { crearPanel } from "./panel.js";
-import { actualizarProyecto, archivosIniciales, empaquetar } from "./proyecto.js";
+import { archivosIniciales, empaquetar } from "./proyecto.js";
+import { crearProyectos, leerAbierto } from "./proyectos.js";
 import { abrirModoIA } from "./modo_ia.js";
 import { describirPaso, informe3D, PASOS, SCRIPT_3D } from "./prueba3d.js";
 import { crearRevisor } from "./revisor.js";
@@ -23,6 +24,7 @@ import { abrirCopia } from "./vista_copia.js";
 import { avisosDeBorrado, crearVistaEscena } from "./vista_escena.js";
 import { crearVistaFotogramas } from "./vista_fotogramas.js";
 import { crearVistaInspector } from "./vista_inspector.js";
+import { crearBotonDeProyecto } from "./vista_proyectos.js";
 
 const $ = (id) => document.getElementById(id);
 const panel = crearPanel($("panel"));
@@ -85,11 +87,13 @@ for (const v of VISTAS) boton(v).addEventListener("click", () => mostrarVista(v)
 
 // ---------- Proyecto y guardado automático ----------
 
-let archivos = null; // Ruta → contenido: los archivos .tscn y .gd del proyecto, sus imágenes, sonidos y modelos.
+let proyectos = null; // La lista. Solo uno está abierto.
+let archivos = null; // Ruta → contenido: los archivos .tscn y .gd del proyecto abierto, sus imágenes, sonidos y modelos.
 let abierto = null; // Script que se ve en el editor.
 let doc = null; // La escena abierta.
 let guardando = null; // Escritura en curso, si la hay.
 let hayCambios = false;
+let sinGuardar = null; // Por qué no se ha podido guardar lo último.
 
 /** Guarda el proyecto. Si ya hay una escritura en curso, encadena otra al acabar. */
 function guardarProyecto() {
@@ -100,7 +104,9 @@ function guardarProyecto() {
         hayCambios = false;
         await guardarArchivos(archivos);
       }
+      sinGuardar = null;
     } catch (e) {
+      sinGuardar = e;
       escribir("[app] No se ha podido guardar el proyecto: " + mensaje(e), "error");
     } finally {
       guardando = null;
@@ -109,14 +115,22 @@ function guardarProyecto() {
   return guardando;
 }
 
+/** Espera a que el proyecto esté guardado del todo. Lanza un error si no se puede. */
+async function acabarDeGuardar() {
+  soltarCampo();
+  guardarProyecto();
+  while (guardando) await guardando;
+  if (sinGuardar) throw sinGuardar;
+}
+
 /** Hace un cambio en los archivos que afecta a las escenas. La vista se vuelve a abrir,
  *  porque lleva dentro las imágenes y el tamaño de la pantalla. */
-function cambiarArchivos(cambiar) {
+function cambiarArchivos(cambiar, desdeElPrincipio = false) {
   cerrarMotores();
   cambiar();
   const guardado = guardarProyecto();
-  doc.reabrir(doc.ruta in archivos ? doc.ruta : principalDe(archivos));
-  abrirScript(abierto in archivos ? abierto : guionesDe(archivos)[0] ?? null);
+  doc.reabrir(!desdeElPrincipio && doc.ruta in archivos ? doc.ruta : principalDe(archivos));
+  abrirScript(!desdeElPrincipio && abierto in archivos ? abierto : guionesDe(archivos)[0] ?? null);
   mostrarVista(vistaActual);
   return guardado;
 }
@@ -131,12 +145,13 @@ async function sinVista(hacer) {
   }
 }
 
-/** Cambia el proyecto entero por otro. El objeto `archivos` es siempre el mismo, porque
+/** Cambia todos los archivos por otros. El objeto `archivos` es siempre el mismo, porque
  *  lo comparten todas las vistas. */
 const sustituirProyecto = (nuevos) => cambiarArchivos(() => {
+  vista.olvidar();
   for (const ruta of Object.keys(archivos)) delete archivos[ruta];
   Object.assign(archivos, nuevos);
-});
+}, true);
 
 // ---------- Editor de scripts ----------
 
@@ -354,7 +369,7 @@ $("menu").addEventListener("click", () => {
       fila("MeshInstance3D", "Modelos 3D", () => { cerrar(); recursos.abrir("PackedScene"); }),
       fila("TileSet", "Casillas", () => { cerrar(); recursos.abrir("TileSet"); }, "Para pintar niveles 2D"),
       fila("InputEventAction", "Acciones", () => { cerrar(); abrirAcciones(archivos, guardarProyecto); }, "Lo que pulsan los botones de la pantalla"),
-      fila("Save", "Copia en GitHub", () => { cerrar(); abrirCopia(archivos, sustituirProyecto); }),
+      fila("Save", "Copia en GitHub", () => { cerrar(); abrirCopia(archivos, proyectos); }),
       fila("GPUParticles2D", "Test de memoria", () => { cerrar(); testDeMemoria(); }),
       fila("Camera3D", "Test 3D (1 minuto)", () => { cerrar(); test3D(); })),
   ]);
@@ -427,14 +442,16 @@ async function prepararSinConexion() {
 
 // ---------- Arranque ----------
 
+const pintarProyecto = crearBotonDeProyecto($("proyecto"), () => proyectos);
+
 async function empezar() {
   try {
-    archivos = await leerProyecto();
-    if (!archivos) {
-      // Primera vez, o viene de la versión que solo guardaba un script.
-      archivos = archivosIniciales(await leer("script"));
-    }
-    archivos = actualizarProyecto(archivos);
+    // Sin ninguno, es la primera vez, o viene de la versión que solo guardaba un script.
+    const leido = await leerAbierto(async () => archivosIniciales(await leer("script")));
+    ({ archivos } = leido);
+    proyectos = crearProyectos(archivos, leido.indice, {
+      acabarDeGuardar, guardar: guardarProyecto, sustituir: sustituirProyecto, alCambiar: () => pintarProyecto(),
+    });
     editor.ponerLetra(await leer("letra") ?? 16);
     for (const [clave, informe] of Object.entries(INFORMES)) {
       const ultimo = await leer(clave);
@@ -474,6 +491,7 @@ async function empezar() {
     },
     verModelo: recursos.verModelo,
   });
+  pintarProyecto();
   abrirScript(guionesDe(archivos)[0] ?? null);
   $("play").disabled = $("menu").disabled = false;
   // Pide que el sistema no borre los datos por falta de espacio.

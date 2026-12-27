@@ -570,5 +570,12 @@ export function crearVista(contenedor, doc, archivos, animador, recursos) {
   gestos.addEventListener("pointerup", levantar);
   gestos.addEventListener("pointercancel", levantar);
 
-  return { abrir, cerrar, verAnimaciones: linea.abrir };
+  return {
+    abrir, cerrar, verAnimaciones: linea.abrir,
+    /** Al cambiar de proyecto: lo que se recuerda de cada escena era del otro. */
+    olvidar() {
+      preferidas.clear();
+      vistas["3D"].olvidar();
+    },
+  };
 }

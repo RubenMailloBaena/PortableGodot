@@ -3,7 +3,7 @@
 // En el proyecto está el .glb tal cual. Para usarlo hay que convertirlo en una escena, y eso solo
 // sabe hacerlo Godot: se abre un momento otro motor con datos/conversor.gd. El resultado se guarda
 // en IndexedDB, fuera del proyecto, para hacerlo una sola vez con cada modelo.
-import { borrarSalvo, guardar, leer } from "./almacen.js";
+import { anotarModelos, guardar, idAbierto, leer } from "./almacen.js";
 import { extension } from "./bytes.js";
 import { ejecutar } from "./ejecutor.js";
 import { crearPck } from "./pck.js";
@@ -109,6 +109,7 @@ const VACIA = '[gd_scene format=3]\n\n[node name="Modelo" type="Node3D"]\n';
  *  @param {boolean} vacios para la vista 2D, que no los dibuja */
 export async function escenasDeModelos(archivos, alFallar = () => {}, vacios = false) {
   const rutas = modelosEn(archivos);
+  const proyecto = idAbierto();
   const salida = {};
   const poner = (ruta, destino, contenido) => {
     salida[destino] = contenido;
@@ -124,6 +125,6 @@ export async function escenasDeModelos(archivos, alFallar = () => {}, vacios = f
     else poner(rutas[i], `.godot/imported/m${i}.scn`, escena);
   }
   // Lo convertido que ya no es de ningún modelo, sobra. Sin project.godot, no son todos los del proyecto.
-  if (archivos["project.godot"]) await borrarSalvo("modelo:", await Promise.all(rutas.map((ruta) => claveDe(archivos[ruta]))));
+  if (archivos["project.godot"]) await anotarModelos(proyecto, await Promise.all(rutas.map((ruta) => claveDe(archivos[ruta]))));
   return salida;
 }

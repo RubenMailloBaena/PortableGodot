@@ -27,18 +27,25 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    acciones: hecho. Colisiones automáticas para modelos y figuras 3D: hecho. Guía de la app, en ⋮: hecho. Montar niveles más
    rápido (colocar donde se toca, apoyar en el suelo, paso de la cuadrícula): hecho. Cielo, luz ambiental y niebla: hecho.
 9. Tilemaps. Crear casillas con una imagen, pintar niveles en la vista 2D, colisiones por casilla, y girar o voltear al pintar: hecho. Fuera: terrenos, casillas animadas, isométricas y hexagonales (se conservan, pero no se editan).
+10. Practicar mecánicas más rápido. Varios proyectos: hecho. Pendiente: durante el juego, pausa, paso a paso, cámara lenta, ver colisiones y
+    ajustar los `@export`, con un script que la app añade solo a esa ejecución (comprobado que se puede).
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
 - El proyecto son archivos de Godot de verdad (`project.godot`, `.tscn` y `.gd`), guardados
   en IndexedDB como un objeto ruta → texto (imágenes, sonidos y modelos, aparte). En el PC deben poder abrirse con Godot.
+- Proyectos: `js/proyectos.js` lleva la lista y cambia de uno a otro; `js/vista_proyectos.js` es la hoja. El primero conserva las claves de
+  IndexedDB de cuando solo había uno (id vacío); las de los demás empiezan por `proyecto:id:`. Al cambiar, primero se acaba de guardar y luego
+  se cambia de una vez, sin `await` en medio: si no, un cambio podría acabar en el proyecto que no es. Los modelos convertidos se comparten.
+  El nombre es el `config/name` de `project.godot`.
 - `js/app.js` coordina la interfaz. `js/documento.js` es la escena abierta (árbol, nodo
   elegido e historial), que comparten las pestañas Escena (`js/vista_escena.js`, sobre las
   operaciones de `js/escena.js`) e Inspector. `js/hojas.js`, los diálogos.
 - `js/archivos.js`: escena principal, usos, renombrar y borrar. Un nodo que es copia de otra
   escena lleva `{ instancia, base, guion }`; lo que no guarda sale de `base` (`heredado`).
 - Copia en GitHub: `js/github.js` habla con la API (un commit por copia; no toca los archivos
-  que no son del proyecto) y `js/vista_copia.js` es la hoja. `conocidos` son los identificadores
+  que no son del proyecto) y `js/vista_copia.js` es la hoja. Hay un repositorio para todos
+  y una carpeta por proyecto; en la raíz puede haber uno (el de antes, o hecho en el PC). `conocidos`, de cada proyecto, son los identificadores
   de la última vez que móvil y GitHub coincidieron: si allí hay otros, es un conflicto. La
   clave está sin cifrar en IndexedDB: nunca en Salida, en el proyecto ni en los commits.
 - Un proyecto recuperado puede venir del editor: `prepararRecuperado` lo adapta, y lo que no
