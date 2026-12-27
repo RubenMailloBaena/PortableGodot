@@ -1,17 +1,18 @@
-// Las filas del Inspector para las variables @export que no se parecen a una propiedad de Godot: escenas, nodos, archivos, recursos propios y listas.
+// Las filas del Inspector para las variables @export que no se parecen a una propiedad de Godot: escenas, nodos, archivos, recursos propios, listas y diccionarios.
 import { buscarDesde, rutaEntre } from "./animaciones.js";
 import { cargadasCon, escenasDe } from "./archivos.js";
+import { crearCampo, opciones } from "./campos.js";
 import { icono } from "./clases.js";
 import { padreDe, recorrer, rutaDe } from "./escena.js";
-import { anotarNodo, escribirLista, esDe, leerLista, vacioDe } from "./exportadas.js";
-import { abrirHoja, botonIcono, elemento, fila } from "./hojas.js";
+import { anotarNodo, escribirLista, esDe, leerLista, mismaClave, vacioDe } from "./exportadas.js";
+import { abrirHoja, botonIcono, conEtiqueta, elemento, fila, soltarAlTocar } from "./hojas.js";
 import { esModelo, modelosEn } from "./modelos.js";
 import { tipoDe } from "./recursos.js";
 import { comillas } from "./tscn.js";
-import { leerValor, T } from "./valores.js";
+import { escribirPares, leerPares, leerValor, T } from "./valores.js";
 import { muestra } from "./vista_archivos.js";
 
-const MAXIMO = 200; // Elementos de una lista que se enseñan.
+const MAXIMO = 200; // Elementos de una lista o de un diccionario que se enseñan.
 
 /**
  * @param {ReturnType<import("./documento.js").crearDocumento>} doc una escena, o un recurso propio
@@ -58,6 +59,53 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
         fila(r.endsWith(".gd") ? "Script" : r.endsWith(".tscn") ? "PackedScene" : esModelo(r) ? "MeshInstance3D" : "ResourcePreloader", r,
           () => { cerrar(); alElegir(comillas(`res://${r}`)); })))
       : elemento("p", { textContent: `El proyecto no tiene archivos ${finales.map((f) => `*${f}`).join(", ")}.` })]);
+  }
+
+  /** Pide la clave de un diccionario. No deja repetir una de `usadas`: Godot solo se quedaría con la última. */
+  function pedirClave(titulo, p, usadas, actual, alElegir) {
+    const repetida = (clave) => usadas.some((u) => mismaClave(p, u, clave));
+    if (p.datos) return propios().elegir(titulo, p.datos, doc.ruta, (valor) => (valor ? alElegir(valor) : doc.refrescar()), usadas.map((u) => u.ruta));
+    const fijas = p.valores ? opciones(p.texto).map(([nombre, n]) => [nombre, String(n)]) : p.tipo === T.BOOL ? [["false", "false"], ["true", "true"]] : null;
+    if (fijas) {
+      const cerrar = abrirHoja(titulo, [elemento("div", { className: "lista" }, ...fijas.map(([nombre, clave]) => {
+        const f = fila("Key", nombre, () => { cerrar(); alElegir(clave); }, repetida(clave) && "Ya está puesta");
+        f.disabled = repetida(clave);
+        return f;
+      }))]);
+      return;
+    }
+    let clave = actual ?? vacioDe(p);
+    if (actual === undefined && p.tipo === T.INT) while (repetida(clave)) clave = String(Number(clave) + 1);
+    const error = elemento("p", { className: "error", hidden: true });
+    const campo = crearCampo({ ...p, etiqueta: "Clave" }, (texto) => { clave = texto; error.hidden = true; });
+    const formulario = elemento("form", { className: "con-clave desplazable" }, conEtiqueta(campo, "Clave", clave), error,
+      elemento("button", { className: "principal", textContent: actual === undefined ? "Añadir" : "Cambiar" }));
+    formulario.onsubmit = (e) => {
+      e.preventDefault();
+      document.activeElement?.blur(); // Guarda lo que se estaba escribiendo.
+      error.textContent = leerValor(p.tipo, clave) === "" ? "Escribe la clave" : repetida(clave) ? "Esa clave ya está" : "";
+      error.hidden = !error.textContent;
+      if (error.textContent) return;
+      cerrar();
+      alElegir(clave);
+    };
+    formulario.onkeydown = (e) => {
+      if (e.key !== "Enter" || !e.target.matches("input")) return;
+      e.preventDefault();
+      formulario.requestSubmit();
+    };
+    for (const b of campo.elemento.querySelectorAll("button")) b.type = "button"; // El de cambiar el signo no acaba.
+    const cerrar = abrirHoja(titulo, [formulario]);
+    soltarAlTocar(formulario);
+    if (campo.elemento.matches("input")) campo.elemento.focus();
+  }
+
+  /** Cómo se lee una clave. */
+  function textoDeClave(p, clave) {
+    if (p.datos) return clave.ruta ?? "Vacía";
+    const valor = leerValor(p.tipo, clave);
+    if (p.valores) return opciones(p.texto).find(([, n]) => n === valor)?.[0] ?? clave;
+    return Array.isArray(valor) ? valor.map((n) => Number(n.toFixed(3))).join(", ") : String(valor ?? clave);
   }
 
   /** La hoja que toca para elegir un valor, o null si se escribe en un campo. */
@@ -128,10 +176,13 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
     return suelto;
   }
 
+  /** Una lista o un diccionario. Las claves van aparte de los valores, en el mismo orden. */
   function filaDeLista(objeto, p) {
     const defecto = objeto.base?.[p.nombre] ?? p.defecto;
     const valor = objeto.props[p.nombre] ?? defecto;
-    const elementos = p.lista && valor !== undefined ? leerLista(valor, p.lista) : undefined;
+    const pares = p.diccionario && valor !== undefined ? leerPares(valor) : undefined;
+    const elementos = p.lista && valor !== undefined ? leerLista(valor, p.lista) : pares?.map(([, v]) => v);
+    const claves = pares?.map(([clave]) => clave) ?? [];
     const quitar = botonIcono("ReloadSmall", `Restaurar ${p.etiqueta}`, () => {
       delete objeto.props[p.nombre];
       doc.cambio();
@@ -146,17 +197,17 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
       f.append(elemento("small", { textContent: `Se cambia en ${objeto.instancia}` }));
       return f;
     }
-    const { elemento: que } = p.lista;
+    const que = p.lista?.elemento ?? p.diccionario.valor;
     const lista = elementos ?? []; // Si el script le da un valor que no se sabe calcular, se empieza de cero.
     const guardar = () => {
-      const nuevo = escribirLista(lista, p.lista);
+      const nuevo = p.lista ? escribirLista(lista, p.lista) : escribirPares(lista.map((v, i) => [claves[i], v]), p.diccionario.tipos);
       if (JSON.stringify(nuevo) === JSON.stringify(defecto)) delete objeto.props[p.nombre];
       else objeto.props[p.nombre] = nuevo;
       if (que.referencia) anotarNodo(objeto, p.nombre);
     };
     const cambiar = (hacer) => () => { hacer(); guardar(); doc.cambio(); };
     const suelto = comoObjeto(lista, que, guardar, objeto, p);
-    const filas = lista.map((_, i) => {
+    const filas = p.diccionario ? lista.map(filaDePareja) : lista.map((_, i) => {
       const suya = crearPropiedad(suelto, { ...que, nombre: String(i), etiqueta: String(i), defecto: vacioDe(que) });
       suya.dataset.busqueda = f.dataset.busqueda;
       suya.querySelector(":scope > .restaurar")?.remove(); // Para eso está el de quitar el elemento.
@@ -166,10 +217,25 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
         botonIcono("Remove", `Quitar ${p.etiqueta} ${i}`, cambiar(() => lista.splice(i, 1)), "restaurar"));
       return suya;
     });
+    /** Arriba, la clave, que al tocarla se cambia; debajo, el valor. */
+    function filaDePareja(_, i) {
+      const nombre = textoDeClave(p.diccionario.clave, claves[i]);
+      const suya = crearPropiedad(suelto, { ...que, nombre: String(i), etiqueta: nombre, defecto: vacioDe(que) });
+      suya.dataset.busqueda = f.dataset.busqueda;
+      suya.querySelector(":scope > .restaurar")?.remove(); // Para eso está el de quitar la pareja.
+      if (que.tipo !== T.BOOL) suya.classList.add("ancha");
+      const clave = elemento("button", { className: "pareja", textContent: nombre, onclick: () => pedirClave(`Clave de ${p.etiqueta}`, p.diccionario.clave,
+        claves.filter((_, n) => n !== i), claves[i], (nueva) => cambiar(() => { claves[i] = nueva; })()) });
+      clave.setAttribute("aria-label", `Cambiar la clave ${nombre}`);
+      const quitarla = cambiar(() => { claves.splice(i, 1); lista.splice(i, 1); });
+      suya.querySelector(":scope > .etiqueta").replaceWith(clave, botonIcono("Remove", `Quitar ${nombre}`, quitarla, "restaurar"));
+      return suya;
+    }
     const elegir = hojaPara(que) ?? (/^(Texture2D|AudioStream)$/.test(que.texto)
       ? (titulo, alElegir) => elegirArchivo(que.texto, titulo, (ruta) => alElegir({ tipo: tipoDe(ruta), ruta })) : null);
     const poner = (nuevo) => cambiar(() => lista.push(nuevo))();
-    const anadir = elemento("button", { className: "anadir", onclick: () => (elegir ? elegir(p.etiqueta, poner) : poner(vacioDe(que))) },
+    const ponerPareja = () => pedirClave(p.etiqueta, p.diccionario.clave, claves, undefined, (clave) => { claves.push(clave); poner(vacioDe(que)); });
+    const anadir = elemento("button", { className: "anadir", onclick: () => (p.diccionario ? ponerPareja() : elegir ? elegir(p.etiqueta, poner) : poner(vacioDe(que))) },
       icono("Add"), "Añadir");
     f.append(elemento("div", { className: "recurso elementos" }, ...filas, anadir));
     return f;
@@ -183,6 +249,6 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
   }
 
   /** La fila de una variable, o null si es como la de cualquier propiedad. */
-  return (objeto, p) => (objeto.tipo === "Resource" && (p.nodo || p.lista?.elemento.nodo) ? filaConAviso({ ...p, aviso: "Un recurso no puede guardar nodos" }) : p.aviso ? filaConAviso(p) : p.lista ? filaDeLista(objeto, p)
+  return (objeto, p) => (objeto.tipo === "Resource" && (p.nodo || p.lista?.elemento.nodo || p.diccionario?.valor.nodo) ? filaConAviso({ ...p, aviso: "Un recurso no puede guardar nodos" }) : p.aviso ? filaConAviso(p) : p.lista || p.diccionario ? filaDeLista(objeto, p)
       : hojaPara(p) ? filaDeElegir(objeto, p) : null);
 }

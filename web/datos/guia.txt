@@ -139,7 +139,23 @@ enum Estado { QUIETO, PERSIGUE, ATACA }
 - **Una lista** necesita saber de qué es: `Array[int]`. [Add|Añadir] pone uno más, [MoveUp|] lo sube y [Remove|] lo quita.
 - Si cambias de nombre o de sitio un nodo o una escena, la variable lo sigue. Si lo borras, se queda vacía: comprueba `if objetivo:` antes de usarla.
 - **Un recurso tuyo**, como `@export var arma: Arma`: se elige o se crea ahí mismo. Está en el tema «Recursos».
-> Todavía no se editan aquí los diccionarios.
+### Diccionarios
+Un diccionario guarda parejas: una clave y su valor. Escribe de qué tipo es cada parte:
+```Node
+@export var precios: Dictionary[String, int]
+@export var mochila: Dictionary[Arma, int]
+@export var enemigos: Dictionary[int, PackedScene]
+
+func comprar(cosa):
+    if precios.has(cosa):
+        print("Cuesta ", precios[cosa])
+```
+1. [Add|Añadir] te pide la clave. Debajo pones su valor.
+2. Toca la clave para cambiarla. [Remove|] quita la pareja.
+- **La clave** puede ser un texto, un número, un vector, un color, un enum tuyo o un recurso tuyo que tenga su archivo. No se puede repetir.
+- **El valor** puede ser lo mismo que en una lista: también escenas, nodos, imágenes y sonidos.
+- Pedir una clave que no está da un error. Usa `precios.get("pan", 0)`, que entonces devuelve 0.
+> Un diccionario sin tipo, o que lleva otro dentro, se conserva, pero no se edita aquí. El editor de Godot del PC ordena las parejas por su clave al guardar.
 ### Ordenar tus variables
 ```Node
 @export_group("Salto")
@@ -500,6 +516,13 @@ var espada = load("res://espada.tres")
 Un tipo puede guardar otros, por ejemplo un arma con sus efectos:
 ```Resource
 @export var efectos: Array[Efecto]
+```
+O un diccionario, por ejemplo cuánto daño hace a cada tipo de enemigo:
+```Resource
+@export var multiplica: Dictionary[String, float]
+
+func dano_contra(tipo):
+    return 10 * multiplica.get(tipo, 1.0)
 ```
 Cada efecto puede ser un archivo o estar dentro del arma. Lo que un recurso no puede guardar es un nodo de una escena.
 Dos recursos no se pueden guardar el uno al otro. Guarda la ruta de uno con `@export_file("*.tres")` y usa `load()`.

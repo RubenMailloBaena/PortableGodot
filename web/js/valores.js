@@ -4,7 +4,7 @@ import { comillas, saltar, sinComillas } from "./tscn.js";
 // Números de tipo de Variant (los mismos que usa el motor).
 export const T = {
   BOOL: 1, INT: 2, FLOAT: 3, STRING: 4, VECTOR2: 5, VECTOR2I: 6, RECT2: 7, RECT2I: 8, VECTOR3: 9,
-  VECTOR3I: 10, VECTOR4: 12, VECTOR4I: 13, COLOR: 20, STRING_NAME: 21, NODE_PATH: 22, OBJECT: 24, LISTA: 28,
+  VECTOR3I: 10, VECTOR4: 12, VECTOR4I: 13, COLOR: 20, STRING_NAME: 21, NODE_PATH: 22, OBJECT: 24, DICCIONARIO: 27, LISTA: 28,
 };
 
 /** Tipos hechos de varios números: constructor y nombre de cada parte. */
@@ -66,6 +66,31 @@ export const partirDiccionario = (texto) => Object.fromEntries(partir(texto).map
   const corte = saltar(par, 0, (c) => c === ":");
   return [sinComillas(par.slice(0, corte).trim().replace(/^&/, "")), par.slice(corte + 1).trim()];
 }));
+
+/** Un diccionario, que puede llevar recursos → sus parejas [clave, valor], o undefined si no lo es. */
+export function leerPares(valor) {
+  const { texto, recursos } = conMarcas(valor);
+  const dentro = texto.match(/^(?:Dictionary\[[^\]]*\]\()?(\{[\s\S]*\})\)?$/)?.[1];
+  const pares = dentro && partir(dentro).map((par) => {
+    const corte = saltar(par, 0, (c) => c === ":");
+    return [par.slice(0, corte), par.slice(corte + 1)].map((t) => sinMarcas(t.trim(), recursos));
+  });
+  return pares?.every(([, v]) => v !== "") ? pares : undefined;
+}
+
+/** Lo contrario, con los mismos saltos de línea que Godot. `tipos` son los dos que van entre corchetes, si los lleva. */
+export function escribirPares(pares, tipos) {
+  const dentro = pares.flatMap(([clave, valor], i) => [i ? ",\n" : "\n", clave, ": ", valor].flat()).concat(pares.length ? "\n" : []);
+  const { texto, recursos } = conMarcas(tipos ? ["Dictionary[", tipos[0], ", ", tipos[1], "]({", ...dentro, "})"] : ["{", ...dentro, "}"]);
+  return sinMarcas(texto, recursos);
+}
+
+/** Un diccionario sin las parejas cuya clave cumpla eso. */
+export function sinPares(valor, sobra) {
+  const { texto, recursos } = conMarcas(valor);
+  const tipos = texto.match(/^Dictionary(\[[^\]]*\])/)?.[1];
+  return escribirPares(leerPares(valor).filter(([clave]) => !sobra(clave)), tipos && partir(tipos).map((t) => sinMarcas(t, recursos)));
+}
 
 const redondear = (n) => Number(n.toFixed(6));
 

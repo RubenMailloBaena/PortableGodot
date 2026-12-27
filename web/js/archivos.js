@@ -10,6 +10,7 @@ import { arbolDe, esModelo } from "./modelos.js";
 import { esBinario } from "./recursos.js";
 import { esAjusteDeSonido } from "./sonidos.js";
 import { escribirTres, escribirTscn, leerTres, leerTscn } from "./tscn.js";
+import { leerPares, sinPares } from "./valores.js";
 
 const PROYECTO = "project.godot";
 const rutas = (archivos, extension) => Object.keys(archivos).filter((r) => r.endsWith(extension)).sort();
@@ -106,7 +107,10 @@ function quitarRecurso(objeto, ruta) {
   if (objeto.tipo === "SpriteFrames") return quitarImagen(objeto, ruta);
   if (objeto.tipo === "TileSet") quitarFuentes(objeto, ruta);
   const deEseTipo = (v) => v.tipo === "Resource" && v.props?.script?.ruta === ruta; // Uno propio, sin archivo.
-  for (const [clave, valor] of Object.entries(objeto.props)) {
+  for (const [clave, escrito] of Object.entries(objeto.props)) {
+    // En un diccionario, sin su clave no queda nada que guardar: se va la pareja entera.
+    const valor = Array.isArray(escrito) && leerPares(escrito)?.some(([c]) => c.ruta === ruta) ? sinPares(escrito, (c) => c.ruta === ruta) : escrito;
+    if (valor !== escrito) objeto.props[clave] = valor;
     if (deEseTipo(valor)) delete objeto.props[clave];
     else if (Array.isArray(valor) && valor.some((t) => t.tipo === "Script" && t.ruta === ruta)) delete objeto.props[clave]; // Una lista de ese tipo.
     else if (Array.isArray(valor)) { // Una animación que cambia la imagen: esa clave se queda sin ella.

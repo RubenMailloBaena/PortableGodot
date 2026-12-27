@@ -33,7 +33,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
     de las capas de física) y jugar en horizontal: hecho. iOS no deja que una web fije la orientación.
 12. Efectos. Partículas, con su material, curvas y degradados, y verlas en marcha en Vista: hecho. Shaders (archivos `.gdshader` en la
     pestaña Script, errores en rojo y sus `uniform` en el Inspector y en Vista): hecho. Fuera: el editor visual de shaders.
-13. Editar más cosas. Todos los `@export` en el Inspector (escenas, nodos, enum propios, listas, grupos): hecho. Puntos de caminos, líneas y
+13. Editar más cosas. Todos los `@export` en el Inspector (escenas, nodos, enum propios, listas, diccionarios con tipo, grupos): hecho. Puntos de caminos, líneas y
     polígonos en Vista, y navegación: hecho. Recursos propios (`extends Resource`): crearlos, rellenarlos y elegirlos, también dentro de
     un nodo o de otro recurso, hecho.
 14. Aspecto de la interfaz. Estilos (`StyleBox`), fuentes y `LabelSettings` en cada nodo, también desde Vista: hecho. Temas (`Theme`), de un nodo o de todo el proyecto: hecho.
@@ -92,9 +92,11 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Inspector: `js/vista_inspector.js` dibuja, `js/propiedades.js` dice qué propiedades hay, `js/campos.js` crea el campo de cada tipo, `js/valores.js` convierte
   valores y texto, y `js/control.js` traduce posición y anclas de los Control a `offset_*`.
 - Variables `@export`: `js/exportadas.js` las lee del texto del script y de los que hereda, y las describe como propiedades; `js/vista_exportadas.js` son
-  las filas de escenas, nodos, archivos y listas. Un nodo se guarda como `NodePath` y su nombre va en `node_paths` (`otros`). `conRutas`
+  las filas de escenas, nodos, archivos, listas y diccionarios. Un nodo se guarda como `NodePath` y su nombre va en `node_paths` (`otros`). `conRutas`
   (`js/animaciones.js`) corrige todos los `NodePath` al renombrar, mover o borrar nodos. Dos escenas que se cargan la una a la otra fallan
   en Godot, y a veces ni arranca: `cargadasCon` y `cruzadas` (`js/archivos.js`) lo impiden al elegir y lo avisan al jugar.
+- Diccionarios: `leerPares` y `escribirPares` (`js/valores.js`) los parten en parejas, y `filaDePareja` (`js/vista_exportadas.js`) las dibuja. Solo se editan los que dicen
+  de qué son. Con nodos se escriben sin tipo, como hace Godot: con él, los pierde. Al borrar un recurso que es una clave, se va la pareja (`quitarRecurso`).
 - Recursos propios: archivos `.tres` de un tipo del usuario, que es un script con `class_name` y `extends Resource`. `js/propios.js` los lee, los escribe y dice
   de qué tipo es cada uno; `js/vista_recursos.js` son sus hojas. Uno abierto tiene la forma de un nodo sin hijos, con su propio `crearDocumento`: así lo dibuja
   el mismo Inspector y tiene deshacer. En una escena es `{ tipo: "Resource", ruta }`, y en una lista, `Array[…]` lleva dentro el script de su tipo. Dos que se

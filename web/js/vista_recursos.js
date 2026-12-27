@@ -124,21 +124,23 @@ export function crearVistaRecursos(archivos, { guardar, abrirScript, acciones, c
   // ---------- Elegir ----------
 
   /** Para una variable de ese tipo (ver `datos`, en js/exportadas.js).
-   *  @param {string} desde la escena o el recurso que lo va a guardar */
-  function elegir(titulo, pedido, desde, alElegir) {
+   *  @param {string} desde la escena o el recurso que lo va a guardar
+   *  @param {string[]} [usados] para la clave de un diccionario: los que ya están. Tiene que ser un archivo */
+  function elegir(titulo, pedido, desde, alElegir, usados) {
     const poner = (valor) => { cerrar(); alElegir(valor); };
     const deArchivo = (ruta) => ({ tipo: "Resource", ruta });
     const filas = recursosDelTipo(archivos, pedido).map((ruta) => {
       const vuelve = cargadasCon(archivos, ruta).has(desde);
-      const f = filaDeRecurso(ruta, () => poner(deArchivo(ruta)), vuelve && (ruta === desde ? "Es este mismo" : `Ya carga ${desde}`));
-      f.disabled = vuelve;
+      const f = filaDeRecurso(ruta, () => poner(deArchivo(ruta)), vuelve ? (ruta === desde ? "Es este mismo" : `Ya carga ${desde}`)
+        : usados?.includes(ruta) && "Ya está puesto");
+      f.disabled = vuelve || Boolean(usados?.includes(ruta));
       return f;
     });
     const cerrar = abrirHoja(titulo, [elemento("div", { className: "lista" }, ...filas,
       fila("Save", "Crear un archivo", () => elegirTipo(pedido, (guion) => crearDe(guion, (ruta) => { poner(deArchivo(ruta)); ver(ruta, () => alElegir(null)); })),
         "Para usarlo en varios sitios"),
-      fila("Add", "Crear aquí dentro", () => elegirTipo(pedido, (guion) => poner(crearDentro(guion))), "Sin archivo, solo para esta variable")),
-    ...(filas.some((f) => f.disabled) ? [elemento("p", {
+      ...(usados ? [] : [fila("Add", "Crear aquí dentro", () => elegirTipo(pedido, (guion) => poner(crearDentro(guion))), "Sin archivo, solo para esta variable")])),
+    ...(recursosDelTipo(archivos, pedido).some((ruta) => cargadasCon(archivos, ruta).has(desde)) ? [elemento("p", {
       textContent: 'Dos recursos no se pueden guardar el uno al otro: Godot no puede cargarlos. Para eso, usa @export_file("*.tres") y load().',
     })] : [])]);
   }

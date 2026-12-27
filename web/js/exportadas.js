@@ -7,12 +7,13 @@
 //   referencia  es el propio nodo y no su ruta: Godot lo anota en `node_paths` (ver `anotarNodo`)
 //   archivos  guarda en un texto la ruta de un archivo que acabe en una de estas extensiones
 //   lista     guarda varios: { elemento, ... } (ver `leerLista`)
+//   diccionario  guarda parejas: { clave, valor, tipos } (ver `leerPares`, en js/valores.js)
 //   aviso     por qué no se puede editar aquí
 import { hereda } from "./clases.js";
 import { etiquetar, PISTA, recursosPara } from "./propiedades.js";
 import { herencia } from "./senales.js";
 import { comillas, saltar, sinComillas } from "./tscn.js";
-import { conMarcas, COMPUESTOS, leerValor, partir, sinMarcas, T } from "./valores.js";
+import { conMarcas, COMPUESTOS, escribirPares, leerPares, leerValor, partir, sinMarcas, sonIguales, T } from "./valores.js";
 
 const TIPOS = { bool: T.BOOL, int: T.INT, float: T.FLOAT, String: T.STRING, StringName: T.STRING_NAME, NodePath: T.NODE_PATH,
   ...Object.fromEntries(Object.entries(COMPUESTOS).map(([tipo, [nombre]]) => [nombre, Number(tipo)])) };
@@ -82,6 +83,12 @@ const enumerado = (valores) => ({ tipo: T.INT, pista: PISTA.OPCIONES, valores,
 
 const NO_SE_EDITA = "Todavía no se edita aquí";
 
+/** Lo que Godot escribe entre corchetes por el tipo de un elemento: uno del usuario es su script. Los nodos no lo llevan. */
+const entreCorchetes = (p, escrito) => (p.referencia ? null : p.datos?.length ? { tipo: "Script", ruta: p.datos } : NOMBRE_DE[p.tipo] ?? escrito);
+
+/** Los tipos que puede tener la clave de un diccionario: los que se escriben, los enum y los recursos propios. */
+const esClave = (p) => p.datos || (p.tipo !== T.NODE_PATH && NOMBRE_DE[p.tipo]);
+
 /** Describe un tipo escrito en un script, o null si no se conoce. */
 function tipoEscrito(archivos, ruta, texto) {
   if (TIPOS[texto]) return { tipo: TIPOS[texto], pista: 0, texto: "" };
@@ -91,10 +98,19 @@ function tipoEscrito(archivos, ruta, texto) {
   if (de) {
     const elemento = tipoEscrito(archivos, ruta, de);
     if (!elemento || elemento.aviso) return { tipo: T.LISTA, pista: 0, texto, aviso: NO_SE_EDITA };
-    return { tipo: T.LISTA, pista: 0, texto, lista: { elemento,
-      de: elemento.referencia ? null : elemento.datos?.length ? { tipo: "Script", ruta: elemento.datos } : NOMBRE_DE[elemento.tipo] ?? de } };
+    return { tipo: T.LISTA, pista: 0, texto, lista: { elemento, de: entreCorchetes(elemento, de) } };
   }
   if (texto === "Array") return { tipo: T.LISTA, pista: 0, texto, aviso: "Di de qué es para verla aquí: Array[int]" };
+  const deQue = texto.match(/^Dictionary\s*(\[[\s\S]+\])$/)?.[1];
+  if (deQue) {
+    const escritos = partir(deQue);
+    const [clave, suyo] = escritos.map((t) => tipoEscrito(archivos, ruta, t));
+    if (!clave || !suyo || suyo.aviso) return { tipo: T.DICCIONARIO, pista: 0, texto, aviso: NO_SE_EDITA };
+    if (!esClave(clave)) return { tipo: T.DICCIONARIO, pista: 0, texto, aviso: `Aquí, la clave no puede ser ${escritos[0]}` };
+    const tipos = [entreCorchetes(clave, escritos[0]), entreCorchetes(suyo, escritos[1])];
+    return { tipo: T.DICCIONARIO, pista: 0, texto, diccionario: { clave, valor: suyo, tipos: tipos.includes(null) ? null : tipos } };
+  }
+  if (texto === "Dictionary") return { tipo: T.DICCIONARIO, pista: 0, texto, aviso: "Di de qué es para verlo aquí: Dictionary[String, int]" };
   const objeto = { tipo: T.OBJECT, pista: PISTA.RECURSO, texto };
   if (texto === "PackedScene") return { ...objeto, escena: true };
   if (hereda(texto, "Node")) return { ...objeto, referencia: true, nodo: [{ clase: texto }] };
@@ -120,6 +136,11 @@ function valorInicial(archivos, ruta, p, texto) {
     const elementos = partir(dentro).map((e) => valorInicial(archivos, ruta, p.lista.elemento, e));
     return elementos.includes(undefined) ? undefined : escribirLista(elementos, p.lista);
   }
+  if (p.diccionario) {
+    const { clave, valor } = p.diccionario;
+    const pares = leerPares(texto)?.map(([c, v]) => [valorInicial(archivos, ruta, clave, c), valorInicial(archivos, ruta, valor, v)]);
+    return !pares || pares.flat().includes(undefined) ? undefined : escribirPares(pares, p.diccionario.tipos);
+  }
   if (p.valores) {
     const corte = texto.lastIndexOf(".");
     const n = corte > 0 && enumDe(archivos, ruta, texto.slice(0, corte))?.get(texto.slice(corte + 1));
@@ -142,6 +163,7 @@ function tipoDeValor(archivos, ruta, texto) {
   if (/^&"/.test(texto)) return de("StringName");
   if (/^\^"/.test(texto)) return de("NodePath");
   if (/^preload\(\s*".*\.(tscn|glb)"\s*\)$/.test(texto)) return de("PackedScene");
+  if (/^\{/.test(texto)) return de("Dictionary");
   const hecho = texto.match(/^(\w+)[(.]/)?.[1];
   if (TIPOS[hecho] || COMPACTAS[hecho]) return de(hecho);
   const corte = texto.lastIndexOf(".");
@@ -235,9 +257,10 @@ function describir(archivos, ruta, { nombre, tipo, valor }, variante, datos) {
   if (variante) p = conVariante(archivos, variante, datos, p);
   if (p.tipo === T.NODE_PATH) p.nodo ??= [{ clase: "Node" }];
   if (p.lista?.elemento.tipo === T.NODE_PATH) p.lista.elemento.nodo ??= [{ clase: "Node" }];
-  const defecto = valor ? valorInicial(archivos, ruta, p, valor) : p.lista ? escribirLista([], p.lista) : VACIOS[p.tipo];
+  if (p.diccionario?.valor.tipo === T.NODE_PATH) p.diccionario.valor.nodo ??= [{ clase: "Node" }];
+  const defecto = valor ? valorInicial(archivos, ruta, p, valor) : p.lista || p.diccionario ? vacioDe(p) : VACIOS[p.tipo];
   // Un valor como Color.RED o 2 * 3 no se puede mostrar en el campo: se enseña tal cual.
-  const nota = valor && valor !== "null" && defecto === undefined ? `Por defecto: ${valor}` : null;
+  const nota = valor && valor !== "null" && defecto === undefined && !(p.aviso && p.tipo === T.DICCIONARIO) ? `Por defecto: ${valor}` : null;
   return { nombre, ...p, defecto, nota };
 }
 
@@ -306,7 +329,11 @@ export function escribirLista(elementos, { compacta, cuantos, de }) {
 }
 
 /** Lo que vale un elemento recién añadido. */
-export const vacioDe = (elemento) => VACIOS[elemento.tipo] ?? (elemento.referencia ? 'NodePath("")' : "null");
+export const vacioDe = (elemento) => (elemento.lista ? escribirLista([], elemento.lista) : elemento.diccionario ? escribirPares([], elemento.diccionario.tipos)
+  : VACIOS[elemento.tipo] ?? (elemento.referencia ? 'NodePath("")' : "null"));
+
+/** ¿Son la misma clave de un diccionario? Un recurso, si es el mismo archivo. */
+export const mismaClave = (p, a, b) => (p.datos ? Boolean(a.ruta) && a.ruta === b.ruta : sonIguales(p.tipo, a, b));
 
 // ---------- Nodos ----------
 
