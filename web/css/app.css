@@ -193,6 +193,9 @@ button.restaurar { flex: 0 0 44px; min-height: 40px; background: none; }
 .color { display: flex; align-items: center; gap: 10px; }
 .color input[type=color] { flex: 0 0 72px; padding: 4px; }
 .color input[type=range] { flex: 1; padding: 0; background: none; accent-color: var(--acento); }
+.deslizable { display: flex; align-items: center; gap: 10px; }
+.deslizable > input[type=range] { flex: 1; min-width: 0; padding: 0; background: none; accent-color: var(--acento); touch-action: pan-y; }
+.deslizable > :last-child { flex: 0 0 104px; }
 .cifra { flex: 0 0 52px; text-align: right; font-variant-numeric: tabular-nums; }
 .dibujos { display: flex; flex-direction: column; gap: 6px; }
 .dibujo { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 4px 8px; }
@@ -200,8 +203,8 @@ button.restaurar { flex: 0 0 44px; min-height: 40px; background: none; }
 .grafica { flex: none; width: 100%; border-radius: 10px; background: var(--hueco); touch-action: none; }
 .lados { flex-wrap: nowrap; }
 .lados button { flex: 1; min-height: 44px; }
-.particulas { flex: 0 0 46%; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-.particulas > input { flex: none; }
+.bajo-vista { flex: 0 0 46%; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.bajo-vista > input { flex: none; }
 .recurso { border-left: 3px solid var(--acento); border-radius: 6px; background: var(--linea); }
 .recurso p { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; font-weight: 600; }
 

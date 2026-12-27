@@ -14,10 +14,12 @@ import { leerAnimaciones } from "./fotogramas.js";
 import { abrirHoja, botonIcono, conEtiqueta, elemento, fila, soltarAlTocar } from "./hojas.js";
 import { rangoDe } from "./curvas.js";
 import * as particulas from "./particulas.js";
+import { vale } from "./shader.js";
 import { exportadas, heredado, ordenar, PISTA, recursosPara, seccionesDe } from "./propiedades.js";
 import { leerValor, sonIguales, T } from "./valores.js";
 import { tipoDe } from "./recursos.js";
 import { muestra } from "./vista_archivos.js";
+import { filaDeShader, llevaShader, tipoPara, uniformesDelMaterial } from "./vista_shader.js";
 import { botonesDe, crearDibujo, editar, esDibujo } from "./vista_curvas.js";
 import { crearGrupos } from "./vista_grupos.js";
 import { crearSenales } from "./vista_senales.js";
@@ -39,6 +41,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   // Grupos desplegados. Se recuerdan al cambiar de nodo.
   const abiertos = new Set(["Node2D/Transform", "Node3D/Transform", "BaseMaterial3D/Albedo", "Control/Layout", "Control/Layout / Transform",
     "GPUParticles2D/Process Material", "GPUParticles3D/Process Material", "Environment/Background", "Environment/Sky", "Environment/Fog", "ProceduralSkyMaterial/Sky"]);
+  let soloShaders = false; // Solo los materiales con shader, y desplegados.
   let filas = []; // Para refrescar los valores sin volver a dibujar (y sin cerrar el teclado).
 
   const cabecera = elemento("div", { className: "cabecera" });
@@ -178,6 +181,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     const creables = recursosPara(p.texto);
     const f = elemento("div", { className: "propiedad ancha" }, elemento("span", { className: "etiqueta", textContent: p.etiqueta }));
     f.dataset.busqueda = `${p.nombre} ${p.etiqueta}`.toLowerCase();
+    if (typeof actual === "object" && actual.tipo === "ShaderMaterial") tiposDeShader.set(actual, objeto.tipo === "ShaderMaterial" ? tiposDeShader.get(objeto) : tipoPara(objeto, p.nombre));
     if (typeof actual === "object" && actual.tipo === "SpriteFrames") {
       const quitar = botonIcono("Remove", `Quitar ${p.etiqueta}`, () => {
         delete objeto.props[p.nombre];
@@ -195,7 +199,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
         elemento("p", {}, icono(actual.tipo), actual.tipo));
       const { nodo, camino } = dentroDe.get(objeto) ?? { nodo: objeto, camino: "" };
       dentroDe.set(actual, { nodo, camino: `${camino}${p.nombre}:` });
-      for (const seccion of seccionesDe(actual.tipo)) ponerFilas(dentro, seccion, (q) => crearPropiedad(actual, q));
+      for (const seccion of seccionesDelRecurso(actual)) ponerFilas(dentro, seccion, (q) => crearPropiedad(actual, q));
       f.append(quitar, dentro);
     } else if (typeof objeto.base?.[p.nombre] === "object") {
       f.append(elemento("small", { textContent: `Se cambia en ${objeto.instancia}` }));
@@ -228,6 +232,25 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       f.append(elemento("small", { textContent: "Todavía no se edita aquí" }));
     }
     return f;
+  }
+
+  const tiposDeShader = new WeakMap(); // Material → de qué tipo tiene que ser su shader.
+
+  /** En un material con shader, sus uniform van detrás del propio shader. */
+  function seccionesDelRecurso(recurso) {
+    const secciones = seccionesDe(recurso.tipo);
+    if (recurso.tipo !== "ShaderMaterial") return secciones;
+    return [secciones[0], { titulo: recurso.props.shader?.ruta ?? "", props: uniformesDelMaterial(archivos, recurso) }, ...secciones.slice(1)];
+  }
+
+  function filaDeMaterial(material, p) {
+    const tipo = tiposDeShader.get(material);
+    if (p.nombre === "shader") return filaDeShader(doc, archivos, material, tipo, guiones.abrirArchivo);
+    if (/^(render_priority|next_pass)$/.test(p.nombre) && tipo !== "spatial") return null; // Solo existen en 3D.
+    if (p.tipo === T.OBJECT) return filaRecurso(material, p);
+    const acceso = accesoNormal(material, p);
+    if (!p.nombre.startsWith("shader_parameter/")) return crearFila(material, p, acceso);
+    return crearFila(material, p, { ...acceso, leer: () => (vale(p, material.props[p.nombre]) ? material.props[p.nombre] : p.defecto) });
   }
 
   /** Una curva o un degradado: su dibujo, que al tocarlo se edita. */
@@ -282,7 +305,9 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       quitar: () => { acceso.quitar(); setTimeout(pintar); } });
   }
 
-  const crearPropiedad = (objeto, p) => (objeto.tipo === "Environment" ? filaSiSirve(objeto, p, ambiente)
+  const crearPropiedad = (objeto, p) => (soloShaders && objeto.tipo !== "ShaderMaterial" && !llevaShader(objeto.props[p.nombre]) ? null
+    : objeto.tipo === "ShaderMaterial" ? filaDeMaterial(objeto, p)
+    : objeto.tipo === "Environment" ? filaSiSirve(objeto, p, ambiente)
     : particulas.esDeParticulas(objeto.tipo) ? filaSiSirve(objeto, p, particulas)
     : p.tipo === T.OBJECT ? filaRecurso(objeto, p)
     : p.nombre === "animation" && /^AnimatedSprite/.test(objeto.tipo) ? filaAnimacion(objeto, p)
@@ -360,9 +385,9 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       }
       if (!grupos.has(p.grupo)) {
         const clave = `${titulo}/${p.grupo}`;
-        const detalles = elemento("details", { open: abiertos.has(clave) }, elemento("summary", { textContent: p.grupo }));
+        const detalles = elemento("details", { open: soloShaders || abiertos.has(clave) }, elemento("summary", { textContent: p.grupo }));
         detalles.ontoggle = () => {
-          if (filtro.value) return; // Al filtrar se abren solos.
+          if (filtro.value || soloShaders) return; // Al filtrar se abren solos.
           if (detalles.open) abiertos.add(clave);
           else abiertos.delete(clave);
         };
@@ -388,7 +413,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     for (const f of todas) f.hidden = !visibles.has(f);
     for (const d of lista.querySelectorAll("details")) {
       d.hidden = !d.querySelector(".propiedad:not([hidden])");
-      d.open = busqueda ? [...d.querySelectorAll(".propiedad")].some((f) => halladas.has(f)) : abiertos.has(d.dataset.clave);
+      d.open = busqueda ? [...d.querySelectorAll(".propiedad")].some((f) => halladas.has(f)) : soloShaders || abiertos.has(d.dataset.clave);
     }
     for (const s of lista.querySelectorAll("section")) {
       s.hidden = !s.querySelector(":scope > .propiedad:not([hidden]), :scope > details:not([hidden])");
@@ -419,7 +444,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   function pintarPropiedades(nodo) {
     const secciones = seccionesDe(nodo.tipo);
     const guion = nodo.script ?? nodo.guion;
-    if (guion) {
+    if (guion && !soloShaders) {
       const props = exportadas(archivos[guion] ?? "");
       if (props.length) secciones.unshift({ titulo: guion, icono: "Script", props });
     }
@@ -451,5 +476,13 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
 
   animador.alCambiar(pintar);
 
-  return { pintar };
+  return {
+    pintar,
+    /** Enseña solo los materiales con shader del nodo, o todo. */
+    verShaders(si) {
+      soloShaders = filtro.hidden = si;
+      if (si) filtro.value = "";
+      pintar();
+    },
+  };
 }

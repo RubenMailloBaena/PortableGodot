@@ -1,7 +1,7 @@
 // El editor de scripts. El texto se escribe en un campo normal de iOS, con las letras transparentes, para conservar su
 // cursor, su lupa y su menú de copiar. Debajo, y con la misma letra, está el mismo texto en colores.
 // El campo mide lo que el texto entero y lo que se desplaza es la caja que contiene a los dos: así van siempre juntos.
-import { colorear, dentroDeTexto, limpiar, sangriaDe } from "./gdscript.js";
+import { GDSCRIPT } from "./gdscript.js";
 import { botonIcono, elemento } from "./hojas.js";
 import { aplicar, plantillasPara } from "./plantillas.js";
 
@@ -16,8 +16,6 @@ const CIERRES = new Set(Object.values(PAREJAS));
 const TIPOGRAFICOS = { "“": '"', "”": '"', "„": '"', "‘": "'", "’": "'", "—": "--" };
 const enderezar = (t) => t.replace(/[“”„‘’—]/g, (c) => TIPOGRAFICOS[c]);
 
-const SIMBOLOS = ["()", ":", "=", ".", '""', "_", ",", "$", "[]", "{}", "#", "+", "-", "*", "/", "<", ">", "!", "%", "@", "->", ":=", "==", "+="];
-
 /** El color de cada sugerencia, el mismo que tendrá en el texto. */
 const CLASES = { funcion: "g-funcion", propiedad: "g-miembro", senal: "g-miembro", constante: "g-numero", tipo: "g-clase", palabra: "g-palabra",
   nodo: "g-nodo", texto: "g-texto" };
@@ -25,7 +23,7 @@ const CLASES = { funcion: "g-funcion", propiedad: "g-miembro", senal: "g-miembro
 /**
  * @param {HTMLElement} contenedor
  * @param {{ alCambiar: (texto: string) => void, clases: () => Set<string>, alCambiarLetra: (n: number) => void,
- *   ayudante: () => ReturnType<import("./completar.js").crearAyudante> | null }} avisos
+ *   ayudante: () => Pick<ReturnType<import("./completar.js").crearAyudante>, "sugerir" | "firma" | "hereda"> | null }} avisos
  */
 export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayudante }) {
   const codigo = elemento("textarea", { id: "codigo", wrap: "off", spellcheck: false, autocomplete: "off" });
@@ -56,9 +54,10 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   let letra = LETRA.normal;
   let renglon = 0; // Alto de una línea.
   let ancho = 0; // Ancho de una letra.
+  let lengua = GDSCRIPT; // El lenguaje de lo que hay abierto: también puede ser SHADER, de js/shader.js.
 
   function pintar() {
-    const nuevas = colorear(codigo.value.split("\n"), clases());
+    const nuevas = lengua.colorear(codigo.value.split("\n"), clases());
     // Solo se tocan las líneas que cambian: lo de antes y lo de después se queda como está.
     let igual = 0;
     while (igual < Math.min(nuevas.length, pintadas.length) && nuevas[igual] === pintadas[igual]) igual++;
@@ -240,7 +239,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
     const sinElegir = cursor === codigo.selectionStart && document.body.classList.contains("programando");
     const quien = sinElegir && plantillas.hidden && ayudante();
     const escribiendo = escrito?.cursor === cursor && escrito.texto === codigo.value;
-    const { desde, lista = [] } = quien && escribiendo && quien.sugerir(codigo.value, cursor, sangriaDe(codigo.value)) || {};
+    const { desde, lista = [] } = quien && escribiendo && quien.sugerir(codigo.value, cursor, lengua.sangriaDe(codigo.value)) || {};
     sugerencias.hidden = !lista.length;
     sugerencias.replaceChildren(...lista.map((s) => elemento("button", { onclick: () => {
       reemplazar(desde, codigo.selectionEnd, s.insertar, desde + s.inicio, desde + s.fin);
@@ -305,7 +304,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   /** Escribe algo como si se tecleara, cerrando paréntesis y comillas. Devuelve false si no hace falta ayudar. */
   function teclear(signo) {
     const { texto, desde, hasta, antes, previo, siguiente } = entorno();
-    const enTexto = dentroDeTexto(antes);
+    const enTexto = lengua.dentroDeTexto(antes);
     const esComilla = signo === '"' || signo === "'";
     if (desde === hasta && signo === siguiente && CIERRES.has(signo) && (!esComilla || enTexto)) { // Ya está puesto.
       anotarCursor();
@@ -327,8 +326,8 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   function saltoDeLinea() {
     const { texto, desde, hasta, antes, previo, siguiente } = entorno();
     const sangria = antes.match(/^[ \t]*/)[0];
-    const abre = /[:([{]$/.test(limpiar(antes).trimEnd()) && !(dentroDeTexto(antes) && !/#/.test(antes));
-    const dentro = abre ? sangria + sangriaDe(texto) : sangria;
+    const abre = /[:([{]$/.test(lengua.limpiar(antes).trimEnd()) && !(lengua.dentroDeTexto(antes) && !lengua.comentario.test(antes));
+    const dentro = abre ? sangria + lengua.sangriaDe(texto) : sangria;
     // Entre dos paréntesis, el de cierre baja a su propia línea.
     const cola = "([{".includes(previo || " ") && PAREJAS[previo] === siguiente ? `\n${sangria}` : "";
     reemplazar(desde, hasta, `\n${dentro}${cola}`, desde + 1 + dentro.length);
@@ -338,11 +337,11 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   function borrar() {
     const { texto, desde, hasta, antes, previo, siguiente } = entorno();
     if (desde !== hasta) return false;
-    if (previo && PAREJAS[previo] === siguiente && (previo !== siguiente || !dentroDeTexto(antes.slice(0, -1)))) {
+    if (previo && PAREJAS[previo] === siguiente && (previo !== siguiente || !lengua.dentroDeTexto(antes.slice(0, -1)))) {
       reemplazar(desde - 1, desde + 1, "");
       return true;
     }
-    const nivel = sangriaDe(texto).length;
+    const nivel = lengua.sangriaDe(texto).length;
     if (!/^ {2,}$/.test(antes) || nivel < 2) return false;
     reemplazar(desde - (antes.length % nivel || nivel), desde, "", undefined, undefined, "sangria");
     return true;
@@ -351,7 +350,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   /** Añade o quita un nivel de sangría a las líneas elegidas. */
   function sangrar(poner) {
     const { texto, desde, hasta, inicioLinea } = entorno();
-    const nivel = sangriaDe(texto);
+    const nivel = lengua.sangriaDe(texto);
     let finLinea = texto.indexOf("\n", Math.max(desde, hasta - (hasta > desde && texto[hasta - 1] === "\n" ? 1 : 0)));
     if (finLinea < 0) finLinea = texto.length;
     const lineas = texto.slice(inicioLinea, finLinea).split("\n");
@@ -412,8 +411,8 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
     const texto = e.clipboardData?.getData("text/plain");
     if (!texto) return;
     e.preventDefault();
-    const nivel = sangriaDe(codigo.value);
-    const suyo = sangriaDe(texto);
+    const nivel = lengua.sangriaDe(codigo.value);
+    const suyo = lengua.sangriaDe(texto);
     const pegado = enderezar(texto.replace(/\r\n?/g, "\n")).replace(/^[ \t]+/gm, (s) =>
       (suyo === nivel ? s : nivel.repeat(Math.floor(s.length / suyo.length)) + " ".repeat(s.length % suyo.length)));
     reemplazar(codigo.selectionStart, codigo.selectionEnd, pegado);
@@ -429,14 +428,18 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
 
   // ---------- Teclas ----------
 
-  const signos = elemento("div", { className: "signos" }, ...SIMBOLOS.map((s) => {
-    const b = elemento("button", { textContent: s, onclick: () => {
+  const signos = elemento("div", { className: "signos" });
+  function ponerLengua(nueva) {
+    lengua = nueva;
+    bPlantillas.hidden = nueva !== GDSCRIPT; // Sus botones escriben GDScript.
+    signos.replaceChildren(...lengua.simbolos.map((s) => elemento("button", { textContent: s, onclick: () => {
       if (PAREJAS[s[0]] === s[1] && teclear(s[0])) return;
       const signo = PAREJAS[s[0]] === s[1] ? s[0] : s;
       reemplazar(codigo.selectionStart, codigo.selectionEnd, signo);
-    } });
-    return b;
-  }));
+    } })));
+    signos.scrollLeft = 0;
+  }
+  ponerLengua(lengua);
 
   /** Una tecla que se repite mientras se mantiene pulsada. */
   function repetible(boton, accion) {
@@ -477,8 +480,9 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   ponerLetra(LETRA.normal);
 
   return {
-    /** Abre un script. */
-    abrir(texto) {
+    /** Abre un script, o un shader. */
+    abrir(texto, nueva = GDSCRIPT) {
+      if (nueva !== lengua) ponerLengua(nueva);
       if (historial[ahora]?.texto !== texto) {
         historial = [{ texto, inicio: 0, fin: 0 }];
         ahora = 0;

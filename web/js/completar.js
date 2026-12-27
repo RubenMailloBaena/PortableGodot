@@ -666,11 +666,12 @@ function parecido(nombre, prefijo) {
   return i === p.length && n[0] === p[0] ? 1 : 0;
 }
 
-function elegir(prefijo, lista, { siguiente, sinLlamar }) {
+/** Las que se parecen a lo escrito, de la mejor a la peor, con lo que se escribe al tocarlas. */
+export function elegir(prefijo, lista, { siguiente, sinLlamar, habituales = HABITUALES }) {
   return lista
     .map((m) => ({ m, puntos: parecido(m.nombre, prefijo) * 100 }))
     .filter(({ m, puntos }) => puntos && (puntos > 300 || !(m.nivel >= 8)) && (m.nombre !== prefijo || m.clase === "funcion" && siguiente !== "("))
-    .map(({ m, puntos }) => ({ m, puntos: puntos + (HABITUALES.has(m.nombre) ? 45 : 0) + (m.nombre === prefijo ? 90 : 0) - Math.min(m.nivel ?? 0, 10) * 4
+    .map(({ m, puntos }) => ({ m, puntos: puntos + (habituales.has(m.nombre) ? 45 : 0) + (m.nombre === prefijo ? 90 : 0) - Math.min(m.nivel ?? 0, 10) * 4
       + (m.clase === "local" ? 60 : 0) + (m.de ? 30 : 0) }))
     .sort((a, b) => b.puntos - a.puntos)
     .slice(0, MAXIMO)

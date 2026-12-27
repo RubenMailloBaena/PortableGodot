@@ -8,7 +8,7 @@ const clases = await leerDatos("datos/clases.json");
 
 // Tipos de pista (PropertyHint) que cambian cómo se edita un valor.
 export const PISTA = {
-  RANGO: 1, OPCIONES: 2, CASILLAS: 6, CAPAS: [7, 8, 9, 10, 11, 12, 37], RECURSO: 17, VARIAS_LINEAS: 18, ACCION: 43,
+  RANGO: 1, OPCIONES: 2, CASILLAS: 6, CAPAS: [7, 8, 9, 10, 11, 12, 37], RECURSO: 17, VARIAS_LINEAS: 18, SIN_ALFA: 21, ACCION: 43,
 };
 
 const padreDe = (clase) => clases[clase]?.[0] ?? PROPIEDADES[clase]?.padre;

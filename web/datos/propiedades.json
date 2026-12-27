@@ -222,6 +222,7 @@
 "SeparationRayShape3D": {"crear":true,"padre":"Shape3D","props":[["length",3,1,"0.001,100,0.001,or_greater,suffix:m","1.0",1],["slide_on_slope",1,0,"","false",1]],"valores":{"custom_solver_bias":"0.0","margin":"0.04"}},
 "Separator": {"props":[],"tema":{"colors":{},"constants":{},"font_sizes":{}}},
 "ShaderGlobalsOverride": {"props":[]},
+"ShaderMaterial": {"crear":true,"padre":"Material","props":[["shader",24,17,"Shader","null",1]]},
 "Shape2D": {"crear":false,"padre":"Resource","props":[["custom_solver_bias",3,1,"0,1,0.001","null",1]]},
 "Shape3D": {"crear":false,"padre":"Resource","props":[["custom_solver_bias",3,1,"0,1,0.001","null",1],["margin",3,1,"0,10,0.001,or_greater,suffix:m","null",1]]},
 "ShapeCast2D": {"props":[["enabled",1,0,"","true",1],["shape",24,17,"Shape2D","null",1],["exclude_parent",1,0,"","true",1],["target_position",5,0,"suffix:px","Vector2(0, 50)",1],["margin",3,1,"0,100,0.01,suffix:px","0.0",1],["max_results",2,0,"","32",1],["collision_mask",2,8,"","1",1],["#","Collide With","collide_with"],["collide_with_areas",1,0,"","false",1],["collide_with_bodies",1,0,"","true",1]]},

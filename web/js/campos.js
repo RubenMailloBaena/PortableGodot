@@ -68,6 +68,25 @@ function campoNumero(p, alCambiar) {
   };
 }
 
+/** Un número con un deslizador. No avisa hasta que se suelta. */
+function campoDeslizador(p, alCambiar) {
+  const casilla = campoNumero(p, (texto) => { barra.value = texto; alCambiar(texto); });
+  const [min, max, step] = p.texto.split(",");
+  const barra = elemento("input", { type: "range", min, max, step });
+  barra.setAttribute("aria-label", `Deslizador de ${p.etiqueta}`);
+  const valor = () => escribirValor(p.tipo, Number(barra.value));
+  barra.oninput = () => casilla.mostrar(valor());
+  barra.onchange = () => alCambiar(valor());
+  return {
+    elemento: elemento("div", { className: "deslizable" }, barra, casilla.elemento),
+    ancho: true,
+    mostrar(texto) {
+      casilla.mostrar(texto);
+      barra.value = leerValor(p.tipo, texto) ?? min;
+    },
+  };
+}
+
 function campoCompuesto(p, alCambiar) {
   const [, partes, enteros] = COMPUESTOS[p.tipo];
   let valores = partes.map(() => 0);
@@ -182,7 +201,7 @@ function campoColor(p, alCambiar) {
   alfa.oninput = () => { cifra.textContent = `${alfa.value} %`; };
   alfa.onchange = () => { valor = valor.with(3, alfa.value / 100); guardar(); };
   return {
-    elemento: elemento("div", { className: "color" }, color, alfa, cifra),
+    elemento: elemento("div", { className: "color" }, color, ...(p.pista === PISTA.SIN_ALFA ? [] : [alfa, cifra])),
     ancho: true,
     mostrar(texto) {
       valor = leerValor(T.COLOR, texto) ?? [1, 1, 1, 1];
@@ -199,7 +218,7 @@ export function crearCampo(p, alCambiar) {
   if (p.tipo === T.BOOL) return campoCasilla(p, alCambiar);
   if (p.pista === PISTA.OPCIONES && [T.INT, T.STRING, T.STRING_NAME].includes(p.tipo)) return campoOpciones(p, alCambiar);
   if (p.tipo === T.INT && (p.pista === PISTA.CASILLAS || PISTA.CAPAS.includes(p.pista))) return campoBits(p, alCambiar);
-  if (p.tipo === T.INT || p.tipo === T.FLOAT) return campoNumero(p, alCambiar);
+  if (p.tipo === T.INT || p.tipo === T.FLOAT) return (p.deslizar ? campoDeslizador : campoNumero)(p, alCambiar);
   if (p.tipo === T.COLOR) return campoColor(p, alCambiar);
   if (COMPUESTOS[p.tipo]) return campoCompuesto(p, alCambiar);
   if ([T.STRING, T.STRING_NAME, T.NODE_PATH].includes(p.tipo)) return campoTexto(p, alCambiar);

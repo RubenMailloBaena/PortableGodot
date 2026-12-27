@@ -1,4 +1,4 @@
-// Busca errores en los scripts mientras se escriben. Lo hace el propio Godot: mientras se ve la pestaña Script hay otro
+// Busca errores en los scripts y los shaders mientras se escriben. Lo hace el propio Godot: mientras se ve la pestaña Script hay otro
 // motor abierto con datos/revisor.gd, sin pantalla. No ejecuta el juego, solo lee sus scripts.
 import { leerAutoload, sinAutoload } from "./autoload.js";
 import { ejecutar } from "./ejecutor.js";
@@ -28,7 +28,7 @@ export function crearRevisor(archivos, alRevisar) {
   let firma = ""; // Lo que el motor solo lee al arrancar.
   let escritos = {}; // Lo que ya tiene el motor: ruta → texto.
   let globales = {};
-  let actual = null; // El script que hay que revisar.
+  let actual = null; // El script o el shader que hay que revisar.
   let reloj = 0;
   let caidas = 0; // Veces que el motor ha fallado desde que se abrió la pestaña.
 

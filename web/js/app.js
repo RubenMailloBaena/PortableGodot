@@ -1,11 +1,13 @@
 import { guardar, guardarProyecto as guardarArchivos, leer } from "./almacen.js";
 import { crearAnimador } from "./animador.js";
-import { borrarArchivo, guionesDe, principalDe } from "./archivos.js";
+import { borrarArchivo, guionesDe, principalDe, renombrarArchivo, usosDe } from "./archivos.js";
 import { icono } from "./clases.js";
 import { crearDocumento } from "./documento.js";
 import { cargarDatos, crearAyudante, paginaDeClase } from "./completar.js";
+import { crearAyudanteDeShader } from "./completar_shader.js";
 import { crearEditor } from "./editor.js";
 import { ejecutar } from "./ejecutor.js";
+import { GDSCRIPT } from "./gdscript.js";
 import { abrirHoja, confirmar, elemento, fila } from "./hojas.js";
 import { MB_POR_TEXTURA, MAXIMO, SCRIPT_MEMORIA } from "./memoria.js";
 import { crearPanel } from "./panel.js";
@@ -15,6 +17,7 @@ import { crearProyectos, leerAbierto } from "./proyectos.js";
 import { abrirModoIA } from "./modo_ia.js";
 import { describirPaso, informe3D, PASOS, SCRIPT_3D } from "./prueba3d.js";
 import { crearRevisor } from "./revisor.js";
+import { esShader, SHADER, shadersDe } from "./shader.js";
 import { crearVista } from "./vista.js";
 import { crearAjustes, preguntarAjustes } from "./vista_ajustes.js";
 import { abrirGuia } from "./vista_guia.js";
@@ -26,7 +29,7 @@ import { crearVistaArchivos } from "./vista_archivos.js";
 import { lineaDe } from "./senales.js";
 import { sonidosEn } from "./sonidos.js";
 import { abrirCopia } from "./vista_copia.js";
-import { avisosDeBorrado, crearVistaEscena } from "./vista_escena.js";
+import { avisarDeNombre, avisosDeBorrado, crearVistaEscena, pedirRuta } from "./vista_escena.js";
 import { crearVistaFotogramas } from "./vista_fotogramas.js";
 import { crearVistaInspector } from "./vista_inspector.js";
 import { crearBotonDeProyecto } from "./vista_proyectos.js";
@@ -52,7 +55,7 @@ const boton = (vista) => document.querySelector(`nav [data-vista="${vista}"]`);
 let vistaActual = "escena";
 let inspector = null;
 let vista = null; // La pestaña Vista: la escena dibujada, en 2D o en 3D.
-let revisor = null; // Busca errores en el script abierto.
+let revisor = null; // Busca errores en el script o el shader abierto.
 let recursos = null; // Las hojas de imágenes y sonidos.
 
 function mostrarVista(pestana) {
@@ -93,8 +96,8 @@ for (const v of VISTAS) boton(v).addEventListener("click", () => mostrarVista(v)
 // ---------- Proyecto y guardado automático ----------
 
 let proyectos = null; // La lista. Solo uno está abierto.
-let archivos = null; // Ruta → contenido: los archivos .tscn y .gd del proyecto abierto, sus imágenes, sonidos y modelos.
-let abierto = null; // Script que se ve en el editor.
+let archivos = null; // Ruta → contenido: los archivos .tscn, .gd y .gdshader del proyecto abierto, sus imágenes, sonidos y modelos.
+let abierto = null; // Script o shader que se ve en el editor.
 let doc = null; // La escena abierta.
 let guardando = null; // Escritura en curso, si la hay.
 let hayCambios = false;
@@ -135,7 +138,7 @@ function cambiarArchivos(cambiar, desdeElPrincipio = false) {
   cambiar();
   const guardado = guardarProyecto();
   doc.reabrir(!desdeElPrincipio && doc.ruta in archivos ? doc.ruta : principalDe(archivos));
-  abrirScript(!desdeElPrincipio && abierto in archivos ? abierto : guionesDe(archivos)[0] ?? null);
+  abrirScript(!desdeElPrincipio && abierto in archivos ? abierto : codigosDe()[0] ?? null);
   mostrarVista(vistaActual);
   return guardado;
 }
@@ -158,7 +161,11 @@ const sustituirProyecto = (nuevos) => cambiarArchivos(() => {
   Object.assign(archivos, nuevos);
 }, true);
 
-// ---------- Editor de scripts ----------
+// ---------- Editor de scripts y shaders ----------
+
+const codigosDe = () => [...guionesDe(archivos), ...shadersDe(archivos)];
+/** El autocompletado y la documentación de lo que hay abierto, o null si sus datos aún no han llegado. */
+const ayudanteDe = (ruta) => (esShader(ruta) ? crearAyudanteDeShader() : conDatos ? crearAyudante(archivos, ruta) : null);
 
 const editor = crearEditor($("editor"), {
   alCambiar(texto) {
@@ -167,7 +174,7 @@ const editor = crearEditor($("editor"), {
     revisor.pedir(abierto, PAUSA);
   },
   clases: () => new Set(guionesDe(archivos).map((r) => archivos[r].match(/^class_name\s+(\w+)/m)?.[1]).filter(Boolean)),
-  ayudante: () => (conDatos ? crearAyudante(archivos, abierto) : null),
+  ayudante: () => ayudanteDe(abierto),
   alCambiarLetra: (letra) => guardar("letra", letra),
 });
 let conDatos = false; // Los del autocompletado, que se leen al abrir la pestaña.
@@ -175,11 +182,12 @@ const PAUSA = 700; // Milisegundos sin escribir antes de buscar errores.
 
 function abrirScript(ruta) {
   abierto = ruta;
-  $("archivo").replaceChildren(...guionesDe(archivos).map((s) => new Option(s, s, false, s === ruta)));
+  $("archivo").replaceChildren(...codigosDe().map((s) => new Option(s, s, false, s === ruta)));
   $("barra-script").hidden = $("editor").hidden = !ruta;
   $("sin-scripts").hidden = Boolean(ruta);
   if (!ruta) return;
-  editor.abrir(archivos[ruta]);
+  $("renombrar-shader").hidden = !esShader(ruta);
+  editor.abrir(archivos[ruta], esShader(ruta) ? SHADER : GDSCRIPT);
   revisor.pedir(ruta);
 }
 
@@ -195,6 +203,18 @@ const abrirHallado = ({ ruta, linea, columna, largo }) => {
   editor.resaltar(linea, columna, largo);
 };
 $("archivo").addEventListener("change", (e) => abrirScript(e.target.value));
+$("renombrar-shader").append(icono("Rename"));
+$("renombrar-shader").addEventListener("click", async () => {
+  const ruta = abierto;
+  const nueva = await pedirRuta(archivos, "Renombrar shader", ruta.replace(".gdshader", ""), "Aceptar", ".gdshader", ruta);
+  if (!nueva) return;
+  const { guiones } = usosDe(archivos, ruta);
+  cambiarArchivos(() => {
+    renombrarArchivo(archivos, ruta, nueva);
+    abierto = nueva;
+  });
+  avisarDeNombre(guiones, ruta, nueva);
+});
 $("borrar-script").append(icono("Remove"));
 $("borrar-script").addEventListener("click", async () => {
   const ruta = abierto;
@@ -369,8 +389,8 @@ let conexion = ""; // Estado del uso sin conexión.
 
 $("menu").append(icono("GuiTabMenuHl"));
 /** De qué trata la documentación que se va a abrir: de lo que hay en el cursor del script o del nodo elegido. */
-const queDocumentar = () => (vistaActual === "script" && abierto && conDatos
-  ? crearAyudante(archivos, abierto).documentacion(archivos[abierto], editor.cursor) : paginaDeClase(doc.elegido.tipo));
+const queDocumentar = () => (vistaActual === "script" && abierto && ayudanteDe(abierto)
+  ?.documentacion(archivos[abierto], editor.cursor)) || paginaDeClase(doc.elegido.tipo);
 const abrirDocumentacion = (pagina) => window.open(`https://docs.godotengine.org/es/4.x/${pagina}`, "_blank", "noopener");
 const preguntar = () => abrirModoIA({
   archivos, guion: abierto, escena: doc.ruta,
@@ -514,6 +534,7 @@ async function empezar() {
       archivos[ruta] = texto;
       guardarProyecto();
     },
+    abrirArchivo(ruta) { abrirScript(ruta); mostrarVista("script"); },
   }, abrirFotogramas, animador, (jugador) => {
     mostrarVista("vista");
     vista.verAnimaciones(jugador);
@@ -534,7 +555,7 @@ async function empezar() {
     verModelo: recursos.verModelo,
   });
   pintarProyecto();
-  abrirScript(guionesDe(archivos)[0] ?? null);
+  abrirScript(codigosDe()[0] ?? null);
   $("play").disabled = $("menu").disabled = false;
   // Pide que el sistema no borre los datos por falta de espacio.
   navigator.storage?.persist?.().catch(() => {});

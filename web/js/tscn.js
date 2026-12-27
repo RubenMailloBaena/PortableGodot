@@ -14,7 +14,7 @@
 // de esa escena y las propiedades y el script que toma de ella. Su tipo también sale de allí.
 //
 // Un recurso que está en su propio archivo de texto (.tres), como unas casillas, también es { tipo, ruta }. Se lee y se
-// escribe aparte, con leerTres y escribirTres.
+// escribe aparte, con leerTres y escribirTres. Un shader (.gdshader) es { tipo: "Shader", ruta }.
 //
 // Las señales conectadas de un nodo van en `conexiones`: { senal, hacia: nodo, metodo, otros }. Apuntan al
 // nodo y no a su ruta, así que lo siguen si cambia de nombre o de sitio. Si se quita, no se escriben.
@@ -101,6 +101,7 @@ function crearLector() {
     if (clase === "Sub") return propios[id];
     const archivo = recursos[id];
     if (archivo?.endsWith(".tres") && EN_TRES.includes(tipos[id])) return { tipo: tipos[id], ruta: archivo };
+    if (archivo?.endsWith(".gdshader")) return { tipo: "Shader", ruta: archivo };
     return archivo && esBinario(archivo) ? { tipo: tipoDe(archivo), ruta: archivo } : undefined;
   };
   const enlazar = (props, tipo) => {
@@ -250,7 +251,7 @@ export function escribirTres({ tipo, props, uid }) {
   return `[gd_resource type=${comillas(tipo)} format=3${conUid(uid)}]\n${cabecera()}\n[resource]\n${propias}`;
 }
 
-/** @param {string} carpeta dónde están las demás escenas, los scripts y los .tres */
+/** @param {string} carpeta dónde están las demás escenas, los scripts, los shaders y los .tres */
 export function escribirTscn(raiz, carpeta = "res://") {
   const { externo, escribirProps, cabecera } = crearEscritor(carpeta);
   let nodos = "";

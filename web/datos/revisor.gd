@@ -1,11 +1,17 @@
 extends Node
-# Busca errores en los scripts del proyecto sin ejecutarlo. No forma parte de él: lo carga js/revisor.js,
+# Busca errores en los scripts y los shaders del proyecto sin ejecutarlo. No forma parte de él: lo carga js/revisor.js,
 # que llama a revisar() desde JavaScript y lee la respuesta (JSON) en window.respuesta.
 
 class Registro extends Logger:
     var errores = []
 
-    func _log_error(_funcion, archivo, linea, codigo, razon, _avisar, _tipo, _pila):
+    var shader = "" # El que se está revisando: sus errores llegan sin decir de qué archivo son.
+
+    func _log_error(_funcion, archivo, linea, codigo, razon, _avisar, tipo, _pila):
+        if shader:
+            if tipo == ERROR_TYPE_SHADER:
+                errores.append([shader, linea, razon if razon else codigo])
+            return
         errores.append([archivo, linea, razon if razon else codigo])
 
 
@@ -20,7 +26,7 @@ func _ready():
     JavaScriptBridge.eval("enviar('visor')", true)
 
 
-# [ruta del script, JSON {ruta: texto, o null si se ha borrado} de lo que ha cambiado, JSON {nombre: ruta} de los Autoload]
+# [ruta del script o del shader, JSON {ruta: texto, o null si se ha borrado} de lo que ha cambiado, JSON {nombre: ruta} de los Autoload]
 # → [[archivo, línea, mensaje], ...]
 func revisar(a):
     var cambios = JSON.parse_string(a[1])
@@ -37,8 +43,18 @@ func revisar(a):
     for nombre in globales: # Así se conocen, pero no se ponen en marcha.
         ProjectSettings.set_setting("autoload/" + nombre, globales[nombre])
     registro.errores = []
+    var ruta = "res://" + a[0]
+    var texto = FileAccess.get_file_as_string(ruta)
+    if ruta.ends_with(".gdshader"):
+        registro.shader = ruta
+        var shader = Shader.new()
+        shader.code = texto
+        shader.get_shader_uniform_list() # Hasta que no hace falta, no lo lee.
+        registro.shader = ""
+        ventana.respuesta = JSON.stringify(registro.errores)
+        return
     var guion = GDScript.new()
-    guion.source_code = FileAccess.get_file_as_string("res://" + a[0])
-    guion.take_over_path("res://" + a[0])
+    guion.source_code = texto
+    guion.take_over_path(ruta)
     guion.reload()
     ventana.respuesta = JSON.stringify(registro.errores)

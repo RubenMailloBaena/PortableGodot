@@ -130,3 +130,7 @@ function claseDeNombre(nombre, previo, resto, propias, internas) {
   if (/^[A-Z]/.test(nombre) && /[a-z]/.test(nombre) || /^(OS|JSON|IP|AABB)$/.test(nombre)) return "g-clase";
   return llamada ? "g-funcion" : "";
 }
+
+/** Cómo se escribe este lenguaje, para js/editor.js. */
+export const GDSCRIPT = { colorear, dentroDeTexto, limpiar, sangriaDe, comentario: /#/,
+  simbolos: ["()", ":", "=", ".", '""', "_", ",", "$", "[]", "{}", "#", "+", "-", "*", "/", "<", ">", "!", "%", "@", "->", ":=", "==", "+="] };

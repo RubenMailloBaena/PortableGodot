@@ -148,6 +148,7 @@ export async function empaquetarVisor(vista, comun, guion, { ancho, alto }, arch
     "visor.tscn": ESCENA_INICIAL.replace("principal.gd", "vista.gd").replace('type="Node2D"', 'type="Node"'),
     "visor.gd": comun,
     "vista.gd": guion,
+    ...Object.fromEntries(Object.entries(archivos).filter(([ruta]) => ruta.endsWith(".gdshaderinc"))), // Los shaders los nombran con res://
     ...await importar(archivos, alFallar, vista),
   });
 }

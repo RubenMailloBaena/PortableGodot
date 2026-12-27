@@ -20,6 +20,7 @@ import { crearLineaDeTiempo } from "./vista_animacion.js";
 import { crearPintor } from "./vista_casillas.js";
 import { crearVista2D } from "./vista_2d.js";
 import { crearVista3D } from "./vista_3d.js";
+import { llevaShader } from "./vista_shader.js";
 
 const ORIGEN = "vista";
 const UMBRAL = 8; // Puntos que tiene que moverse el dedo para que no sea un toque.
@@ -41,7 +42,7 @@ const DE_FORMA = ["size", "radius", "height", "length", "distance", "a", "b"].ma
  * @param {ReturnType<import("./documento.js").crearDocumento>} doc
  * @param {ReturnType<import("./animador.js").crearAnimador>} animador
  * @param {ReturnType<import("./vista_archivos.js").crearVistaArchivos>} recursos
- * @param {(contenedor: HTMLElement) => { pintar(): void }} crearInspector
+ * @param {(contenedor: HTMLElement) => { pintar(): void, verShaders(si: boolean): void }} crearInspector
  */
 export function crearVista(contenedor, doc, archivos, animador, recursos, crearInspector) {
   let motor = null; // El iframe, mientras la pestaña está a la vista.
@@ -156,11 +157,11 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     alCambiar: () => actualizar(),
   }, recursos);
 
-  const panelParticulas = elemento("div", { className: "particulas", hidden: true });
-  const susPropiedades = crearInspector(panelParticulas);
+  const panel = elemento("div", { className: "bajo-vista", hidden: true });
+  const susPropiedades = crearInspector(panel);
 
   contenedor.replaceChildren(
-    elemento("div", { className: "cabecera" }, cabecera, centrar, deshacer, rehacer), lienzo, panelParticulas, linea.panel, pintor.panel, barra, pintor.barra);
+    elemento("div", { className: "cabecera" }, cabecera, centrar, deshacer, rehacer), lienzo, panel, linea.panel, pintor.panel, barra, pintor.barra);
 
   /** La que se ha elegido o, si no, la del primer nodo que sea de una de las dos. */
   function vistaDe() {
@@ -220,7 +221,8 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     motor?.cerrar();
     motor = cargada = null;
     lista = encuadrada = enMarcha = false;
-    panelParticulas.hidden = true;
+    panel.hidden = true;
+    enPanel = "";
     dedos.clear();
     gesto = null;
   }
@@ -229,12 +231,26 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
 
   const binarios = () => Object.keys(archivos).filter(esBinario).sort().join();
 
-  /** Los textos que necesita el visor: la escena, las que lleva dentro y sus casillas. */
+  // Cada shader va siempre a la misma ruta mientras no cambie: así Godot no lo compila otra vez en cada carga.
+  const rutasDeShader = new Map(); // Texto → ruta dentro del visor.
+  function rutaDeShader(texto) {
+    if (!rutasDeShader.has(texto)) rutasDeShader.set(texto, `/tmp/shaders/${rutasDeShader.size}.gdshader`);
+    return rutasDeShader.get(texto);
+  }
+
+  /** Los textos que necesita el visor: la escena, las que lleva dentro, sus casillas y sus shaders. */
   function textos() {
     const todos = Object.fromEntries([...dependencias(archivos, doc.ruta, doc.raiz)].map((r) =>
       [CARPETA + r, escribirTscn(sinScripts(r === doc.ruta ? doc.raiz : abrirEscena(archivos, r)), CARPETA)]));
     for (const texto of Object.values(todos)) {
       for (const [, ruta] of texto.matchAll(/^\[ext_resource .*? path="([^"]+\.tres)"/gm)) todos[ruta] ??= archivos[ruta.slice(CARPETA.length)] ?? "";
+    }
+    for (const [suya, texto] of Object.entries(todos)) {
+      todos[suya] = texto.replace(/^(\[ext_resource .*? path=")(?:res:\/\/|\/tmp\/escena\/)([^"]+\.gdshader)"/gm, (_, antes, ruta) => {
+        const codigo = archivos[ruta] ?? "";
+        todos[rutaDeShader(codigo)] = codigo;
+        return `${antes}${rutaDeShader(codigo)}"`;
+      });
     }
     return JSON.stringify(todos);
   }
@@ -360,11 +376,24 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     deshacer.disabled = !doc.puedeDeshacer;
     rehacer.disabled = !doc.puedeRehacer;
     pintarMontaje();
-    const ajustable = emitiendo && lista && esEmisor(nodo.tipo) && !pintor.activo && !animador.jugador;
-    if (ajustable === !panelParticulas.hidden) return;
-    panelParticulas.hidden = !ajustable;
-    susPropiedades.pintar();
+    const nuevo = !lista || pintor.activo || animador.jugador ? "" : conShader && tieneShader(nodo) ? "shader" : emitiendo && esEmisor(nodo.tipo) ? "particulas" : "";
+    if (nuevo === enPanel) return;
+    enPanel = nuevo;
+    panel.hidden = !enPanel;
+    susPropiedades.verShaders(enPanel === "shader");
   }
+
+  let enPanel = ""; // Qué propiedades hay debajo del dibujo: "shader", "particulas" o "", ninguna.
+
+  // ---------- Shaders ----------
+
+  // Debajo del dibujo, los uniform de los materiales del nodo elegido.
+  let conShader = false;
+  const tieneShader = (nodo) => Object.values(nodo.props).some(llevaShader);
+  const bShader = elemento("button", { onclick: () => {
+    conShader = !conShader;
+    pintarCabecera();
+  } }, icono("Shader"), "Shader");
 
   // ---------- Partículas ----------
 
@@ -413,7 +442,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
       pintarMontaje();
     });
   } }, icono("Add"), "Colocar");
-  montaje.append(bPintar, bApoyar, bColocar, bParticulas);
+  montaje.append(bPintar, bApoyar, bColocar, bParticulas, bShader);
 
   function pintarMontaje() {
     if (colocando && (colocando.escena !== doc.ruta || animador.jugador)) return terminar();
@@ -421,6 +450,8 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     montaje.hidden = Boolean(animador.jugador);
     bParticulas.hidden = pintor.activo || !new RegExp(`\\b[GC]PUParticles${cualEs()}\\b`).test(cargada ?? "");
     bParticulas.setAttribute("aria-pressed", emitiendo);
+    bShader.hidden = pintor.activo || !tieneShader(doc.elegido);
+    bShader.setAttribute("aria-pressed", conShader);
     bApoyar.hidden = bColocar.hidden = !en3D;
     bPintar.hidden = en3D || doc.elegido.tipo !== "TileMapLayer";
     bPintar.lastChild.data = pintor.activo ? "Terminar" : "Pintar";
@@ -605,7 +636,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     /** Al cambiar de proyecto: lo que se recuerda de cada escena era del otro. */
     olvidar() {
       preferidas.clear();
-      emitiendo = false;
+      emitiendo = conShader = false;
       for (const v of Object.values(vistas)) v.olvidar();
     },
     /** Al cambiar el tamaño de la pantalla del juego: la vista 2D la vuelve a encajar. */

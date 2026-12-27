@@ -1,6 +1,7 @@
-// Hoja Buscar: un texto en todos los scripts del proyecto.
+// Hoja Buscar: un texto en todos los scripts y shaders del proyecto.
 import { guionesDe } from "./archivos.js";
 import { abrirHoja, elemento } from "./hojas.js";
+import { shadersDe } from "./shader.js";
 
 const MAXIMO = 200; // Líneas que se enseñan.
 const ANTES = 24; // Letras que se ven por delante de lo hallado.
@@ -10,7 +11,7 @@ let ultimo = ""; // Lo último que se buscó, para seguir con el resultado sigui
 /** Las líneas que lo contienen, sin distinguir mayúsculas: [{ ruta, linea (desde 0), columna, texto }]. */
 export function buscar(archivos, que) {
   const patron = new RegExp(que.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu");
-  return guionesDe(archivos).flatMap((ruta) => archivos[ruta].split("\n").flatMap((texto, linea) => {
+  return [...guionesDe(archivos), ...shadersDe(archivos)].flatMap((ruta) => archivos[ruta].split("\n").flatMap((texto, linea) => {
     const m = patron.exec(texto);
     return m ? [{ ruta, linea, columna: m.index, largo: m[0].length, texto }] : [];
   }));
@@ -42,7 +43,7 @@ export function abrirBuscar(archivos, alElegir) {
     lista.replaceChildren(...[...Map.groupBy(vistos, (h) => h.ruta)].flatMap(([ruta, suyos]) => [elemento("h3", { textContent: ruta }), ...suyos.map(crearFila)]));
     lista.scrollTop = 0;
     const n = hallados.length;
-    resumen.textContent = !ultimo.trim() ? "" : !n ? "No está en ningún script."
+    resumen.textContent = !ultimo.trim() ? "" : !n ? "No está en ningún script ni shader."
       : n > MAXIMO ? `Está en ${n} líneas. Se ven las ${MAXIMO} primeras.` : n === 1 ? "Está en 1 línea." : `Está en ${n} líneas.`;
   }
   campo.oninput = pintar;

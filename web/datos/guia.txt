@@ -325,9 +325,9 @@ Sale solo mientras escribes: toca una sugerencia para ponerla. Conoce tus nodos,
 ### El botón ƒ
 Pone bloques enteros. Los colores dicen qué son: control (`if`, `for`), funciones, variables y señales, movimiento y acciones.
 ### Errores
-Mientras escribes, Godot revisa el script. La línea mala sale en rojo y el mensaje, encima de las teclas. Toca el mensaje para ir a la línea.
+Mientras escribes, Godot revisa el script o el shader. La línea mala sale en rojo y el mensaje, encima de las teclas. Toca el mensaje para ir a la línea.
 ### Buscar en todos los scripts
-En [GuiTabMenuHl|], [Search|Buscar en los scripts]. Toca un resultado para ir a su línea. Al volver a abrirlo, recuerda lo último que buscaste.
+En [GuiTabMenuHl|], [Search|Buscar en los scripts]. Busca también en los shaders. Toca un resultado para ir a su línea. Al volver a abrirlo, recuerda lo último que buscaste.
 ### Lo que más se usa
 ```Node
 func _ready():
@@ -468,6 +468,58 @@ func explotar():
 ```
 > La primera vez que sale un efecto, el juego puede pararse un instante.
 > No hay estelas (**Trails**) ni **Sub Emitter**: el Godot de la web no los tiene.
+
+## Shader | Shaders | Cambiar cómo se dibuja algo
+Un shader es un programa corto que decide el color de cada píxel: agua, destellos, contornos… Se escribe en su propio lenguaje, no en GDScript.
+### Crear uno
+1. Elige el nodo y ve a [Inspector]. En 2D, abre **Material**; en 3D, el **Material** de su malla.
+2. Crea un `ShaderMaterial`.
+3. En **Shader**, toca [Add|Crear un shader nuevo]. Se abre en [Script], vacío.
+`fragment` se ejecuta por cada píxel, y `vertex`, por cada vértice. En 2D cambias `COLOR`; en 3D, `ALBEDO`.
+### Un ejemplo en 2D
+Tiñe el dibujo de un color:
+```shader
+shader_type canvas_item;
+
+uniform vec4 tinte : source_color = vec4(1.0);
+uniform float cantidad : hint_range(0.0, 1.0) = 0.5;
+
+void fragment() {
+    COLOR.rgb = mix(COLOR.rgb, tinte.rgb, cantidad);
+}
+```
+### Un ejemplo en 3D
+Un color que late. `TIME` son los segundos que han pasado:
+```shader
+shader_type spatial;
+
+uniform vec4 color : source_color = vec4(1.0, 0.4, 0.1, 1.0);
+
+void fragment() {
+    ALBEDO = color.rgb;
+    EMISSION = color.rgb * (sin(TIME * 4.0) * 0.5 + 0.5);
+}
+```
+### Valores que se ajustan
+Cada `uniform` sale en el Inspector, debajo del shader. Lo que pones detrás de los dos puntos decide cómo:
+- `hint_range(0.0, 1.0)`: un deslizador.
+- `source_color`: un color.
+- `sampler2D`: una imagen.
+### Verlo mientras lo ajustas
+En [Vista], elige el nodo y toca [Shader]. Sus valores salen debajo del dibujo.
+### Cambiarlos desde un script
+```Node2D
+func golpe():
+    material.set_shader_parameter("cantidad", 1.0)
+    await get_tree().create_timer(0.1).timeout
+    material.set_shader_parameter("cantidad", 0.0)
+```
+> Las copias de una escena comparten el material: si cambia uno, cambian todas. Para que no pase, en `_ready` escribe `material = material.duplicate()`.
+### Renombrar, borrar y volver a usar
+- En [Script], arriba, están los botones de renombrar y borrar.
+- Para usarlo en otro nodo, elígelo en su **Shader**. Cada material guarda sus propios valores.
+> El shader tiene que ser del tipo que toca: `canvas_item` en 2D, `spatial` en 3D, `particles` en las partículas y `sky` en el cielo. Al crearlo desde el Inspector ya sale bien.
+> No hay editor visual de shaders (**VisualShader**).
 
 # Archivos
 

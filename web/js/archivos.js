@@ -75,10 +75,10 @@ export function usosDe(archivos, ruta) {
   };
 }
 
-/** Quita una imagen o un sonido de un nodo o recurso, y de los recursos que lleva dentro. */
+/** Quita una imagen, un sonido o un shader de un nodo o recurso, y de los recursos que lleva dentro. */
 function quitarRecurso(objeto, ruta) {
   if (objeto.tipo === "SpriteFrames") return quitarImagen(objeto, ruta);
-  if (objeto.tipo === "TileSet" && objeto.props) return quitarFuentes(objeto, ruta);
+  if (objeto.tipo === "TileSet") quitarFuentes(objeto, ruta);
   for (const [clave, valor] of Object.entries(objeto.props)) {
     if (Array.isArray(valor)) { // Una animación que cambia la imagen: esa clave se queda sin ella.
       objeto.props[clave] = valor.map((t) => (t.ruta === ruta ? "null" : t));
@@ -93,7 +93,7 @@ export function borrarArchivo(archivos, ruta) {
   const { escenas, casillas } = usosDe(archivos, ruta);
   for (const r of casillas) {
     const recurso = leerTres(archivos[r]);
-    quitarFuentes(recurso, ruta);
+    quitarRecurso(recurso, ruta);
     archivos[r] = escribirTres(recurso);
   }
   const abiertas = escenas.map((r) => [r, abrirEscena(archivos, r)]); // Antes de que falte.
@@ -131,7 +131,7 @@ export function renombrarArchivo(archivos, ruta, nueva) {
 
 /** Archivos que la app entiende. Los demás se quedan en GitHub. */
 export const esDelProyecto = (ruta) =>
-  ruta === "project.godot" || ((/\.(tscn|gd|tres)$/.test(ruta) || esBinario(ruta) || esAjusteDeSonido(ruta)) && !ruta.split("/").some((p) => p.startsWith(".")));
+  ruta === "project.godot" || ((/\.(tscn|gd|tres|gdshader|gdshaderinc)$/.test(ruta) || esBinario(ruta) || esAjusteDeSonido(ruta)) && !ruta.split("/").some((p) => p.startsWith(".")));
 
 /** ¿Hacen falta los `.gd.uid` para saber qué scripts son sus Autoload? */
 export const nombraPorUid = (proyecto) => leerAutoload(proyecto).some((a) => a.ruta.startsWith("uid:"));

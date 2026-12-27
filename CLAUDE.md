@@ -31,12 +31,12 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
     ajustar los `@export`: hecho.
 11. Organizar proyectos. Grupos, Autoload y buscar en todos los scripts: hecho. Ajustes del proyecto (pantalla, gravedad y nombres
     de las capas de física) y jugar en horizontal: hecho. iOS no deja que una web fije la orientación.
-12. Efectos. Partículas, con su material, curvas y degradados, y verlas en marcha en Vista: hecho. Pendiente: shaders (archivos `.gdshader` en la
-    pestaña Script, errores en rojo y sus `uniform` en el Inspector). Fuera: el editor visual de shaders.
+12. Efectos. Partículas, con su material, curvas y degradados, y verlas en marcha en Vista: hecho. Shaders (archivos `.gdshader` en la
+    pestaña Script, errores en rojo y sus `uniform` en el Inspector y en Vista): hecho. Fuera: el editor visual de shaders.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
-- El proyecto son archivos de Godot de verdad (`project.godot`, `.tscn` y `.gd`), guardados
+- El proyecto son archivos de Godot de verdad (`project.godot`, `.tscn`, `.gd` y `.gdshader`), guardados
   en IndexedDB como un objeto ruta → texto (imágenes, sonidos y modelos, aparte). En el PC deben poder abrirse con Godot.
 - Proyectos: `js/proyectos.js` lleva la lista y cambia de uno a otro; `js/vista_proyectos.js` es la hoja. El primero conserva las claves de
   IndexedDB de cuando solo había uno (id vacío); las de los demás empiezan por `proyecto:id:`. Al cambiar, primero se acaba de guardar y luego
@@ -96,7 +96,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Modo IA (⋮): `js/modo_ia.js` redacta la pregunta con el script, la escena o los errores y la copia para pegarla en `google.com/ai`,
   porque Google no deja enviarla desde fuera. Su cuadro admite 30 000 letras.
 - Errores en rojo: `js/revisor.js` abre un motor sin pantalla mientras se ve la pestaña Script, y `datos/revisor.gd` le pide a Godot
-  que analice el script abierto, sin ejecutar el juego. Los textos del proyecto se le escriben en cada revisión; si cambian los
+  que analice el script o el shader abierto, sin ejecutar el juego. Los textos del proyecto se le escriben en cada revisión; si cambian los
   `class_name`, los recursos o `project.godot`, hay que abrir otro, porque solo los lee al arrancar.
 - Señales: `js/vista_senales.js` es el apartado del Inspector y `js/senales.js` lee de los scripts las
   señales y las funciones. Una conexión está en el nodo que la envía y apunta al nodo que la recibe, no a su
@@ -116,6 +116,11 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   renderizador web no tiene. En Vista, `emitir` (`datos/visor.gd`) las pone en marcha y, debajo, sale un segundo Inspector solo con las propiedades.
 - Curvas y degradados: `js/curvas.js` los lee, los escribe y calcula su valor igual que Godot; `js/vista_curvas.js` son sus hojas y sus miniaturas.
   `CurveTexture` y `GradientTexture1D` no se enseñan: se edita directamente lo que envuelven.
+- Shaders: `js/shader.js` es el lenguaje (colores, plantillas y `uniformesDe`, que lee los `uniform` del texto y los describe como propiedades), y
+  `js/completar_shader.js`, su autocompletado. `js/editor.js` recibe el lenguaje al abrir (`GDSCRIPT` o `SHADER`). En una escena, un shader es
+  `{ tipo: "Shader", ruta }`, y sus valores, `shader_parameter/…`, van detrás: si no, Godot los descarta. `js/vista_shader.js` es su fila del Inspector.
+  Los `.gdshaderinc` y los shaders guardados dentro de la escena se conservan, pero no se editan. En Vista, cada texto de shader va siempre a la misma
+  ruta del visor, para que Godot no lo compile otra vez en cada carga.
 - `AnimationPlayer`: `js/animaciones.js` lee y escribe las animaciones, y corrige sus rutas al renombrar, mover o borrar nodos
   (`conRutas`), como el editor. `js/animador.js` es la animación abierta y su momento, que comparten la línea de tiempo
   (`js/vista_animacion.js`) y las llaves del Inspector. Con una abierta, un arrastre en Vista pone claves y no
@@ -145,6 +150,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   todo en un `.pck` (formato 4, sin cifrar).
 - `datos/clases.json`, `propiedades.json` y `senales.json` salen del motor: `herramientas/generar_clases.html`
   (con el servidor en marcha, abrir `/__clases.html`). No se editan a mano.
+  `shaders.json` sale del código de Godot con `herramientas/generar_shaders.py`.
   `autocompletado.json` sale del editor (`--dump-extension-api`) con `herramientas/generar_autocompletado.py`, e
   `iconos.json`, del repositorio de Godot con `herramientas/generar_iconos.py`.
 - `js/ejecutor.js` crea un iframe con `juego.html` por cada Play y lo destruye en Stop,
