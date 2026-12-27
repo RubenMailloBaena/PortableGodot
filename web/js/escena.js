@@ -68,7 +68,7 @@ export function duplicar(raiz, nodo) {
 export function desplazar(raiz, nodo, paso) {
   const { hijos } = padreDe(raiz, nodo);
   const i = hijos.indexOf(nodo);
-  if (!hijos[i + paso]) return false;
+  if (!hijos[i + paso] || hijos[i + paso].dentro) return false; // Los de un modelo van siempre delante.
   [hijos[i], hijos[i + paso]] = [hijos[i + paso], hijos[i]];
   return true;
 }

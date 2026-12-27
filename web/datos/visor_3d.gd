@@ -182,6 +182,9 @@ func tocar(a):
             var ruta = str(escena.get_path_to(propio(nodo)))
             if ruta != "." and not ruta in rutas:
                 rutas.append(ruta)
+            # Un modelo abierto por dentro: primero él y, al tocar otra vez, la parte que se ha tocado.
+            if propio(nodo) != nodo and nodo.owner and nodo.owner == propio(nodo) and escena.is_editable_instance(nodo.owner):
+                rutas.append(str(escena.get_path_to(nodo)))
     responder(rutas)
 
 

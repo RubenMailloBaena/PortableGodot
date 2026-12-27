@@ -12,7 +12,8 @@ import * as estilos from "./estilos.js";
 import { seccionesDeTema, valorDelTema } from "./temas.js";
 import { seccionesDeGuion } from "./exportadas.js";
 import { padreDe } from "./escena.js";
-import { animacionesDe } from "./animaciones.js";
+import { conLoSuyo } from "./por_dentro.js";
+import { animacionesDe, buscarDesde } from "./animaciones.js";
 import { fuentesEn } from "./fuentes.js";
 import { leerAnimaciones } from "./fotogramas.js";
 import { abrirHoja, botonIcono, conEtiqueta, elemento, fila, soltarAlTocar } from "./hojas.js";
@@ -310,7 +311,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       for (const seccion of seccionesDelRecurso(actual)) ponerFilas(dentro, seccion, (q) => crearPropiedad(actual, q));
       f.append(quitar, dentro);
     } else if (typeof objeto.base?.[p.nombre] === "object") {
-      f.append(elemento("small", { textContent: `Se cambia en ${objeto.instancia}` }));
+      f.append(elemento("small", { textContent: objeto.dentro ? `Viene de ${objeto.dentro}` : `Se cambia en ${objeto.instancia}` }));
     } else if (p.texto === "SpriteFrames") {
       f.append(elemento("button", {
         textContent: "Vacío: tocar para crear",
@@ -402,6 +403,18 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     return crearFila(nodo, { ...p, texto: nombres.join(",") }, acceso);
   }
 
+  /** El hueso que sigue un BoneAttachment3D: se elige entre los de su esqueleto, si es el de un modelo. */
+  function filaDeHueso(nodo, p) {
+    const externo = nodo.props.use_external_skeleton === "true" && leerValor(T.NODE_PATH, nodo.props.external_skeleton);
+    const huesos = (externo ? buscarDesde(doc.raiz, nodo, externo)?.nodo : padreDe(doc.raiz, nodo))?.huesos;
+    const acceso = accesoNormal(nodo, p);
+    if (!huesos) return crearFila(nodo, p, acceso);
+    if (p.nombre === "bone_idx") return null; // Lo sabe Godot por el nombre.
+    const nombres = new Set(["", ...huesos.map(([nombre]) => nombre), leerValor(p.tipo, acceso.leer()) ?? ""]);
+    const cambiar = (hacer) => (texto) => { hacer(texto); delete nodo.props.bone_idx; }; // El del PC mandaría sobre el nombre.
+    return crearFila(nodo, { ...p, pista: PISTA.OPCIONES, texto: [...nombres].join(",") }, { ...acceso, poner: cambiar(acceso.poner), quitar: cambiar(acceso.quitar) });
+  }
+
   /** En un Environment y en las partículas solo se ve lo que sirve de algo con lo que hay elegido, como en Godot. */
   function filaSiSirve(objeto, p, reglas) {
     if (!reglas.sirve(objeto, p.nombre)) return null;
@@ -453,6 +466,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     : particulas.esDeParticulas(objeto.tipo) ? filaSiSirve(objeto, p, particulas)
     : p.tipo === T.OBJECT ? filaRecurso(objeto, p)
     : p.todas ? crearFila(objeto, p, accesoATodas(objeto, p))
+    : objeto.tipo === "BoneAttachment3D" && /^bone_/.test(p.nombre) ? filaDeHueso(objeto, p)
     : p.nombre === "animation" && /^AnimatedSprite/.test(objeto.tipo) ? filaAnimacion(objeto, p)
       : crearFila(objeto, p, accesoNormal(objeto, p)));
 
@@ -591,7 +605,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   }
 
   function pintarPropiedades(nodo) {
-    let secciones = nodo.tipo === "Theme" ? seccionesDeTema(nodo) : seccionesDe(nodo.tipo);
+    let secciones = nodo.tipo === "Theme" ? seccionesDeTema(nodo) : conLoSuyo(nodo, seccionesDe(nodo.tipo));
     if (nodo.tipo === "Theme") {
       for (const { titulo } of secciones.filter((s) => !tiposVistos.has(s.titulo))) {
         tiposVistos.add(titulo);
@@ -604,7 +618,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       secciones.unshift(...seccionesDeGuion(archivos, guion));
     }
     const dibujadas = secciones.map((s) => pintarSeccion(nodo, s));
-    if (nodo.tipo === "AnimationPlayer" && !nodo.instancia) {
+    if (nodo.tipo === "AnimationPlayer" && !nodo.instancia && !nodo.dentro) {
       const boton = elemento("button", { className: "archivo", onclick: () => verAnimaciones(nodo) }, icono("Animation"),
         elemento("span", { textContent: animacionesDe(nodo).map((a) => a.nombre).join(", ") || "Vacío: tocar para crear" }));
       const f = elemento("div", { className: "propiedad ancha" }, elemento("span", { className: "etiqueta", textContent: "Animaciones" }), boton);

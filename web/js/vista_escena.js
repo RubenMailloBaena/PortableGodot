@@ -9,10 +9,11 @@ import { aplicarAjuste } from "./control.js";
 import { ponerBoton, ponerJoystick } from "./controles.js";
 import * as escena from "./escena.js";
 import { abrirHoja, botonIcono, confirmar, elemento, fila, pedirTexto } from "./hojas.js";
-import { esModelo } from "./modelos.js";
+import { convertirModelos, esModelo } from "./modelos.js";
+import * as porDentro from "./por_dentro.js";
 import { ordenar } from "./propiedades.js";
 import { plantillaScript } from "./proyecto.js";
-import { escribirTscn } from "./tscn.js";
+import { comillas, escribirTscn } from "./tscn.js";
 import { elegirAccion } from "./vista_acciones.js";
 
 const COLISIONES = {
@@ -185,6 +186,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       poner(nodo);
     }, [
       { titulo: `Colisión para ${padre.nombre}`, opciones: colisionesPara(doc.raiz, padre).map((c) => ["CollisionShape3D", COLISIONES[c], () => colisionar(c)]) },
+      { titulo: "Esqueleto", opciones: padre.huesos ? [["BoneAttachment3D", "En un hueso…", () => elegirHueso(padre, poner)]] : [] },
       { titulo: "Tus escenas y modelos", opciones: nuevos(escenasYModelos(archivos, doc.ruta)) },
       { titulo: "Controles en pantalla", opciones: [
         ["VirtualJoystick", "Joystick", () => puesto(ponerJoystick(doc.raiz, padre))],
@@ -202,6 +204,48 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
         ? ["WorldEnvironment", `Cielo: ya está en ${ambiente.nombre}`, () => { doc.elegir(ambiente); doc.cambio(); }]
         : ["WorldEnvironment", "Cielo (WorldEnvironment)", () => poner(crearCielo())]] },
     ]);
+  }
+
+  /** Un nodo que sigue a un hueso. Lo que se le meta dentro, un arma por ejemplo, se mueve con él. */
+  function elegirHueso(esqueleto, poner) {
+    const nivel = (i) => (i < 0 ? -1 : nivel(esqueleto.huesos[i][1]) + 1);
+    const lista = elemento("div", { className: "lista" });
+    // Como en el árbol, cada hueso debajo del suyo.
+    const visitar = (padre) => esqueleto.huesos.forEach(([nombre, suyo], i) => {
+      if (suyo !== padre) return;
+      const boton = fila("BoneAttachment3D", nombre, () => {
+        cerrar();
+        const nodo = escena.crearNodo("BoneAttachment3D", escena.limpiarNombre(nombre) || "Hueso");
+        nodo.props.bone_name = `&${comillas(nombre)}`;
+        poner(nodo);
+      });
+      boton.style.paddingLeft = `${12 + Math.min(nivel(i), 8) * 14}px`;
+      lista.append(boton);
+      visitar(i);
+    });
+    visitar(-1);
+    const cerrar = abrirHoja("¿En qué hueso?", [lista]);
+  }
+
+  /** Enseña u oculta los nodos que lleva dentro un modelo. */
+  async function porDentroDe(nodo) {
+    const { raiz } = doc;
+    if (nodo.abierto) {
+      const cambios = porDentro.cambiosDe(raiz, nodo);
+      if (cambios.length && !await confirmar(`Cerrar ${nodo.nombre}`, [`Volverá a ser como en ${nodo.instancia}. Se perderá lo que has cambiado o añadido dentro: ${cambios.join(", ")}.`], "Cerrar y perderlo")) return;
+      if (doc.raiz !== raiz) return;
+      porDentro.cerrar(raiz, nodo);
+      if (!escena.contiene(raiz, doc.elegido)) doc.elegir(nodo);
+    } else {
+      let seguir = true;
+      const cerrar = abrirHoja(`Abriendo ${nodo.instancia}…`, [elemento("p", { textContent: "Godot está mirando qué lleva dentro. Son unos segundos." })], () => { seguir = false; });
+      const [{ error, datos }] = await convertirModelos([archivos[nodo.instancia]]);
+      if (!seguir || doc.raiz !== raiz) return;
+      cerrar();
+      if (error) return abrirHoja("No se puede abrir", [elemento("p", { textContent: `${nodo.instancia}: ${error}.` })]);
+      porDentro.abrir(raiz, nodo, datos.arbol);
+    }
+    doc.cambio();
   }
 
   async function renombrar() {
@@ -225,7 +269,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     const subir = fila("MoveUp", "Subir", desplazar(-1));
     const bajar = fila("MoveDown", "Bajar", desplazar(1));
     const actualizar = () => {
-      const { hijos } = actualPadre;
+      const hijos = actualPadre.hijos.filter((h) => !h.dentro);
       const i = hijos.indexOf(nodo);
       posicion.textContent = `Posición ${i + 1} de ${hijos.length} dentro de ${actualPadre.nombre}`;
       subir.disabled = i === 0;
@@ -307,7 +351,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   acciones.replaceChildren();
   boton("Añadir", "Add", anadir);
   boton("Script", "Script", script);
-  boton("Renombrar", "Rename", renombrar);
+  const bRenombrar = boton("Renombrar", "Rename", renombrar);
   const noEnRaiz = [boton("Mover", "Reparent", mover), boton("Duplicar", "Duplicate", duplicar), boton("Borrar", "Remove", borrar)];
   const bDeshacer = boton("Deshacer", "UndoRedo", doc.deshacer);
   const bRehacer = boton("Rehacer", "UndoRedo", doc.rehacer, "rehacer");
@@ -320,16 +364,20 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
         onclick: () => doc.elegir(nodo),
       }, icono(nodo.tipo), elemento("span", { textContent: nodo.nombre }));
       nombre.setAttribute("aria-pressed", nodo === doc.elegido);
-      const linea = elemento("div", { className: nodo === doc.elegido ? "nodo elegido" : "nodo" }, nombre);
+      const linea = elemento("div", { className: `nodo${nodo === doc.elegido ? " elegido" : ""}${nodo.dentro ? " dentro" : ""}` }, nombre);
       linea.style.setProperty("--nivel", nivel);
       const abrir = (nombreIcono, ruta, accion) => linea.append(
         botonIcono(nombreIcono, `Abrir ${ruta}`, () => accion(ruta), "abrir"));
+      if (nodo.instancia && esModelo(nodo.instancia) && nodo !== doc.raiz) {
+        linea.append(botonIcono(nodo.abierto ? "GuiTreeArrowDown" : "GuiTreeArrowRight", `${nodo.abierto ? "Cerrar" : "Abrir"} ${nodo.nombre} por dentro`, () => porDentroDe(nodo), "abrir"));
+      }
       if (nodo.instancia) abrir("PackedScene", nodo.instancia, esModelo(nodo.instancia) ? verModelo : doc.abrir);
       if (nodo.script ?? nodo.guion) abrir("Script", nodo.script ?? nodo.guion, abrirScript);
       return linea;
     }));
     arbol.querySelector(".elegido").scrollIntoView({ block: "nearest" });
-    for (const b of noEnRaiz) b.disabled = doc.elegido === doc.raiz;
+    for (const b of noEnRaiz) b.disabled = doc.elegido === doc.raiz || porDentro.esFijo(doc.elegido);
+    bRenombrar.disabled = porDentro.esFijo(doc.elegido);
     bDeshacer.disabled = !doc.puedeDeshacer;
     bRehacer.disabled = !doc.puedeRehacer;
   }

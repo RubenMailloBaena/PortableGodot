@@ -71,6 +71,7 @@ export function crearVista3D(vista) {
   function porQueNo(nodo) {
     if (hereda(nodo.tipo, "CanvasItem")) return "Se ve en 2D";
     if (!hereda(nodo.tipo, "Node3D") || !seEntiende(nodo, "position")) return "No tiene posición";
+    if (nodo.tipo === "BoneAttachment3D" && nodo.props.override_pose !== "true") return "Lo lleva su hueso: mueve lo que tiene dentro";
     if (vista.herramienta === "rotar" && !seEntiende(nodo, "rotation")) return "Gira en un orden que aquí no se admite";
     // Con escala 0, la matriz ya no guarda el giro ni el tamaño.
     if (vista.herramienta !== "mover" && leerValor(T.VECTOR3, leerParte(nodo, "scale")).includes(0)) {

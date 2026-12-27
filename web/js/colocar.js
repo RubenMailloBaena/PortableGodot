@@ -33,7 +33,7 @@ export function elegirQueColocar(doc, archivos, alElegir) {
   const elegido = doc.elegido;
   const es3D = elegido !== doc.raiz && hereda(elegido.tipo, "Node3D");
   // Un Node3D corriente sirve de carpeta. Se recuerda su ruta: al deshacer, los nodos son otros.
-  const destino = es3D && elegido.tipo === "Node3D" && !elegido.instancia ? elegido : doc.raiz;
+  const destino = es3D && elegido.tipo === "Node3D" && !elegido.instancia && !elegido.dentro ? elegido : doc.raiz;
   const [suya, deDestino] = [elegido, destino].map((n) => rutaDe(doc.raiz, n));
   const elegir = (que) => () => { cerrar(); alElegir(que); };
   const nuevo = ({ icono, texto, nombre, crear }) => fila(icono, texto, elegir({ nombre, poner() {

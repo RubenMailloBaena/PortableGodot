@@ -13,6 +13,8 @@
 // Un nodo que es una copia de otra escena, o de un modelo .glb, lleva además { instancia, base, guion }: la ruta
 // de esa escena y las propiedades y el script que toma de ella. Su tipo también sale de allí.
 //
+// Si un modelo está abierto por dentro (ver js/por_dentro.js), lleva `abierto`, y sus hijos con `dentro` son los del modelo.
+//
 // Un recurso que está en su propio archivo de texto (.tres), como unas casillas, también es { tipo, ruta }. Se lee y se
 // escribe aparte, con leerTres y escribirTres. Los de un tipo del usuario son { tipo: "Resource", ruta } (ver js/propios.js), y su
 // script, { tipo: "Script", ruta }. Un shader (.gdshader) es { tipo: "Shader", ruta }, y una escena guardada en una variable
@@ -25,6 +27,7 @@
 // sus grupos, en `otros`, y el uid de la escena en la raíz. Lo que no se sabría conservar es
 // un error: mejor no abrir una escena que estropearla.
 
+import { nombreLibre } from "./escena.js";
 import { esBinario, tipoDe } from "./recursos.js";
 
 export const comillas = (t) => `"${t.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
@@ -135,20 +138,43 @@ function crearLector() {
   return { recursos, enlazar, anotar };
 }
 
-/** @param {(ruta: string) => {tipo: string, base: object, guion: string | null, grupos: string[]}} original
+/** Pone entre los hijos de una copia de un modelo los que lleva dentro.
+ *  @param {object[] | undefined} arbol lo que dice el conversor. Sin él, solo se sabrá lo que nombre la escena */
+export function abrirModelo(nodo, arbol = []) {
+  const deDentro = ({ hijos, ...resto }) => ({ ...resto, script: null, props: {}, dentro: nodo.instancia, hijos: hijos.map(deDentro) });
+  const suyos = nodo.hijos;
+  nodo.abierto = true;
+  nodo.hijos = arbol.map(deDentro);
+  for (const hijo of suyos) {
+    hijo.nombre = nombreLibre(nodo, hijo.nombre);
+    nodo.hijos.push(hijo);
+  }
+}
+
+/** @param {(ruta: string) => {tipo: string, base: object, guion: string | null, grupos: string[], arbol?: object[]}} original
  *    lo que una copia toma de su escena (ver js/archivos.js) */
 export function leerTscn(texto, original) {
   const { recursos, enlazar, anotar } = crearLector();
   let raiz = null;
-  const buscar = (ruta) => (ruta === "." ? raiz : ruta.split("/").reduce((n, nombre) => {
-    const hijo = n?.hijos.find((h) => h.nombre === nombre);
-    if (!hijo && n?.instancia) throw new Error(`usa algo de dentro de ${n.nombre}, que es otra escena, y eso aún no se admite`);
-    return hijo;
-  }, raiz));
+  const arboles = new Map(); // Copia de un modelo → lo que lleva dentro.
+  const hijoDe = (n, nombre) => {
+    const buscado = () => n.hijos.find((h) => h.nombre === nombre);
+    if (buscado()) return buscado();
+    if (n.instancia && !n.abierto) {
+      if (!arboles.has(n)) throw new Error(`usa algo de dentro de ${n.nombre}, que es otra escena, y eso aún no se admite`);
+      abrirModelo(n, arboles.get(n));
+    }
+    // No está en el modelo, porque ha cambiado o no se ha podido leer: se conserva.
+    if (!buscado() && (n.abierto || n.dentro)) n.hijos.push({ nombre, tipo: "Node", script: null, props: {}, hijos: [], base: {}, dentro: n.dentro ?? n.instancia, falta: true });
+    return buscado();
+  };
+  const buscar = (ruta) => (ruta === "." ? raiz : ruta.split("/").reduce((n, nombre) => n && hijoDe(n, nombre), raiz));
   let uid;
-  for (const seccion of secciones(texto)) {
+  const todas = secciones(texto);
+  const abiertas = new Set(todas.filter((s) => s.tipo === "editable").map((s) => sinComillas(s.atributos.path)));
+  for (const seccion of todas) {
     const { tipo, atributos, props } = seccion;
-    if (anotar(seccion)) continue;
+    if (tipo === "editable" || anotar(seccion)) continue;
     if (tipo === "gd_scene") {
       uid = atributos.uid;
     } else if (tipo === "node") {
@@ -157,8 +183,14 @@ export function leerTscn(texto, original) {
       const instancia = externo(atributos.instance);
       const nombre = sinComillas(atributos.name);
       if (script && !externo(script)) throw new Error(`el script del nodo ${nombre} no está en un archivo aparte, y eso aún no se admite`);
-      if (!instancia && !atributos.type) {
-        throw new Error(`el nodo ${nombre} cambia algo de dentro de otra escena, y eso aún no se admite`);
+      const { name, type, parent, instance, parent_id_path, ...otros } = atributos; // Los números de `parent_id_path` cambiarían al moverlo.
+      const enPadre = parent && sinComillas(parent);
+      if (!instancia && !type) { // Cambia algo de dentro de una copia.
+        const nodo = parent && buscar(enPadre === "." ? nombre : `${enPadre}/${nombre}`);
+        if (!nodo?.dentro) throw new Error(`el nodo ${nombre} cambia algo de dentro de otra escena, y eso aún no se admite`);
+        const { index, unique_id, ...suyos } = otros; // Son los del modelo.
+        Object.assign(nodo, { script: externo(script) ?? null, props: enlazar(resto) }, Object.keys(suyos).length && { otros: suyos });
+        continue;
       }
       const nodo = {
         nombre,
@@ -167,19 +199,22 @@ export function leerTscn(texto, original) {
         props: enlazar(resto),
         hijos: [],
       };
-      const { name, type, parent, instance, ...otros } = atributos;
       if (Object.keys(otros).length) nodo.otros = otros;
       if (instancia) {
-        const { tipo, base, guion, grupos } = original(instancia);
+        const { tipo, base, guion, grupos, arbol } = original(instancia);
         Object.assign(nodo, { tipo, instancia, base, guion, grupos });
+        const abierta = !parent || abiertas.has(enPadre === "." ? nombre : `${enPadre}/${nombre}`); // Una escena hecha a partir de otra lo está siempre.
+        if (esBinario(instancia)) { // Un modelo.
+          arboles.set(nodo, arbol);
+          if (abierta) abrirModelo(nodo, arbol);
+        } else if (abierta && parent) throw new Error(`abre por dentro ${nombre}, que es otra escena, y eso aún no se admite`);
       }
-      if (!atributos.parent) {
+      if (!parent) {
         raiz = nodo;
         if (uid) raiz.uid = uid;
       } else {
-        const ruta = sinComillas(atributos.parent);
-        const padre = buscar(ruta);
-        if (!padre) throw new Error(`Escena .tscn no válida: falta el nodo ${ruta}`);
+        const padre = buscar(enPadre);
+        if (!padre) throw new Error(`Escena .tscn no válida: falta el nodo ${enPadre}`);
         padre.hijos.push(nodo);
       }
     } else if (tipo === "connection") {
@@ -268,18 +303,23 @@ export function escribirTscn(raiz, carpeta = "res://") {
   const { externo, escribirProps, cabecera } = crearEscritor(carpeta);
   let nodos = "";
   const rutas = new Map(); // nodo → ruta
+  let abiertos = "";
   const visitar = (nodo, padre) => {
+    const ruta = padre === null ? "." : padre === "." ? nodo.nombre : `${padre}/${nodo.nombre}`;
+    rutas.set(nodo, ruta);
+    if (!nodo.dentro || nodo.script || Object.keys(nodo.props).length || Object.keys(nodo.otros ?? {}).length) escribirNodo(nodo, padre);
+    if (nodo.abierto && nodo !== raiz) abiertos += `[editable path=${comillas(ruta)}]\n`;
+    for (const hijo of nodo.hijos) visitar(hijo, ruta);
+  };
+  const escribirNodo = (nodo, padre) => {
     nodos += `\n[node name=${comillas(nodo.nombre)}`;
-    if (!nodo.instancia) nodos += ` type=${comillas(nodo.tipo)}`;
+    if (!nodo.instancia && !nodo.dentro) nodos += ` type=${comillas(nodo.tipo)}`;
     if (padre !== null) nodos += ` parent=${comillas(padre)}`;
     if (nodo.instancia) nodos += ` instance=${externo("PackedScene", nodo.instancia, esBinario(nodo.instancia) ? "res://" : carpeta)}`;
     for (const [clave, valor] of Object.entries(nodo.otros ?? {})) nodos += clave === "node_paths" ? conNodos(valor, nodo.props) : ` ${clave}=${valor}`;
     nodos += "]\n";
     if (nodo.script) nodos += `script = ${externo("Script", nodo.script)}\n`;
     nodos += escribirProps(nodo.props);
-    const ruta = padre === null ? "." : padre === "." ? nodo.nombre : `${padre}/${nodo.nombre}`;
-    rutas.set(nodo, ruta);
-    for (const hijo of nodo.hijos) visitar(hijo, ruta);
   };
   visitar(raiz, null);
   let conexiones = "";
@@ -290,5 +330,5 @@ export function escribirTscn(raiz, carpeta = "res://") {
         + Object.entries(otros).map(([clave, valor]) => ` ${clave}=${valor}`).join("") + "]\n";
     }
   }
-  return `[gd_scene format=3${conUid(raiz.uid)}]\n${cabecera()}${nodos}${conexiones && "\n" + conexiones}`;
+  return `[gd_scene format=3${conUid(raiz.uid)}]\n${cabecera()}${nodos}${conexiones && "\n" + conexiones}${abiertos && "\n" + abiertos}`;
 }

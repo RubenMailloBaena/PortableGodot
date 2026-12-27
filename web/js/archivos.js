@@ -6,7 +6,7 @@ import { conAjuste, leerAjuste } from "./configuracion.js";
 import { limpiarNombre, recorrer, quitar } from "./escena.js";
 import { quitarImagen } from "./fotogramas.js";
 import { gruposDe } from "./grupos.js";
-import { esModelo } from "./modelos.js";
+import { arbolDe, esModelo } from "./modelos.js";
 import { esBinario } from "./recursos.js";
 import { esAjusteDeSonido } from "./sonidos.js";
 import { escribirTres, escribirTscn, leerTres, leerTscn } from "./tscn.js";
@@ -49,7 +49,7 @@ export function original(archivos, ruta, vistas = []) {
   if (!archivos[ruta]) throw new Error(`Falta ${ruta}`);
   if (vistas.includes(ruta)) throw new Error(`La escena ${ruta} se contiene a sí misma`);
   // Un modelo es una escena que hace Godot al importarlo: un Node3D con el nombre del archivo.
-  if (esModelo(ruta)) return { nombre: limpiarNombre(ruta.replace(/^.*\/|\.\w+$/g, "")), tipo: "Node3D", base: {}, guion: null, grupos: [] };
+  if (esModelo(ruta)) return { nombre: limpiarNombre(ruta.replace(/^.*\/|\.\w+$/g, "")), tipo: "Node3D", base: {}, guion: null, grupos: [], arbol: arbolDe(archivos[ruta]) };
   const raiz = abrirEscena(archivos, ruta, undefined, vistas);
   return {
     nombre: raiz.nombre,

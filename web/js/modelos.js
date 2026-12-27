@@ -4,14 +4,14 @@
 // sabe hacerlo Godot: se abre un momento otro motor con datos/conversor.gd. El resultado se guarda
 // en IndexedDB, fuera del proyecto, para hacerlo una sola vez con cada modelo.
 import { anotarModelos, guardar, idAbierto, leer } from "./almacen.js";
-import { extension } from "./bytes.js";
+import { conLimite, extension } from "./bytes.js";
 import { ejecutar } from "./ejecutor.js";
 import { crearPck } from "./pck.js";
 
 export const esModelo = (ruta) => extension(ruta) === "glb";
 export const modelosEn = (archivos) => Object.keys(archivos).filter(esModelo).sort();
 
-const PREFIJO = "modelo:1:"; // El número cambia si cambia el conversor.
+const PREFIJO = "modelo:2:"; // El número cambia si cambia el conversor.
 const ESPERA = 90000; // Milisegundos sin noticias del motor antes de dejarlo.
 
 /** Por qué no se puede usar un archivo, o undefined si a primera vista está bien. */
@@ -103,7 +103,28 @@ export function convertirModelos(modelos) {
   return turno;
 }
 
-const VACIA = '[gd_scene format=3]\n\n[node name="Modelo" type="Node3D"]\n';
+/** Los nodos que lleva dentro un modelo ya convertido (ver js/por_dentro.js), o undefined si aún no se sabe. */
+export const arbolDe = (bytes) => convertidos.get(bytes)?.datos?.arbol;
+
+/** Los modelos que alguna escena abre por dentro y de los que aún no se sabe qué llevan. */
+const sinArbol = (archivos) => modelosEn(archivos).filter((ruta) => !arbolDe(archivos[ruta])
+  && Object.entries(archivos).some(([r, texto]) => r.endsWith(".tscn") && texto.includes(`"res://${ruta}"`) && /^\[editable |^\[node (?!.* (?:type|instance)=)|^\[node (?!.* parent=).* instance=/m.test(texto)));
+
+/** Hay que llamarla antes de abrir las escenas de un proyecto. Casi siempre están convertidos de antes, y no abre ningún motor.
+ *  @param {(hacer: () => Promise<void>) => Promise<void>} [conMotor] cierra los demás motores mientras tanto */
+export async function prepararArboles(archivos, conMotor = (hacer) => hacer()) {
+  const rutas = sinArbol(archivos);
+  if (!rutas.length) return;
+  // Si tarda demasiado se abre igual, y de esos modelos solo se ve lo que nombra la escena.
+  await conMotor(() => conLimite(convertirModelos(rutas.map((ruta) => archivos[ruta])), ESPERA / 1000)).catch(() => {});
+}
+
+/** Para la vista 2D y el revisor: los mismos nodos, sin nada que dibujar. */
+const vaciaDe = (arbol = []) => {
+  const nodos = (lista, padre) => lista.map(({ nombre, tipo, hijos }) =>
+    `\n[node name=${JSON.stringify(nombre)} type="${tipo}" parent=${JSON.stringify(padre)}]\n${nodos(hijos, padre === "." ? nombre : `${padre}/${nombre}`)}`).join("");
+  return `[gd_scene format=3]\n\n[node name="Modelo" type="Node3D"]\n${nodos(arbol, ".")}`;
+};
 
 /** Lo que va en el .pck en lugar de los modelos.
  *  @param {boolean} vacios para la vista 2D, que no los dibuja */
@@ -116,7 +137,7 @@ export async function escenasDeModelos(archivos, alFallar = () => {}, vacios = f
     salida[`${ruta}.import`] = `[remap]\n\nimporter="scene"\ntype="PackedScene"\npath="res://${destino}"\n`;
   };
   if (vacios) {
-    rutas.forEach((ruta, i) => poner(ruta, `.godot/imported/m${i}.tscn`, VACIA));
+    rutas.forEach((ruta, i) => poner(ruta, `.godot/imported/m${i}.tscn`, vaciaDe(arbolDe(archivos[ruta]))));
     return salida;
   }
   const resultados = await convertirModelos(rutas.map((ruta) => archivos[ruta]));

@@ -745,6 +745,25 @@ func _ready():
     $Personaje/AnimationPlayer.play("andar")
 ```
 `Personaje` es el nombre del nodo del modelo.
+### Un arma en la mano
+1. En [Escena], toca la flecha [GuiTreeArrowRight|] del modelo. Salen los nodos que lleva dentro.
+2. Elige su `Skeleton3D`, toca [Add|Añadir] y [BoneAttachment3D|En un hueso…], y elige la mano.
+3. Con ese nodo nuevo elegido, vuelve a [Add|Añadir] y pon el arma: un modelo, una escena o una figura.
+4. En [Vista], mueve, gira y escala el arma. El nodo del hueso no se mueve: lo lleva la animación.
+> Si el arma sale enorme o no se ve, cambia su **Scale**: muchos personajes vienen hechos a otra escala.
+Para guardarla o sacarla desde el código, si al nodo del hueso lo has llamado `Mano` y al arma, `Espada`:
+```Node3D
+func guardar_arma():
+    $Personaje/Armature/Skeleton3D/Mano/Espada.visible = false
+```
+Los nombres de en medio dependen del modelo: escribe `$` y la app te da la ruta entera.
+### Cambiar un modelo por dentro
+Con la flecha abierta, elige un nodo suyo y ve a [Inspector]:
+- **Surface Material Override** le pone otro material a cada parte.
+- **Visible** esconde una parte, como un casco.
+- **Autoplay**, en su `AnimationPlayer`, es la animación con la que empieza.
+- **Blend Shapes** son sus deformaciones, si tiene.
+Sus nodos no se pueden renombrar, mover ni borrar. Si cierras la flecha, vuelve a ser como en el archivo, y la app avisa antes de perder algo.
 > No valen los `.glb` comprimidos con Draco o Meshopt. En Blender, exporta sin marcar la compresión.
 
 # Probar y guardar

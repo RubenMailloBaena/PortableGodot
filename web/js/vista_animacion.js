@@ -393,7 +393,7 @@ export function crearLineaDeTiempo(doc, animador, vista) {
   /** Abre las animaciones de un AnimationPlayer. Sin decir cuál, el de la escena. */
   function abrir(jugador) {
     if (!jugador) {
-      const todos = [...recorrer(doc.raiz)].map((r) => r.nodo).filter((n) => n.tipo === "AnimationPlayer" && !n.instancia);
+      const todos = [...recorrer(doc.raiz)].map((r) => r.nodo).filter((n) => n.tipo === "AnimationPlayer" && !n.instancia && !n.dentro);
       jugador = todos.includes(doc.elegido) ? doc.elegido : todos[0];
       if (todos.length > 1 && jugador !== doc.elegido) {
         const cerrar = abrirHoja("¿Las animaciones de cuál?", [elemento("div", { className: "lista" }, ...todos.map((n) =>

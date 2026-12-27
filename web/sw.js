@@ -71,6 +71,7 @@ const APP = [
   "js/particulas.js",
   "js/pck.js",
   "js/plantillas.js",
+  "js/por_dentro.js",
   "js/propiedades.js",
   "js/proyecto.js",
   "js/proyectos.js",

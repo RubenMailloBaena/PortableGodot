@@ -87,8 +87,8 @@ function abrirMotor() {
   }
 }
 function cerrarMotores() {
-  vista.cerrar();
-  revisor.cerrar();
+  vista?.cerrar();
+  revisor?.cerrar();
 }
 
 /** Cierra el teclado. De paso, el campo que se estaba editando guarda su valor. */
@@ -521,7 +521,7 @@ async function empezar() {
     const leido = await leerAbierto(async () => archivosIniciales(await leer("script")));
     ({ archivos } = leido);
     proyectos = crearProyectos(archivos, leido.indice, {
-      acabarDeGuardar, guardar: guardarProyecto, sustituir: sustituirProyecto, alCambiar: () => pintarProyecto(),
+      acabarDeGuardar, guardar: guardarProyecto, sustituir: sustituirProyecto, sinVista, alCambiar: () => pintarProyecto(),
     });
     editor.ponerLetra(await leer("letra") ?? 16);
     for (const [clave, informe] of Object.entries(INFORMES)) {

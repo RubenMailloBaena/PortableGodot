@@ -37,6 +37,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
     polígonos en Vista, y navegación: hecho. Recursos propios (`extends Resource`): crearlos, rellenarlos y elegirlos, también dentro de
     un nodo o de otro recurso, hecho.
 14. Aspecto de la interfaz. Estilos (`StyleBox`), fuentes y `LabelSettings` en cada nodo, también desde Vista: hecho. Temas (`Theme`), de un nodo o de todo el proyecto: hecho.
+15. Abrir un `.glb` por dentro, para colgar algo de un hueso o cambiar sus nodos: hecho. Fuera: abrir por dentro una copia de otra escena.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -66,6 +67,10 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   `.glb` en una escena, y guarda el resultado en IndexedDB por su SHA-1 (`modelo:…`, fuera del
   proyecto). En una escena, un modelo es un nodo con `instancia`, de tipo Node3D. Sale igual que
   en el editor, salvo los sufijos de nodos (`-col`, `-noimp`…) y los niveles de detalle, que no se hacen.
+- Modelos por dentro: `js/por_dentro.js`. Son los «hijos editables» de Godot (`[editable path=…]`). El conversor dice qué nodos lleva (`arbol`), y con el modelo abierto
+  están entre los hijos de la copia, con `dentro` y `base`; solo se escribe lo que se les cambia. Las escenas se leen de una vez, sin esperar, así que
+  `prepararArboles` tiene que ir antes de abrir las de un proyecto. Un nodo que ya no está en el modelo se conserva (`falta`). `parent_id_path` y `bone_idx` no se
+  guardan: mandarían sobre los nombres. Si cambia lo que da el conversor, sube el número de `PREFIJO` (`js/modelos.js`).
 - Figuras básicas (`js/vista_escena.js`): las 2D son `Polygon2D` con sus puntos, porque Godot no trae
   figuras 2D; las 3D, `MeshInstance3D` con una malla de Godot, y su color está en el material de la malla.
 - Controles en pantalla: `js/controles.js` pone un `VirtualJoystick` o un botón en una capa `Controles`, anclados a una esquina porque la

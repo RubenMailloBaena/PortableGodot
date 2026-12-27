@@ -2,6 +2,7 @@
 // Solo está en memoria el abierto. Cómo se guardan, en almacen.js; la hoja, en vista_proyectos.js.
 import * as almacen from "./almacen.js";
 import { abrirEscena, principalDe } from "./archivos.js";
+import { prepararArboles } from "./modelos.js";
 import { actualizarProyecto, archivosIniciales, conNombre, nombreDe } from "./proyecto.js";
 
 const PROJECT = "project.godot";
@@ -18,6 +19,7 @@ export async function leerAbierto(iniciales) {
     if (leido.archivos) break;
   }
   const archivos = actualizarProyecto(leido.archivos ?? await iniciales());
+  await prepararArboles(archivos);
   almacen.ponerAbierto(leido);
   const nombre = nombreDe(archivos[PROJECT]); // Manda este: la app pudo cerrarse justo al cambiarlo.
   const lista = indice?.lista.map((p) => (p.id === leido.id ? { ...p, nombre } : p)) ?? [{ id: leido.id, nombre, usado: Date.now() }];
@@ -27,7 +29,7 @@ export async function leerAbierto(iniciales) {
 /**
  * @param {Record<string, string | Uint8Array>} archivos los del proyecto abierto; el objeto no cambia nunca, solo lo que lleva
  * @param {{ actual: string, lista: { id: string, nombre: string, usado: number }[] }} indice
- * @param {{ acabarDeGuardar: () => Promise<void>, guardar: () => Promise<void>, sustituir: (nuevos: object) => Promise<void>, alCambiar: () => void }} app
+ * @param {{ acabarDeGuardar: () => Promise<void>, guardar: () => Promise<void>, sustituir: (nuevos: object) => Promise<void>, sinVista: (hacer: () => Promise<void>) => Promise<void>, alCambiar: () => void }} app
  */
 export function crearProyectos(archivos, indice, app) {
   const buscar = (id) => indice.lista.find((p) => p.id === id);
@@ -55,6 +57,7 @@ export function crearProyectos(archivos, indice, app) {
     const leido = await almacen.leerProyecto(id);
     if (!leido.archivos) throw new Error("No se encuentran sus archivos.");
     const nuevos = actualizarProyecto(leido.archivos);
+    await prepararArboles(nuevos, app.sinVista);
     abrirEscena(nuevos, principalDe(nuevos)); // Si no se puede leer, falla aquí y sigue abierto el de antes.
     await app.acabarDeGuardar();
     // Desde aquí, de una vez: ningún cambio del proyecto de antes puede acabar guardado en este.
@@ -75,6 +78,8 @@ export function crearProyectos(archivos, indice, app) {
   }
 
   return {
+    /** Antes de abrir escenas que no son del proyecto abierto. */
+    prepararArboles: (nuevos) => prepararArboles(nuevos, app.sinVista),
     get actual() { return buscar(indice.actual); },
     /** El último usado, primero. */
     get lista() { return [...indice.lista].sort((a, b) => (b.id === indice.actual) - (a.id === indice.actual) || b.usado - a.usado); },

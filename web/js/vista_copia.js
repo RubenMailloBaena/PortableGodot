@@ -146,6 +146,7 @@ export async function abrirCopia(archivos, proyectos) {
   async function recuperar({ carpeta, archivos: conocidos, uids }, mio) {
     const bajado = await github.bajar(cuenta, conocidos);
     if (nombraPorUid(bajado["project.godot"])) Object.assign(bajado, await github.bajar(cuenta, uids));
+    await proyectos.prepararArboles(bajado);
     const { proyecto, problemas } = prepararRecuperado(bajado);
     if (problemas.length) {
       throw new github.ErrorDeCopia(`No se ha cambiado nada, porque esta app aún no puede abrir: ${problemas.join(" ")}`);
