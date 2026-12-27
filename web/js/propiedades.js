@@ -1,7 +1,7 @@
 // Propiedades de cada clase, tal como las describe el motor (datos/propiedades.json).
 import { hereda, leerDatos } from "./clases.js";
 import { esDeEspacio } from "./espacio.js";
-import { leerValor, T } from "./valores.js";
+import { T } from "./valores.js";
 
 const PROPIEDADES = await leerDatos("datos/propiedades.json");
 const clases = await leerDatos("datos/clases.json");
@@ -110,53 +110,4 @@ export function recursosPara(texto) {
   return Object.keys(PROPIEDADES).filter((c) =>
     // Los de cielo, partículas y 2D solo valen en su sitio, aunque para Godot sean materiales como los demás.
     PROPIEDADES[c].crear && (!/(Sky|Process|Item)Material$/.test(c) || pedidas.includes(c)) && [...antepasados(c)].some((a) => pedidas.includes(a)));
-}
-
-// ---------- Variables @export de un script ----------
-
-const TIPOS = { bool: T.BOOL, int: T.INT, float: T.FLOAT, String: T.STRING, StringName: T.STRING_NAME,
-  NodePath: T.NODE_PATH, Vector2: T.VECTOR2, Vector2i: T.VECTOR2I, Rect2: T.RECT2, Vector3: T.VECTOR3, Color: T.COLOR };
-
-/** Lee las variables @export de un script. Las que no tienen un tipo reconocible se omiten. */
-export function exportadas(codigo) {
-  const lista = [];
-  const patron = /^@export(?:_(\w+))?(?:\((.*)\))?\s+var\s+(\w+)\s*(?::\s*(\w+)\s*)?(?::?=\s*(.+?))?\s*$/gm;
-  // Los comentarios de final de línea estorban, salvo que la # esté dentro de un texto.
-  const limpio = codigo.replace(/("(?:[^"\\\n]|\\.)*")|#.*$/gm, (_, cadena) => cadena ?? "");
-  for (const [, variante, opciones, nombre, anotado, resto] of limpio.matchAll(patron)) {
-    if (/^(group|subgroup|category|storage)$/.test(variante)) continue;
-    const inicial = resto?.replace(/\s*:\s*(set\b.*|get\b.*)?$/, ""); // "= 5: set = cambiar"
-    if (anotado === "Texture2D" || anotado === "AudioStream") {
-      lista.push({
-        nombre, etiqueta: etiquetar(nombre), tipo: T.OBJECT, pista: PISTA.RECURSO, texto: anotado, grupo: null,
-        nota: inicial && inicial !== "null" ? `Por defecto: ${inicial}` : null,
-      });
-      continue;
-    }
-    let tipo = TIPOS[anotado];
-    if (!tipo && inicial) {
-      tipo = /^(true|false)$/.test(inicial) ? T.BOOL
-        : /^-?\d+$/.test(inicial) ? T.INT
-          : /^-?\d*\.\d*(e-?\d+)?$/.test(inicial) ? T.FLOAT
-            : /^"/.test(inicial) ? T.STRING
-              : TIPOS[inicial.match(/^(\w+)[(.]/)?.[1]];
-    }
-    if (!tipo) continue;
-    let pista = 0;
-    let texto = "";
-    if (variante === "range") [pista, texto] = [PISTA.RANGO, opciones.replace(/["\s]/g, "")];
-    if (variante === "enum") [pista, texto] = [PISTA.OPCIONES, opciones.replace(/"/g, "").replace(/,\s+/g, ",")];
-    if (variante === "flags") [pista, texto] = [PISTA.CASILLAS, opciones.replace(/"/g, "").replace(/,\s+/g, ",")];
-    if (variante === "multiline") pista = PISTA.VARIAS_LINEAS;
-    const vacio = { [T.BOOL]: "false", [T.INT]: "0", [T.FLOAT]: "0.0", [T.STRING]: '""', [T.STRING_NAME]: '&""',
-      [T.NODE_PATH]: 'NodePath("")', [T.VECTOR2]: "Vector2(0, 0)", [T.VECTOR2I]: "Vector2i(0, 0)",
-      [T.RECT2]: "Rect2(0, 0, 0, 0)", [T.VECTOR3]: "Vector3(0, 0, 0)", [T.COLOR]: "Color(0, 0, 0, 1)" };
-    const defecto = inicial ?? vacio[tipo];
-    lista.push({
-      nombre, etiqueta: etiquetar(nombre), tipo, pista, texto, grupo: null, defecto,
-      // Un valor como Color.RED o 2 * 3 no se puede mostrar en el campo: se enseña tal cual.
-      nota: leerValor(tipo, defecto) === undefined ? `Por defecto: ${defecto}` : null,
-    });
-  }
-  return lista;
 }

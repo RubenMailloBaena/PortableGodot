@@ -8,6 +8,7 @@ import { hereda, icono } from "./clases.js";
 import { nombresDeCapas } from "./configuracion.js";
 import * as control from "./control.js";
 import * as espacio from "./espacio.js";
+import { seccionesDeGuion } from "./exportadas.js";
 import { padreDe } from "./escena.js";
 import { animacionesDe } from "./animaciones.js";
 import { leerAnimaciones } from "./fotogramas.js";
@@ -15,12 +16,13 @@ import { abrirHoja, botonIcono, conEtiqueta, elemento, fila, soltarAlTocar } fro
 import { rangoDe } from "./curvas.js";
 import * as particulas from "./particulas.js";
 import { vale } from "./shader.js";
-import { exportadas, heredado, ordenar, PISTA, recursosPara, seccionesDe } from "./propiedades.js";
+import { heredado, ordenar, PISTA, recursosPara, seccionesDe } from "./propiedades.js";
 import { leerValor, sonIguales, T } from "./valores.js";
 import { tipoDe } from "./recursos.js";
 import { muestra } from "./vista_archivos.js";
 import { filaDeShader, llevaShader, tipoPara, uniformesDelMaterial } from "./vista_shader.js";
 import { botonesDe, crearDibujo, editar, esDibujo } from "./vista_curvas.js";
+import { crearFilasDeGuion } from "./vista_exportadas.js";
 import { crearGrupos } from "./vista_grupos.js";
 import { crearSenales } from "./vista_senales.js";
 
@@ -64,13 +66,14 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
 
   // ---------- Claves de animación ----------
 
-  /** Recurso dentro de un nodo (una malla, su material) → { nodo, camino } para nombrarlo en una animación. */
+  /** Recurso dentro de un nodo (una malla, su material) → { nodo, camino } para nombrarlo en una animación. Lo que está en una
+   *  lista no se puede nombrar: { sinClave }. */
   const dentroDe = new WeakMap();
   const SIN_CLAVE = /^(anchors_preset|layout_mode)$/; // Solo existen en el editor.
 
   /** Botón que pone una clave de una propiedad, si hay una animación abierta. */
   function botonClave(objeto, p, leer) {
-    if (!animador.jugador || SIN_CLAVE.test(p.nombre)) return null;
+    if (!animador.jugador || SIN_CLAVE.test(p.nombre) || dentroDe.get(objeto)?.sinClave) return null;
     const { nodo, camino } = dentroDe.get(objeto) ?? { nodo: doc.elegido, camino: "" };
     const propiedad = camino + p.nombre;
     const boton = botonIcono("Key", `Poner clave de ${p.etiqueta}`, () => {
@@ -197,8 +200,8 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       }, "restaurar");
       const dentro = elemento("div", { className: "recurso" },
         elemento("p", {}, icono(actual.tipo), actual.tipo));
-      const { nodo, camino } = dentroDe.get(objeto) ?? { nodo: objeto, camino: "" };
-      dentroDe.set(actual, { nodo, camino: `${camino}${p.nombre}:` });
+      const de = dentroDe.get(objeto) ?? { nodo: objeto, camino: "" };
+      dentroDe.set(actual, { ...de, camino: `${de.camino}${p.nombre}:` });
       for (const seccion of seccionesDelRecurso(actual)) ponerFilas(dentro, seccion, (q) => crearPropiedad(actual, q));
       f.append(quitar, dentro);
     } else if (typeof objeto.base?.[p.nombre] === "object") {
@@ -305,7 +308,10 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       quitar: () => { acceso.quitar(); setTimeout(pintar); } });
   }
 
-  const crearPropiedad = (objeto, p) => (soloShaders && objeto.tipo !== "ShaderMaterial" && !llevaShader(objeto.props[p.nombre]) ? null
+  const deGuion = crearFilasDeGuion(doc, archivos, { crearPropiedad: (objeto, p) => crearPropiedad(objeto, p), elegirArchivo,
+    alCrearLista: (objeto) => dentroDe.set(objeto, { sinClave: true }) });
+
+  const crearPropiedad = (objeto, p) => deGuion(objeto, p) ?? (soloShaders && objeto.tipo !== "ShaderMaterial" && !llevaShader(objeto.props[p.nombre]) ? null
     : objeto.tipo === "ShaderMaterial" ? filaDeMaterial(objeto, p)
     : objeto.tipo === "Environment" ? filaSiSirve(objeto, p, ambiente)
     : particulas.esDeParticulas(objeto.tipo) ? filaSiSirve(objeto, p, particulas)
@@ -445,8 +451,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     const secciones = seccionesDe(nodo.tipo);
     const guion = nodo.script ?? nodo.guion;
     if (guion && !soloShaders) {
-      const props = exportadas(archivos[guion] ?? "");
-      if (props.length) secciones.unshift({ titulo: guion, icono: "Script", props });
+      secciones.unshift(...seccionesDeGuion(archivos, guion));
     }
     const dibujadas = secciones.map((s) => pintarSeccion(nodo, s));
     if (nodo.tipo === "AnimationPlayer" && !nodo.instancia) {

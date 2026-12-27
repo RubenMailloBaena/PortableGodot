@@ -1,6 +1,6 @@
 // Lo que se puede poner en una escena 3D: las figuras de Godot y las escenas y modelos del proyecto.
 // Lo usan Añadir, en Escena, y Colocar, en la vista 3D.
-import { dependencias, escenasDe, original } from "./archivos.js";
+import { cargadasCon, escenasDe, original } from "./archivos.js";
 import { hereda } from "./clases.js";
 import { buscarRuta, crearNodo, duplicar, anadir, rutaDe } from "./escena.js";
 import { abrirHoja, elemento, fila } from "./hojas.js";
@@ -18,9 +18,9 @@ export const figuras3D = () => FIGURAS.map(([tipo, texto, nombre]) => ({ icono: 
   return nodo;
 } }));
 
-/** Las escenas y los modelos que caben en una escena: no puede contener otra en la que ya está ella. */
+/** Las escenas y los modelos que caben en una escena: no puede contener otra en la que ya está ella, ni una que la guarde en una variable. */
 export const escenasYModelos = (archivos, escena) =>
-  [...escenasDe(archivos).filter((r) => !dependencias(archivos, r).has(escena)), ...modelosEn(archivos)].map((instancia) => ({
+  [...escenasDe(archivos).filter((r) => !cargadasCon(archivos, r).has(escena)), ...modelosEn(archivos)].map((instancia) => ({
     icono: esModelo(instancia) ? "MeshInstance3D" : "PackedScene", texto: instancia, nombre: instancia, crear() {
       const { nombre, tipo, base, guion, grupos } = original(archivos, instancia);
       return { ...crearNodo(tipo, nombre), instancia, base, guion, grupos };

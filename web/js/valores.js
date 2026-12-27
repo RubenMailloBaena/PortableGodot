@@ -4,7 +4,7 @@ import { comillas, saltar, sinComillas } from "./tscn.js";
 // Números de tipo de Variant (los mismos que usa el motor).
 export const T = {
   BOOL: 1, INT: 2, FLOAT: 3, STRING: 4, VECTOR2: 5, VECTOR2I: 6, RECT2: 7, RECT2I: 8, VECTOR3: 9,
-  VECTOR3I: 10, VECTOR4: 12, VECTOR4I: 13, COLOR: 20, STRING_NAME: 21, NODE_PATH: 22, OBJECT: 24,
+  VECTOR3I: 10, VECTOR4: 12, VECTOR4I: 13, COLOR: 20, STRING_NAME: 21, NODE_PATH: 22, OBJECT: 24, LISTA: 28,
 };
 
 /** Tipos hechos de varios números: constructor y nombre de cada parte. */

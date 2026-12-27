@@ -121,7 +121,41 @@ Las que llevan `@export` salen arriba, y cada nodo puede tener su valor:
 @export var velocidad := 5.0
 @export_range(0, 10) var fuerza := 2.0
 @export var color := Color.RED
+```
+También salen las del script del que hereda.
+### Guardar escenas, nodos y listas en una variable
+```Node
+enum Estado { QUIETO, PERSIGUE, ATACA }
+
+@export var bala: PackedScene
 @export var objetivo: Node3D
+@export var estado: Estado
+@export var puntos: Array[Vector3]
+@export var enemigos: Array[PackedScene]
+@export var fuerza_del_salto: Curve
+```
+- **Una escena o un nodo**: tócalo y elige. De los nodos solo salen los que valen para ese tipo.
+- **Un enum tuyo** se elige de una lista.
+- **Una lista** necesita saber de qué es: `Array[int]`. [Add|Añadir] pone uno más, [MoveUp|] lo sube y [Remove|] lo quita.
+- Si cambias de nombre o de sitio un nodo o una escena, la variable lo sigue. Si lo borras, se queda vacía: comprueba `if objetivo:` antes de usarla.
+> Todavía no se editan aquí los diccionarios ni los recursos propios (`extends Resource`).
+### Ordenar tus variables
+```Node
+@export_group("Salto")
+@export var altura := 3.0
+@export var saltos := 2
+@export_group("Ataque")
+@export var golpe := 1
+@export_range(0.0, 2.0, 0.1) var espera := 0.5
+```
+Cada grupo se pliega tocando su nombre. `@export_subgroup` hace otro dentro, y `@export_category`, un apartado nuevo.
+### Una puerta entre dos niveles
+Dos escenas no se pueden guardar la una a la otra en un `PackedScene`: el juego podría no arrancar. Guarda su ruta:
+```Node3D
+@export_file("*.tscn") var destino: String
+
+func entrar():
+    get_tree().change_scene_to_file(destino)
 ```
 ### Cambiar el color de una figura 3D
 1. Elige la figura. En **Mesh**, busca **Material** y toca «Vacío: tocar para crear».

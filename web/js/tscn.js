@@ -14,7 +14,8 @@
 // de esa escena y las propiedades y el script que toma de ella. Su tipo también sale de allí.
 //
 // Un recurso que está en su propio archivo de texto (.tres), como unas casillas, también es { tipo, ruta }. Se lee y se
-// escribe aparte, con leerTres y escribirTres. Un shader (.gdshader) es { tipo: "Shader", ruta }.
+// escribe aparte, con leerTres y escribirTres. Un shader (.gdshader) es { tipo: "Shader", ruta }, y una escena guardada en
+// una variable @export, { tipo: "PackedScene", ruta }.
 //
 // Las señales conectadas de un nodo van en `conexiones`: { senal, hacia: nodo, metodo, otros }. Apuntan al
 // nodo y no a su ruta, así que lo siguen si cambia de nombre o de sitio. Si se quita, no se escriben.
@@ -48,8 +49,8 @@ const esEspacio = (c) => /\s/.test(c);
 /** ¿Hay un recurso en este valor, sin contar lo que esté entre comillas? */
 const nombraRecurso = (valor) => /\b(Ext|Sub)Resource\(/.test(valor.replace(/"(?:[^"\\]|\\.)*"/gs, '""'));
 
-/** Lo que puede llevar recursos dentro de una lista o un diccionario. */
-const CON_LISTAS = ["SpriteFrames", "AnimationPlayer", "AnimationLibrary", "Animation"];
+/** ¿Es una lista o un diccionario? Pueden llevar recursos dentro. */
+const esLista = (valor) => /^([[{]|(Array|Dictionary)\[)/.test(valor);
 
 /** Divide el archivo en secciones: [tipo clave=valor ...] y sus propiedades. */
 function secciones(texto) {
@@ -102,12 +103,13 @@ function crearLector() {
     const archivo = recursos[id];
     if (archivo?.endsWith(".tres") && EN_TRES.includes(tipos[id])) return { tipo: tipos[id], ruta: archivo };
     if (archivo?.endsWith(".gdshader")) return { tipo: "Shader", ruta: archivo };
+    if (archivo?.endsWith(".tscn")) return { tipo: "PackedScene", ruta: archivo };
     return archivo && esBinario(archivo) ? { tipo: tipoDe(archivo), ruta: archivo } : undefined;
   };
-  const enlazar = (props, tipo) => {
+  const enlazar = (props) => {
     for (const [clave, valor] of Object.entries(props)) {
       const directo = recurso(valor);
-      const trozos = CON_LISTAS.includes(tipo) ? valor.split(/(\b(?:Ext|Sub)Resource\("[^"\\]+"\))/) : [valor];
+      const trozos = esLista(valor) ? valor.split(/(\b(?:Ext|Sub)Resource\("[^"\\]+"\))/) : [valor];
       const enlazados = trozos.map((t, i) => (i % 2 ? recurso(t) : t)); // Los impares son los recursos.
       if (directo) props[clave] = directo;
       else if (enlazados.some((t) => t === undefined || (typeof t === "string" && nombraRecurso(t)))) {
@@ -124,7 +126,7 @@ function crearLector() {
       tipos[id] = sinComillas(atributos.type);
     } else if (tipo === "sub_resource") {
       const clase = sinComillas(atributos.type);
-      propios[sinComillas(atributos.id)] = { tipo: clase, props: enlazar(props, clase) };
+      propios[sinComillas(atributos.id)] = { tipo: clase, props: enlazar(props) };
     } else return false;
     return true;
   };
@@ -160,7 +162,7 @@ export function leerTscn(texto, original) {
         nombre,
         tipo: instancia ? null : sinComillas(atributos.type),
         script: externo(script) ?? null,
-        props: enlazar(resto, atributos.type && sinComillas(atributos.type)),
+        props: enlazar(resto),
         hijos: [],
       };
       const { name, type, parent, instance, ...otros } = atributos;
@@ -204,7 +206,7 @@ export function leerTres(texto) {
   for (const seccion of secciones(texto)) {
     if (anotar(seccion)) continue;
     if (seccion.tipo === "gd_resource") Object.assign(recurso, { tipo: sinComillas(seccion.atributos.type), uid: seccion.atributos.uid });
-    else if (seccion.tipo === "resource") recurso.props = enlazar(seccion.props, recurso.tipo);
+    else if (seccion.tipo === "resource") recurso.props = enlazar(seccion.props);
     else throw new Error(`tiene una sección que aún no se admite (${seccion.tipo})`);
   }
   if (!recurso.tipo) throw new Error("Recurso .tres no válido");
@@ -243,6 +245,12 @@ function crearEscritor(carpeta) {
   return { externo, escribirProps, cabecera };
 }
 
+/** Las propiedades de un nodo que guardan otros nodos (ver `anotarNodo`, en js/exportadas.js), sin las que ya no tienen valor. */
+function conNodos(valor, props) {
+  const nombres = [...valor.matchAll(/"(?:[^"\\]|\\.)*"/g)].map(([n]) => n).filter((n) => sinComillas(n) in props);
+  return nombres.length ? ` node_paths=PackedStringArray(${nombres.join(", ")})` : "";
+}
+
 const conUid = (uid) => (uid ? ` uid=${uid}` : "");
 
 export function escribirTres({ tipo, props, uid }) {
@@ -261,7 +269,7 @@ export function escribirTscn(raiz, carpeta = "res://") {
     if (!nodo.instancia) nodos += ` type=${comillas(nodo.tipo)}`;
     if (padre !== null) nodos += ` parent=${comillas(padre)}`;
     if (nodo.instancia) nodos += ` instance=${externo("PackedScene", nodo.instancia, esBinario(nodo.instancia) ? "res://" : carpeta)}`;
-    for (const [clave, valor] of Object.entries(nodo.otros ?? {})) nodos += ` ${clave}=${valor}`;
+    for (const [clave, valor] of Object.entries(nodo.otros ?? {})) nodos += clave === "node_paths" ? conNodos(valor, nodo.props) : ` ${clave}=${valor}`;
     nodos += "]\n";
     if (nodo.script) nodos += `script = ${externo("Script", nodo.script)}\n`;
     nodos += escribirProps(nodo.props);

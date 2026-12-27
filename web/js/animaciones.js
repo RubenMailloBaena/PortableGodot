@@ -7,7 +7,7 @@
 // aquí no se editan (sonidos, llamadas a funciones, curvas de Bézier) tienen `claves: null` y se conservan.
 
 import { contiene, padreDe, recorrer, rutaDe } from "./escena.js";
-import { comillas } from "./tscn.js";
+import { comillas, sinComillas } from "./tscn.js";
 import { conMarcas, escribirFloat, leerValor, partir, partirDiccionario, sinMarcas, T } from "./valores.js";
 
 const PASO_DE_GODOT = 1 / 30;
@@ -228,15 +228,58 @@ export function rutaEntre(raiz, desde, hacia) {
  *  copia de otra escena no se ve desde aquí: es el `resto`. */
 export function destinoDe(raiz, jugador, ruta) {
   const base = baseDe(raiz, jugador);
+  return base && buscarDesde(raiz, base, ruta.replace(/^(?=:|$)/, "."));
+}
+
+const RUTA = /NodePath\("((?:[^"\\]|\\.)*)"\)/g;
+
+/** El nodo al que apunta una ruta contada desde otro: { nodo, resto }, o null. `resto` es lo que hay dentro de una copia. */
+export function buscarDesde(raiz, desde, ruta) {
   const nodos = ruta.split(":")[0];
-  if (!base || /^[/%]/.test(nodos)) return null;
-  const hallado = seguir(raiz, base, nodos);
+  if (!nodos || /^[/%]/.test(nodos)) return null;
+  const hallado = seguir(raiz, desde, nodos);
   return hallado.resto && (!hallado.nodo.instancia || hallado.resto.startsWith("..")) ? null : hallado;
 }
 
-/** Hace un cambio en el árbol (renombrar, mover o borrar nodos) y corrige las animaciones, como Godot: siguen
- *  apuntando a los mismos nodos, y las pistas de los borrados se quitan. */
+/** Las rutas a otros nodos que hay en las propiedades: [{ nodo, clave, destinos }]. Cuentan desde el nodo que las tiene. */
+function rutasEnPropiedades(raiz) {
+  const apuntes = [];
+  for (const { nodo } of recorrer(raiz)) {
+    for (const [clave, valor] of Object.entries(nodo.props)) {
+      const textos = [valor].flat().filter((t) => typeof t === "string" && t.includes("NodePath("));
+      const destinos = textos.flatMap((t) => [...t.matchAll(RUTA)].map(([, ruta]) => buscarDesde(raiz, nodo, sinComillas(`"${ruta}"`))));
+      if (destinos.some(Boolean)) apuntes.push({ nodo, clave, destinos });
+    }
+  }
+  return apuntes;
+}
+
+function corregirPropiedades(raiz, apuntes) {
+  const vivos = new Set([...recorrer(raiz)].map((r) => r.nodo));
+  for (const { nodo, clave, destinos } of apuntes) {
+    if (!vivos.has(nodo)) continue;
+    let i = 0;
+    const corregir = (texto) => texto.replace(RUTA, (escrita, dentro) => {
+      const destino = destinos[i++];
+      if (!destino) return escrita;
+      if (!vivos.has(destino.nodo)) return 'NodePath("")';
+      const antes = sinComillas(`"${dentro}"`);
+      const ahora = buscarDesde(raiz, nodo, antes);
+      if (ahora?.nodo === destino.nodo && ahora.resto === destino.resto) return escrita;
+      const ruta = [rutaEntre(raiz, nodo, destino.nodo), destino.resto].filter(Boolean).join("/");
+      return `NodePath(${comillas([ruta, ...antes.split(":").slice(1)].join(":"))})`;
+    });
+    const valor = nodo.props[clave];
+    const nuevo = Array.isArray(valor) ? valor.map((t) => (typeof t === "string" ? corregir(t) : t)) : corregir(valor);
+    if (nuevo === 'NodePath("")' && !nodo.base?.[clave]) delete nodo.props[clave];
+    else nodo.props[clave] = nuevo;
+  }
+}
+
+/** Hace un cambio en el árbol (renombrar, mover o borrar nodos) y corrige las propiedades y las animaciones, como Godot:
+ *  siguen apuntando a los mismos nodos. Lo que apuntaba a uno borrado queda vacío, y sus pistas se quitan. */
 export function conRutas(raiz, cambiar) {
+  const enPropiedades = rutasEnPropiedades(raiz);
   const apuntes = [];
   for (const { nodo: jugador } of recorrer(raiz)) {
     if (jugador.tipo !== "AnimationPlayer") continue;
@@ -248,6 +291,7 @@ export function conRutas(raiz, cambiar) {
     }
   }
   cambiar();
+  corregirPropiedades(raiz, enPropiedades); // Antes: una de ellas dice desde dónde cuenta sus rutas un AnimationPlayer.
   for (const recurso of new Set(apuntes.map((a) => a.recurso))) {
     const suyos = apuntes.filter((a) => a.recurso === recurso);
     const { jugador } = suyos[0];

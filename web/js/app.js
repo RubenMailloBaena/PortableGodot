@@ -1,6 +1,6 @@
 import { guardar, guardarProyecto as guardarArchivos, leer } from "./almacen.js";
 import { crearAnimador } from "./animador.js";
-import { borrarArchivo, guionesDe, principalDe, renombrarArchivo, usosDe } from "./archivos.js";
+import { borrarArchivo, cruzadas, guionesDe, principalDe, renombrarArchivo, usosDe } from "./archivos.js";
 import { icono } from "./clases.js";
 import { crearDocumento } from "./documento.js";
 import { cargarDatos, crearAyudante, paginaDeClase } from "./completar.js";
@@ -258,6 +258,10 @@ function iniciar(proyecto, alRecibir, guion) {
   cerrarMotores();
   const avisarDe = (texto) => escribir("[app] " + texto, "error");
   const pck = Promise.resolve(guion).then((texto) => empaquetar(proyecto, avisarDe, texto));
+  for (const [a, b] of cruzadas(proyecto)) {
+    avisarDe(a === b ? `${a} se guarda a sí misma en una variable, y Godot no puede cargarla así. Usa @export_file("*.tscn") y load().`
+      : `${a} y ${b} se cargan la una a la otra, y Godot no puede: alguna variable quedará vacía o el juego no arrancará. En una de ellas, usa @export_file("*.tscn") y load().`);
+  }
   juego = ejecutar($("juego"), pck, (tipo, dato) => {
     if (tipo === "error" && esRuidoDeCierre(dato)) return;
     if (tipo === "salida" || tipo === "error") escribir(dato, tipo);

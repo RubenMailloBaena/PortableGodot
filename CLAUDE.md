@@ -33,6 +33,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
     de las capas de física) y jugar en horizontal: hecho. iOS no deja que una web fije la orientación.
 12. Efectos. Partículas, con su material, curvas y degradados, y verlas en marcha en Vista: hecho. Shaders (archivos `.gdshader` en la
     pestaña Script, errores en rojo y sus `uniform` en el Inspector y en Vista): hecho. Fuera: el editor visual de shaders.
+13. Editar más cosas. Todos los `@export` en el Inspector (escenas, nodos, enum propios, listas, grupos): hecho. Falta: puntos de caminos, líneas y
+    polígonos en Vista, y navegación. Para más adelante: recursos propios (`extends Resource`) y aspecto de la interfaz (fuentes, temas).
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -80,9 +82,12 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Sonido en iOS: el juego no suena hasta que se toca su iframe (el toque en Play no vale), y con el
   iPhone en silencio hace falta `navigator.audioSession.type = "playback"` (`js/app.js`).
 - Un cambio de archivos que afecte a escenas pasa por `cambiarArchivos` (`js/app.js`).
-- Inspector: `js/vista_inspector.js` dibuja, `js/propiedades.js` dice qué propiedades hay
-  (y lee los `@export`), `js/campos.js` crea el campo de cada tipo, `js/valores.js` convierte
+- Inspector: `js/vista_inspector.js` dibuja, `js/propiedades.js` dice qué propiedades hay, `js/campos.js` crea el campo de cada tipo, `js/valores.js` convierte
   valores y texto, y `js/control.js` traduce posición y anclas de los Control a `offset_*`.
+- Variables `@export`: `js/exportadas.js` las lee del texto del script y de los que hereda, y las describe como propiedades; `js/vista_exportadas.js` son
+  las filas de escenas, nodos, archivos y listas. Un nodo se guarda como `NodePath` y su nombre va en `node_paths` (`otros`). `conRutas`
+  (`js/animaciones.js`) corrige todos los `NodePath` al renombrar, mover o borrar nodos. Dos escenas que se cargan la una a la otra fallan
+  en Godot, y a veces ni arranca: `cargadasCon` y `cruzadas` (`js/archivos.js`) lo impiden al elegir y lo avisan al jugar.
 - Editor de scripts: `js/editor.js` pone un `textarea` con las letras transparentes encima del mismo texto en colores
   (`js/gdscript.js`), para conservar el cursor y la lupa de iOS. Las dos capas tienen que medir lo mismo: misma letra, renglón
   en píxeles enteros y mismo margen (iOS 26 ya no añade 3 px a los campos, como hacía antes). Se desplaza la caja que las contiene, no el `textarea`.

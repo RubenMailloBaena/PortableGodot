@@ -24,7 +24,7 @@ function entreParentesis(texto, i) {
 }
 
 /** Un script y los scripts de los que hereda. */
-function* herencia(archivos, ruta) {
+export function* herencia(archivos, ruta) {
   const vistos = new Set();
   while (ruta && archivos[ruta] !== undefined && !vistos.has(ruta)) {
     vistos.add(ruta);

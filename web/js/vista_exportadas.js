@@ -1,0 +1,173 @@
+// Las filas del Inspector para las variables @export que no se parecen a una propiedad de Godot: escenas, nodos, archivos y listas.
+import { buscarDesde, rutaEntre } from "./animaciones.js";
+import { cargadasCon, escenasDe } from "./archivos.js";
+import { icono } from "./clases.js";
+import { padreDe, recorrer, rutaDe } from "./escena.js";
+import { anotarNodo, escribirLista, esDe, leerLista, vacioDe } from "./exportadas.js";
+import { abrirHoja, botonIcono, elemento, fila } from "./hojas.js";
+import { esModelo, modelosEn } from "./modelos.js";
+import { tipoDe } from "./recursos.js";
+import { comillas } from "./tscn.js";
+import { leerValor, T } from "./valores.js";
+
+const MAXIMO = 200; // Elementos de una lista que se enseñan.
+
+/**
+ * @param {ReturnType<import("./documento.js").crearDocumento>} doc
+ * @param {Record<string, string | Uint8Array>} archivos
+ * @param {{ crearPropiedad: (objeto: object, p: object) => HTMLElement,
+ *   elegirArchivo: (clase: string, titulo: string, alElegir: (ruta: string) => void) => void, alCrearLista: (objeto: object) => void }} ayudas
+ */
+export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo, alCrearLista }) {
+  // ---------- Hojas para elegir ----------
+
+  function elegirEscena(titulo, alElegir) {
+    const poner = (ruta) => () => { cerrar(); alElegir({ tipo: "PackedScene", ruta }); };
+    const escenas = escenasDe(archivos).map((ruta) => {
+      const vuelve = cargadasCon(archivos, ruta).has(doc.ruta);
+      const f = fila("PackedScene", ruta, poner(ruta), vuelve && (ruta === doc.ruta ? "Es la escena abierta" : `Ya carga ${doc.ruta}`));
+      f.disabled = vuelve;
+      return f;
+    });
+    const cerrar = abrirHoja(titulo, [elemento("div", { className: "lista" }, ...escenas,
+      ...modelosEn(archivos).map((ruta) => fila("MeshInstance3D", ruta, poner(ruta)))),
+    ...(escenas.some((f) => f.disabled) ? [elemento("p", {
+      textContent: 'Dos escenas no se pueden cargar la una a la otra: el juego podría no arrancar. Para eso, usa @export_file("*.tscn") y load().',
+    })] : [])]);
+  }
+
+  function elegirNodo(titulo, { nodo: pedidos }, alElegir) {
+    const desde = doc.elegido;
+    const valen = [...recorrer(doc.raiz)].map((r) => r.nodo).filter((n) => esDe(archivos, n, pedidos));
+    const filas = valen.map((n) => {
+      const padre = padreDe(doc.raiz, n);
+      return fila(n.tipo, n.nombre, () => { cerrar(); alElegir(`NodePath(${comillas(rutaEntre(doc.raiz, desde, n))})`); },
+        n === desde ? "Este mismo nodo" : padre && padre !== doc.raiz && `En ${rutaDe(doc.raiz, padre).join("/")}`);
+    });
+    const que = pedidos.map(({ clase, guion }) => clase ?? guion).join(" o ");
+    const cerrar = abrirHoja(titulo, [filas.length ? elemento("div", { className: "lista" }, ...filas)
+      : elemento("p", { textContent: `En esta escena no hay ningún nodo que valga: tiene que ser ${que}.` })]);
+  }
+
+  function elegirRuta(titulo, { archivos: finales }, alElegir) {
+    const valen = Object.keys(archivos).filter((r) => (finales.length ? finales.some((f) => r.endsWith(f)) : !/^project\.godot$|\.import$/.test(r))).sort();
+    const cerrar = abrirHoja(titulo, [valen.length
+      ? elemento("div", { className: "lista" }, ...valen.map((r) =>
+        fila(r.endsWith(".gd") ? "Script" : r.endsWith(".tscn") ? "PackedScene" : esModelo(r) ? "MeshInstance3D" : "ResourcePreloader", r,
+          () => { cerrar(); alElegir(comillas(`res://${r}`)); })))
+      : elemento("p", { textContent: `El proyecto no tiene archivos ${finales.map((f) => `*${f}`).join(", ")}.` })]);
+  }
+
+  /** La hoja que toca para elegir un valor, o null si se escribe en un campo. */
+  const hojaPara = (p) => (p.escena ? elegirEscena
+    : p.nodo ? (titulo, alElegir) => elegirNodo(titulo, p, alElegir)
+      : p.archivos ? (titulo, alElegir) => elegirRuta(titulo, p, alElegir) : null);
+
+  // ---------- Filas ----------
+
+  function cabeza(p, quitar) {
+    const nombre = elemento("span", { className: "etiqueta", textContent: p.etiqueta });
+    if (p.nota) nombre.append(elemento("small", { textContent: ` ${p.nota}` }));
+    const f = elemento("div", { className: "propiedad ancha" }, nombre, ...(quitar ? [quitar] : []));
+    f.dataset.busqueda = `${p.nombre} ${p.etiqueta}`.toLowerCase();
+    return f;
+  }
+
+  /** Lo que se enseña de un valor: [icono, texto], o null si está vacío. */
+  function muestraDe(p, valor) {
+    if (p.escena) return valor?.ruta ? [esModelo(valor.ruta) ? "MeshInstance3D" : "PackedScene", valor.ruta] : null;
+    if (p.archivos) return leerValor(p.tipo, valor) ? ["ResourcePreloader", leerValor(p.tipo, valor).replace("res://", "")] : null;
+    const ruta = leerValor(T.NODE_PATH, valor);
+    if (!ruta) return null;
+    const hallado = buscarDesde(doc.raiz, doc.elegido, ruta);
+    if (!hallado) return ["Node", `No está: ${ruta}`];
+    return hallado.resto ? ["Node", `${hallado.nodo.nombre}/${hallado.resto}`] : [hallado.nodo.tipo, hallado.nodo.nombre];
+  }
+
+  function filaDeElegir(objeto, p) {
+    const defecto = objeto.base?.[p.nombre] ?? p.defecto;
+    const propia = p.nombre in objeto.props;
+    const quitar = botonIcono(defecto && muestraDe(p, defecto) ? "ReloadSmall" : "Remove", `Quitar ${p.etiqueta}`, () => {
+      delete objeto.props[p.nombre];
+      doc.cambio();
+    }, "restaurar");
+    quitar.hidden = !propia;
+    const f = cabeza(p, quitar);
+    const actual = muestraDe(p, objeto.props[p.nombre] ?? defecto);
+    f.append(elemento("button", { className: "archivo", onclick: () => hojaPara(p)(p.etiqueta, (valor) => {
+      objeto.props[p.nombre] = valor;
+      if (p.referencia) anotarNodo(objeto, p.nombre);
+      doc.cambio();
+    }) }, ...(actual ? [icono(actual[0]), elemento("span", { textContent: actual[1] })] : ["Vacío: tocar para elegir"])));
+    return f;
+  }
+
+  /** Los elementos de una lista, como si fueran las propiedades "0", "1"… de un objeto: así sirven las mismas filas. */
+  function comoObjeto(elementos, que, guardar) {
+    const props = new Proxy(elementos, {
+      set(lista, clave, valor) { lista[clave] = valor; guardar(); return true; },
+      deleteProperty(lista, clave) { lista[clave] = vacioDe(que); guardar(); return true; },
+    });
+    const objeto = { tipo: "", get props() { return props; }, set props(nuevas) { Object.assign(elementos, nuevas); guardar(); } };
+    alCrearLista(objeto);
+    return objeto;
+  }
+
+  function filaDeLista(objeto, p) {
+    const defecto = objeto.base?.[p.nombre] ?? p.defecto;
+    const valor = objeto.props[p.nombre] ?? defecto;
+    const elementos = p.lista && valor !== undefined ? leerLista(valor, p.lista) : undefined;
+    const quitar = botonIcono("ReloadSmall", `Restaurar ${p.etiqueta}`, () => {
+      delete objeto.props[p.nombre];
+      doc.cambio();
+    }, "restaurar");
+    quitar.hidden = !(p.nombre in objeto.props);
+    const f = cabeza(p, quitar);
+    if (!elementos && !p.nota || elementos?.length > MAXIMO) {
+      f.append(elemento("small", { textContent: elementos ? `Tiene ${elementos.length} elementos: demasiados para editarlos aquí` : "No se puede editar aquí" }));
+      return f;
+    }
+    if (!(p.nombre in objeto.props) && elementos?.some((e) => e.props)) { // Son los mismos objetos que los de la otra escena.
+      f.append(elemento("small", { textContent: `Se cambia en ${objeto.instancia}` }));
+      return f;
+    }
+    const { elemento: que } = p.lista;
+    const lista = elementos ?? []; // Si el script le da un valor que no se sabe calcular, se empieza de cero.
+    const guardar = () => {
+      const nuevo = escribirLista(lista, p.lista);
+      if (nuevo === defecto) delete objeto.props[p.nombre];
+      else objeto.props[p.nombre] = nuevo;
+      if (que.referencia) anotarNodo(objeto, p.nombre);
+    };
+    const cambiar = (hacer) => () => { hacer(); guardar(); doc.cambio(); };
+    const suelto = comoObjeto(lista, que, guardar);
+    const filas = lista.map((_, i) => {
+      const suya = crearPropiedad(suelto, { ...que, nombre: String(i), etiqueta: String(i), defecto: vacioDe(que) });
+      suya.dataset.busqueda = f.dataset.busqueda;
+      suya.querySelector(":scope > .restaurar")?.remove(); // Para eso está el de quitar el elemento.
+      const subir = botonIcono("MoveUp", `Subir ${p.etiqueta} ${i}`, cambiar(() => { [lista[i - 1], lista[i]] = [lista[i], lista[i - 1]]; }), "restaurar");
+      subir.disabled = i === 0;
+      suya.querySelector(":scope > .etiqueta").after(subir,
+        botonIcono("Remove", `Quitar ${p.etiqueta} ${i}`, cambiar(() => lista.splice(i, 1)), "restaurar"));
+      return suya;
+    });
+    const elegir = hojaPara(que) ?? (/^(Texture2D|AudioStream)$/.test(que.texto)
+      ? (titulo, alElegir) => elegirArchivo(que.texto, titulo, (ruta) => alElegir({ tipo: tipoDe(ruta), ruta })) : null);
+    const poner = (nuevo) => cambiar(() => lista.push(nuevo))();
+    const anadir = elemento("button", { className: "anadir", onclick: () => (elegir ? elegir(p.etiqueta, poner) : poner(vacioDe(que))) },
+      icono("Add"), "Añadir");
+    f.append(elemento("div", { className: "recurso elementos" }, ...filas, anadir));
+    return f;
+  }
+
+  function filaConAviso(p) {
+    const f = cabeza(p);
+    f.className = "propiedad sin-campo";
+    f.append(elemento("small", { textContent: p.aviso }));
+    return f;
+  }
+
+  /** La fila de una variable, o null si es como la de cualquier propiedad. */
+  return (objeto, p) => (p.aviso ? filaConAviso(p) : p.lista ? filaDeLista(objeto, p)
+      : hojaPara(p) ? filaDeElegir(objeto, p) : null);
+}

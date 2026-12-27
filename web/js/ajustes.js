@@ -5,14 +5,15 @@
 import { abrirEscena } from "./archivos.js";
 import { buscarRuta } from "./escena.js";
 import { esModelo } from "./modelos.js";
-import { exportadas, ordenar } from "./propiedades.js";
+import { exportadas } from "./exportadas.js";
+import { ordenar } from "./propiedades.js";
 import { leerValor, sonIguales } from "./valores.js";
 
 const partes = (ruta) => (ruta === "." ? [] : ruta.split("/"));
 
 /** Lo que vale una variable si la escena no dice nada, o undefined si no se sabe leer (`= Color.RED`). */
 function porDefecto(archivos, nodo, nombre) {
-  const p = exportadas(archivos[nodo.script ?? nodo.guion] ?? "").find((e) => e.nombre === nombre);
+  const p = exportadas(archivos, nodo.script ?? nodo.guion).find((e) => e.nombre === nombre);
   const texto = nodo.base?.[nombre] ?? p?.defecto;
   return p && leerValor(p.tipo, texto) !== undefined ? texto : undefined;
 }

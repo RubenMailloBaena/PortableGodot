@@ -1,4 +1,5 @@
 // Operaciones sobre los archivos del proyecto (ruta → texto, o bytes en imágenes y sonidos) y las relaciones entre ellos.
+import { conRutas as conNodos } from "./animaciones.js";
 import { conRutaNueva, conRutas, leerAutoload } from "./autoload.js";
 import { casillasDe, quitarFuentes } from "./casillas.js";
 import { limpiarNombre, recorrer, quitar } from "./escena.js";
@@ -62,11 +63,27 @@ export function dependencias(archivos, ruta, raiz = abrirEscena(archivos, ruta),
   return halladas;
 }
 
+/** Escenas que Godot carga al cargar una, con ella misma: las que lleva dentro y las que guarda en sus variables. */
+export function cargadasCon(archivos, ruta, halladas = new Set()) {
+  halladas.add(ruta);
+  for (const [, otra] of archivos[ruta].matchAll(/^\[ext_resource .*? path="res:\/\/([^"]+\.tscn)"/gm)) {
+    if (otra in archivos && !halladas.has(otra)) cargadasCon(archivos, otra, halladas);
+  }
+  return halladas;
+}
+
+/** Las escenas que se cargan la una a la otra, por parejas. Godot no sabe hacerlo: una variable queda vacía o el juego no arranca. */
+export function cruzadas(archivos) {
+  const cargan = new Map(escenasDe(archivos).map((r) => [r, cargadasCon(archivos, r)]));
+  const deSiMisma = [...cargan.keys()].filter((r) => archivos[r].includes(` path="res://${r}"`)).map((r) => [r, r]);
+  return [...deSiMisma, ...[...cargan].flatMap(([a, suyas]) => [...suyas].filter((b) => a < b && cargan.get(b).has(a)).map((b) => [a, b]))];
+}
+
 /** Quién usa un archivo: escenas y casillas que lo tienen dentro, scripts que lo nombran y los nombres que tiene como Autoload. */
 export function usosDe(archivos, ruta) {
   const clase = ruta.endsWith(".gd") && archivos[ruta].match(/^class_name\s+(\w+)/m)?.[1];
   const nombra = (texto) => texto.includes(`"res://${ruta}"`) || (clase && new RegExp(`\\b${clase}\\b`).test(texto));
-  const lleva = (r) => r !== ruta && archivos[r].includes(` path="res://${ruta}"`);
+  const lleva = (r) => r !== ruta && archivos[r].includes(`"res://${ruta}"`); // O en un texto, si es de @export_file.
   return {
     escenas: escenasDe(archivos).filter(lleva),
     casillas: casillasDe(archivos).filter(lleva),
@@ -83,6 +100,9 @@ function quitarRecurso(objeto, ruta) {
     if (Array.isArray(valor)) { // Una animación que cambia la imagen: esa clave se queda sin ella.
       objeto.props[clave] = valor.map((t) => (t.ruta === ruta ? "null" : t));
       for (const t of valor) if (t.props) quitarRecurso(t, ruta);
+    } else if (typeof valor === "string") {
+      if (valor === `"res://${ruta}"`) delete objeto.props[clave];
+      else objeto.props[clave] = valor.replaceAll(`"res://${ruta}"`, '""');
     } else if (valor.ruta === ruta) delete objeto.props[clave];
     else if (valor.props) quitarRecurso(valor, ruta);
   }
@@ -98,11 +118,13 @@ export function borrarArchivo(archivos, ruta) {
   }
   const abiertas = escenas.map((r) => [r, abrirEscena(archivos, r)]); // Antes de que falte.
   for (const [r, raiz] of abiertas) {
-    for (const { nodo } of [...recorrer(raiz)]) {
-      if (nodo.script === ruta) nodo.script = null;
-      quitarRecurso(nodo, ruta);
-      if (nodo.instancia === ruta && nodo !== raiz) quitar(raiz, nodo);
-    }
+    conNodos(raiz, () => {
+      for (const { nodo } of [...recorrer(raiz)]) {
+        if (nodo.script === ruta) nodo.script = null;
+        quitarRecurso(nodo, ruta);
+        if (nodo.instancia === ruta && nodo !== raiz) quitar(raiz, nodo);
+      }
+    });
     archivos[r] = escribirTscn(raiz);
   }
   archivos[PROYECTO] = conRutaNueva(archivos[PROYECTO], ruta, null);
@@ -114,7 +136,7 @@ export function borrarArchivo(archivos, ruta) {
 export function renombrarArchivo(archivos, ruta, nueva) {
   const { escenas, casillas } = usosDe(archivos, ruta);
   for (const r of [...escenas, ...casillas]) {
-    archivos[r] = archivos[r].replaceAll(` path="res://${ruta}"`, () => ` path="res://${nueva}"`);
+    archivos[r] = archivos[r].replaceAll(`"res://${ruta}"`, () => `"res://${nueva}"`);
   }
   if (principalDe(archivos) === ruta) ponerPrincipal(archivos, nueva);
   archivos[PROYECTO] = conRutaNueva(archivos[PROYECTO], ruta, nueva);
