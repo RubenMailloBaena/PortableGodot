@@ -436,6 +436,28 @@ Lo que escribe `print` sale debajo del juego y en [Salida], junto con los errore
 - En 3D, unos 300 objetos a la vista con sombras, o 800 sin ellas, a 60 fotogramas por segundo.
 - No pases de 300 o 400 MB entre imágenes, sonidos y modelos.
 
+## HSlider | Ajustar mientras juegas | Pausa, cámara lenta y valores en marcha
+Al pulsar Play salen cinco botones debajo del juego.
+### Mirar con calma
+- [Pause|Pausa]: para el juego. Vuelve a tocarlo para seguir.
+- [NextFrame|Paso]: avanza un paso de física y se queda en pausa. Hay 60 por segundo.
+- [Timer|Lento]: a la mitad, a un cuarto y otra vez normal.
+- [CollisionShape2D|Colisiones]: enseña las formas de colisión, en 2D y en 3D.
+### Cambiar valores
+1. Pon `@export` a las variables que quieras probar:
+```Node2D
+@export var velocidad := 300.0
+@export_range(0, 1000) var salto := 450.0
+```
+2. Pulsa Play y [HSlider|Ajustar], y elige el nodo.
+3. Mueve el deslizador. El juego cambia al momento.
+4. Al pulsar Stop, la app enseña lo que has cambiado y pregunta si lo guardas en la escena.
+### Qué nodos cambian
+- `Enemigo (3)` son tres copias iguales: cambian las tres, y las que salgan después.
+- Una copia con su propio valor en el Inspector va aparte, y solo cambia ella.
+> Si tu script copia el valor en `_ready`, no se enterará del cambio. Usa la variable directamente.
+> Si tu juego usa su propia pausa o `Engine.time_scale`, estos botones pueden chocar con ellos.
+
 ## Save | Copia en GitHub | Guardar fuera del móvil
 Si borras la app, se borran tus proyectos. Una copia lo evita.
 ### Preparar, una sola vez

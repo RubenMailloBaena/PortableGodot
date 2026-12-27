@@ -120,7 +120,7 @@ function campoTexto(p, alCambiar) {
 }
 
 /** "Stop,Pass,Ignore" o "Fill:1,Expand:2" → [[nombre, número]]. */
-function opciones(texto, valorInicial) {
+export function opciones(texto, valorInicial = (n) => n) {
   let siguiente = 0;
   return texto.split(",").map((o, i) => {
     const corte = o.lastIndexOf(":");
@@ -133,7 +133,7 @@ function opciones(texto, valorInicial) {
 
 function campoOpciones(p, alCambiar) {
   const esTexto = p.tipo !== T.INT;
-  const lista = opciones(p.texto, (n) => n).map(([n, v]) => new Option(n, esTexto ? n : v));
+  const lista = opciones(p.texto).map(([n, v]) => new Option(n, esTexto ? n : v));
   const campo = elemento("select");
   campo.append(...lista);
   campo.setAttribute("aria-label", p.etiqueta);

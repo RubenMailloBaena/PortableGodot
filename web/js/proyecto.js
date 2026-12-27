@@ -118,11 +118,23 @@ export function cacheDeClases(archivos) {
   return `list=[${lista.join(", ")}]\n`;
 }
 
-/** @param {(texto: string) => void} alFallar avisos sobre imágenes y sonidos que no se pueden leer */
-export const empaquetar = async (archivos, alFallar) => crearPck({
+/** Lo que se añade a un juego para poder pausarlo y ajustarlo. Es un Autoload, y el último, para que los demás sigan en su sitio. */
+function conAjustes(proyecto, guion) {
+  const linea = '_PhoneGodot="*res://.phonegodot/ajustes.gd"';
+  const seccion = /^\[autoload\][^\S\n]*$(?:\n(?!\[).*)*/m;
+  return {
+    "project.godot": seccion.test(proyecto) ? proyecto.replace(seccion, (t) => `${t.trimEnd()}\n${linea}\n`) : `${proyecto}\n[autoload]\n\n${linea}\n`,
+    ".phonegodot/ajustes.gd": guion,
+  };
+}
+
+/** @param {(texto: string) => void} alFallar avisos sobre imágenes y sonidos que no se pueden leer
+ *  @param {string} [ajustes] datos/ajustes.gd, si va a poder ajustarse */
+export const empaquetar = async (archivos, alFallar, ajustes) => crearPck({
   ".godot/global_script_class_cache.cfg": cacheDeClases(archivos),
   ...Object.fromEntries(Object.entries(archivos).filter(([ruta]) => !esBinario(ruta) && !esAjusteDeSonido(ruta))),
   ...await importar(archivos, alFallar),
+  ...(ajustes && conAjustes(archivos["project.godot"], ajustes)),
 });
 
 /** El visor de la pestaña Vista: un proyecto aparte con sus scripts y los recursos del usuario.

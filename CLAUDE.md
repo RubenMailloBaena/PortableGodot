@@ -27,8 +27,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    acciones: hecho. Colisiones automáticas para modelos y figuras 3D: hecho. Guía de la app, en ⋮: hecho. Montar niveles más
    rápido (colocar donde se toca, apoyar en el suelo, paso de la cuadrícula): hecho. Cielo, luz ambiental y niebla: hecho.
 9. Tilemaps. Crear casillas con una imagen, pintar niveles en la vista 2D, colisiones por casilla, y girar o voltear al pintar: hecho. Fuera: terrenos, casillas animadas, isométricas y hexagonales (se conservan, pero no se editan).
-10. Practicar mecánicas más rápido. Varios proyectos: hecho. Pendiente: durante el juego, pausa, paso a paso, cámara lenta, ver colisiones y
-    ajustar los `@export`, con un script que la app añade solo a esa ejecución (comprobado que se puede).
+10. Practicar mecánicas más rápido. Varios proyectos: hecho. Durante el juego, pausa, paso a paso, cámara lenta, ver colisiones y
+    ajustar los `@export`: hecho.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -133,6 +133,9 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   `iconos.json`, del repositorio de Godot con `herramientas/generar_iconos.py`.
 - `js/ejecutor.js` crea un iframe con `juego.html` por cada Play y lo destruye en Stop,
   para liberar memoria. Se comunican con `postMessage`.
+- Mientras se juega: `empaquetar` añade `datos/ajustes.gd` como último Autoload, solo al `.pck` de Play (ni al proyecto ni a los tests). La barra y el
+  panel están en `js/vista_ajustes.js`. `js/ajustes.js` decide dónde está escrito cada valor: en la escena de fuera, si la copia tiene el suyo, o en
+  la original, y entonces cambian todas las copias. `ajustes.gd` recuerda lo puesto para los nodos que salgan después.
 - `js/memoria.js`: cada textura espera a que su número esté guardado en IndexedDB.
 - `js/prueba3d.js`: Test 3D (fps con objetos, sombras, media resolución y física). Sirvió para
   decidir si el 3D merecía una fase.

@@ -15,6 +15,7 @@ import { abrirModoIA } from "./modo_ia.js";
 import { describirPaso, informe3D, PASOS, SCRIPT_3D } from "./prueba3d.js";
 import { crearRevisor } from "./revisor.js";
 import { crearVista } from "./vista.js";
+import { crearAjustes, preguntarAjustes } from "./vista_ajustes.js";
 import { abrirGuia } from "./vista_guia.js";
 import { abrirAcciones } from "./vista_acciones.js";
 import { crearVistaArchivos } from "./vista_archivos.js";
@@ -195,6 +196,7 @@ $("borrar-script").addEventListener("click", async () => {
 // ---------- Play y Stop ----------
 
 let juego = null;
+let ajustes = null; // La barra que hay bajo el juego.
 
 function mostrarJuego(si) {
   document.body.classList.toggle("jugando", si);
@@ -217,14 +219,17 @@ function esRuidoDeCierre(texto) {
   return ruido; // Las líneas "   at: ..." siguen la suerte de su error.
 }
 
-function iniciar(proyecto, alRecibir) {
+/** @param {Promise<string>} [guion] datos/ajustes.gd, para poder pausarlo y ajustarlo */
+function iniciar(proyecto, alRecibir, guion) {
   panel.limpiar();
   huboErrores = parando = ruido = false;
   boton("salida").classList.remove("con-errores");
   estado("Cargando…");
   mostrarJuego(true);
   cerrarMotores();
-  juego = ejecutar($("juego"), empaquetar(proyecto, (texto) => escribir("[app] " + texto, "error")), (tipo, dato) => {
+  const avisarDe = (texto) => escribir("[app] " + texto, "error");
+  const pck = Promise.resolve(guion).then((texto) => empaquetar(proyecto, avisarDe, texto));
+  juego = ejecutar($("juego"), pck, (tipo, dato) => {
     if (tipo === "error" && esRuidoDeCierre(dato)) return;
     if (tipo === "salida" || tipo === "error") escribir(dato, tipo);
     if (tipo === "error") huboErrores = true;
@@ -242,12 +247,16 @@ $("play").addEventListener("click", () => {
   iniciar(archivos, (tipo, dato) => {
     if (tipo === "arrancado") estado("En marcha");
     if (tipo === "sonido" && conSonido && !parando) estado(dato ? "En marcha" : "En marcha. Toca el juego para que suene.");
-  });
+    if (tipo === "ajustable") ajustes.listo();
+  }, fetch("datos/ajustes.gd").then((r) => (r.ok ? r.text() : undefined), () => undefined)); // Sin él, se juega igual.
+  ajustes.abrir(juego);
 });
 
 $("stop").addEventListener("click", async () => {
   $("stop").disabled = true;
   parando = true;
+  soltarCampo(); // Lo último que se ha escrito al ajustar también cuenta.
+  const cambios = ajustes.cerrar();
   estado("Parando…");
   await juego.parar();
   juego = null;
@@ -259,6 +268,7 @@ $("stop").addEventListener("click", async () => {
   mostrarVista(vistaActual); // La pestaña en la que se estaba antes de Play.
   if (huboErrores && vistaActual !== "salida") boton("salida").classList.add("con-errores");
   await cerrarTest("detenido");
+  if (cambios.length) preguntarAjustes(doc, archivos, cambios);
 });
 
 // ---------- Tests ----------
@@ -479,6 +489,7 @@ async function empezar() {
     vista.verAnimaciones(jugador);
   });
   vista = crearVista($("vista-vista"), doc, archivos, animador, recursos);
+  ajustes = crearAjustes({ barra: $("mandos"), zona: $("ajustes"), panel: $("panel") }, archivos);
   crearVistaEscena(doc, {
     barra: $("escenas"),
     arbol: $("arbol"),

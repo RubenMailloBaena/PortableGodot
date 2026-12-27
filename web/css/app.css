@@ -306,6 +306,15 @@ body.programando .teclas { display: flex; }
 #juego iframe { display: block; width: 100%; height: 100%; border: 0; }
 body.jugando #vista-salida { flex: 0 0 30%; }
 body.jugando nav { display: none; }
+body.jugando #vista-salida:has(#ajustes:not([hidden])) { flex-basis: 42%; }
+#ajustes { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+#ajustes .fila > * { min-height: 44px; }
+#ajustes .propiedades p { margin: 0; padding: 12px; color: var(--tenue); }
+#ajustes .deslizador { flex: 1 0 100%; min-height: 34px; margin: 0 0 6px; background: none; accent-color: var(--acento); touch-action: pan-y; }
+.valores > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; }
+.valores > div + div { border-top: 1px solid var(--linea); }
+.valores .tono { display: inline-block; width: 22px; height: 22px; border-radius: 5px; vertical-align: middle; box-shadow: inset 0 0 0 1px var(--tenue); }
+.valores strong { flex: none; max-width: 50%; text-align: right; overflow-wrap: anywhere; }
 body.sin-panel #vista-salida { flex: none; }
 body.sin-panel #panel { display: none; }
 body.sin-panel #estado { white-space: nowrap; overflow: hidden; }

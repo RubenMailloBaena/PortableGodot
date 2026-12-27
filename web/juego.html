@@ -15,7 +15,7 @@
 // Página que vive dentro del iframe. La crea y la destruye js/ejecutor.js.
 //   recibe: {tipo: "arrancar", pck, opciones}, {tipo: "parar"} y {tipo: "confirmada", n}
 //   envía:  {tipo, dato} con tipo lista, cargando, arrancado, sonido (¿puede sonar?), salida, error o terminado,
-//           y en los tests textura, paso, medida, agotado o completado
+//           ajustable (ya se puede pausar y ajustar) y en los tests textura, paso, medida, agotado o completado
 let terminado = false;
 const enviar = (tipo, dato) => parent.postMessage({ tipo, dato }, location.origin);
 
@@ -98,6 +98,8 @@ function medida(datos) { enviar("medida", datos); }
 
 function formas(datos) { enviar("formas", datos); } // Ver js/colisiones.js.
 function modelo(i, escena, datos) { enviar("modelo", { i, escena, datos }); } // Ver js/modelos.js.
+
+function ajustable() { enviar("ajustable"); } // Ver datos/ajustes.gd.
 
 function completado() { enviar("completado"); }
 
