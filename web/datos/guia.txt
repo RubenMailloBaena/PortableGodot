@@ -436,6 +436,39 @@ func _process(_delta):
         flip_h = x < 0
 ```
 
+## GPUParticles2D | Partículas | Humo, chispas, explosiones
+Un nodo que suelta muchos dibujos pequeños. Hay cuatro: `GPUParticles2D`, `CPUParticles2D` y los mismos en 3D.
+- **GPU**: aguanta más partículas. Lo que hacen está en su **Process Material**.
+- **CPU**: más sencillo, con todo en el propio nodo. Para efectos pequeños.
+### Empezar en 2D
+1. Añade un `GPUParticles2D` y ve a [Inspector].
+2. En **Process Material**, crea un `ParticleProcessMaterial`.
+3. Dentro, en **Spawn / Velocity**, cambia **Initial Velocity Max**.
+4. Cada partícula es un punto muy pequeño. Dale una imagen en **Texture**, o sube **Scale Max** en **Display / Scale**.
+### En 3D
+Cada partícula es una malla: en **Draw Passes**, crea un `QuadMesh` en **Draw Pass 1** y ponle un tamaño pequeño.
+Para que se vean sus colores, crea un `StandardMaterial3D` en el **Material** de esa malla. Activa **Use As Albedo** en **Vertex Color**, y elige **Particle Billboard** en **Billboard** para que miren a la cámara.
+### Verlas mientras las ajustas
+1. En [Vista], toca [GPUParticles2D|Partículas].
+2. Elige el nodo. Sus propiedades salen debajo del dibujo.
+3. Cada cambio se ve al momento. Las que se lanzan una sola vez se repiten.
+### Degradados
+En **Color Ramp**: el color de cada partícula desde que nace hasta que desaparece.
+- Toca la barra para añadir un color, y arrastra su bolita para moverlo.
+- Baja la opacidad del último para que se apaguen poco a poco.
+### Curvas
+En **Scale Curve** y las demás: cómo cambia un valor a lo largo de la vida de la partícula.
+- Toca la gráfica para añadir un punto. Arrástralo, o escribe sus números.
+- Las bolitas grises del punto elegido inclinan la curva. Con **Recta**, va derecha al punto de al lado.
+### Explosión desde un script
+Activa **One Shot**, pon **Explosiveness** a 1 y desactiva **Emitting**. En su script:
+```GPUParticles2D
+func explotar():
+    restart()
+```
+> La primera vez que sale un efecto, el juego puede pararse un instante.
+> No hay estelas (**Trails**) ni **Sub Emitter**: el Godot de la web no los tiene.
+
 # Archivos
 
 ## ImageTexture | Imágenes | Fotos, sprites y texturas

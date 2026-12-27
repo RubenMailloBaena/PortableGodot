@@ -1,7 +1,7 @@
 // Pestaña Inspector: las propiedades, las señales y los grupos del nodo elegido.
 import { enSegundos } from "./animador.js";
 import { accionesDe, DE_GODOT } from "./acciones.js";
-import { MANDAN, sirve } from "./ambiente.js";
+import * as ambiente from "./ambiente.js";
 import { ponerCasillas } from "./casillas.js";
 import { crearCampo, unidadDe } from "./campos.js";
 import { hereda, icono } from "./clases.js";
@@ -12,10 +12,13 @@ import { padreDe } from "./escena.js";
 import { animacionesDe } from "./animaciones.js";
 import { leerAnimaciones } from "./fotogramas.js";
 import { abrirHoja, botonIcono, conEtiqueta, elemento, fila, soltarAlTocar } from "./hojas.js";
+import { rangoDe } from "./curvas.js";
+import * as particulas from "./particulas.js";
 import { exportadas, heredado, ordenar, PISTA, recursosPara, seccionesDe } from "./propiedades.js";
 import { leerValor, sonIguales, T } from "./valores.js";
 import { tipoDe } from "./recursos.js";
 import { muestra } from "./vista_archivos.js";
+import { botonesDe, crearDibujo, editar, esDibujo } from "./vista_curvas.js";
 import { crearGrupos } from "./vista_grupos.js";
 import { crearSenales } from "./vista_senales.js";
 
@@ -30,11 +33,12 @@ const ORIGEN = "inspector";
  * @param {(nodo: object) => void} abrirFotogramas
  * @param {ReturnType<import("./animador.js").crearAnimador>} animador
  * @param {(jugador: object) => void} verAnimaciones
+ * @param {boolean} [soloPropiedades] sin cabecera ni apartados, para enseñarlo dentro de otra pestaña
  */
-export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, guiones, abrirFotogramas, animador, verAnimaciones) {
+export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, guiones, abrirFotogramas, animador, verAnimaciones, soloPropiedades = false) {
   // Grupos desplegados. Se recuerdan al cambiar de nodo.
   const abiertos = new Set(["Node2D/Transform", "Node3D/Transform", "BaseMaterial3D/Albedo", "Control/Layout", "Control/Layout / Transform",
-    "Environment/Background", "Environment/Sky", "Environment/Fog", "ProceduralSkyMaterial/Sky"]);
+    "GPUParticles2D/Process Material", "GPUParticles3D/Process Material", "Environment/Background", "Environment/Sky", "Environment/Fog", "ProceduralSkyMaterial/Sky"]);
   let filas = []; // Para refrescar los valores sin volver a dibujar (y sin cerrar el teclado).
 
   const cabecera = elemento("div", { className: "cabecera" });
@@ -46,7 +50,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   filtro.setAttribute("autocapitalize", "off");
   filtro.setAttribute("autocorrect", "off");
   const lista = elemento("div", { className: "propiedades" });
-  contenedor.replaceChildren(cabecera, modos, filtro, lista);
+  contenedor.replaceChildren(...(soloPropiedades ? [] : [cabecera, modos]), filtro, lista);
 
   soltarAlTocar(contenedor);
 
@@ -169,6 +173,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   /** Recurso dentro del nodo, como la forma de una colisión. */
   function filaRecurso(objeto, p) {
     if (/^(Texture2D|AudioStream|TileSet)\b/.test(p.texto) && !(objeto.props[p.nombre] ?? objeto.base?.[p.nombre])?.props) return filaArchivo(objeto, p);
+    if (esDibujo(p.texto)) return filaDibujo(objeto, p);
     const actual = objeto.props[p.nombre];
     const creables = recursosPara(p.texto);
     const f = elemento("div", { className: "propiedad ancha" }, elemento("span", { className: "etiqueta", textContent: p.etiqueta }));
@@ -211,7 +216,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
           const cerrar = abrirHoja(p.etiqueta, [elemento("div", { className: "lista" }, ...creables.map((tipo) =>
             fila(tipo, tipo, () => {
               cerrar();
-              objeto.props[p.nombre] = { tipo, props: {} };
+              objeto.props[p.nombre] = particulas.crearRecurso(tipo, objeto);
               ordenar(objeto);
               doc.cambio();
             })))]);
@@ -221,6 +226,37 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       f.classList.add("sin-campo");
       f.classList.remove("ancha");
       f.append(elemento("small", { textContent: "Todavía no se edita aquí" }));
+    }
+    return f;
+  }
+
+  /** Una curva o un degradado: su dibujo, que al tocarlo se edita. */
+  function filaDibujo(objeto, p) {
+    const actual = objeto.props[p.nombre];
+    const rango = rangoDe(objeto.tipo, p.nombre);
+    const f = elemento("div", { className: "propiedad ancha" }, elemento("span", { className: "etiqueta", textContent: p.etiqueta }));
+    f.dataset.busqueda = `${p.nombre} ${p.etiqueta}`.toLowerCase();
+    const cambio = () => doc.cambio();
+    const crear = (tipo) => {
+      objeto.props[p.nombre] = crearDibujo(tipo, rango);
+      ordenar(objeto);
+      doc.cambio();
+      editar(objeto.props[p.nombre], p.etiqueta, rango, cambio);
+    };
+    if (typeof actual === "object") {
+      f.append(botonIcono("Remove", `Quitar ${p.etiqueta}`, () => {
+        delete objeto.props[p.nombre];
+        doc.cambio();
+      }, "restaurar"), elemento("div", { className: "dibujos" }, ...botonesDe(actual, p.etiqueta, rango, cambio)));
+    } else if (typeof objeto.base?.[p.nombre] === "object") {
+      f.append(elemento("small", { textContent: `Se cambia en ${objeto.instancia}` }));
+    } else {
+      const tipos = p.texto.split(",");
+      f.append(elemento("button", { textContent: "Vacío: tocar para crear", onclick: () => {
+        if (tipos.length === 1) return crear(tipos[0]);
+        const cerrar = abrirHoja(p.etiqueta, [elemento("div", { className: "lista" }, ...tipos.map((tipo) =>
+          fila(tipo, tipo, () => { cerrar(); crear(tipo); }, tipo === "CurveXYZTexture" ? "Una curva para cada eje" : "Una sola curva")))]);
+      } }));
     }
     return f;
   }
@@ -235,18 +271,19 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     return crearFila(nodo, { ...p, texto: nombres.join(",") }, acceso);
   }
 
-  /** En un Environment solo se ve lo que sirve de algo con lo que hay elegido, como en Godot. */
-  function filaDeAmbiente(entorno, p) {
-    if (!sirve(entorno, p.nombre)) return null;
-    if (p.tipo === T.OBJECT) return filaRecurso(entorno, p);
-    const acceso = accesoNormal(entorno, p);
-    if (!MANDAN.test(p.nombre)) return crearFila(entorno, p, acceso);
-    return crearFila(entorno, { ...p, texto: p.texto.replace(",Camera Feed", "") }, { ...acceso,
+  /** En un Environment y en las partículas solo se ve lo que sirve de algo con lo que hay elegido, como en Godot. */
+  function filaSiSirve(objeto, p, reglas) {
+    if (!reglas.sirve(objeto, p.nombre)) return null;
+    if (p.tipo === T.OBJECT) return filaRecurso(objeto, p);
+    const acceso = accesoNormal(objeto, p);
+    if (!reglas.MANDAN.test(p.nombre)) return crearFila(objeto, p, acceso);
+    return crearFila(objeto, { ...p, texto: p.texto.replace(",Camera Feed", "") }, { ...acceso,
       poner: (texto) => { acceso.poner(texto); setTimeout(pintar); },
       quitar: () => { acceso.quitar(); setTimeout(pintar); } });
   }
 
-  const crearPropiedad = (objeto, p) => (objeto.tipo === "Environment" ? filaDeAmbiente(objeto, p)
+  const crearPropiedad = (objeto, p) => (objeto.tipo === "Environment" ? filaSiSirve(objeto, p, ambiente)
+    : particulas.esDeParticulas(objeto.tipo) ? filaSiSirve(objeto, p, particulas)
     : p.tipo === T.OBJECT ? filaRecurso(objeto, p)
     : p.nombre === "animation" && /^AnimatedSprite/.test(objeto.tipo) ? filaAnimacion(objeto, p)
       : crearFila(objeto, p, accesoNormal(objeto, p)));

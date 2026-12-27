@@ -18,6 +18,8 @@ var elegido: Node
 var herramienta = "" # "mover", "rotar" o "escalar"; vacía si el nodo no la admite.
 var jugador # El AnimationPlayer cuya animación se está viendo, o null.
 var reposo = [] # Lo que cambia esa animación, tal como está en la escena: [objeto, propiedad, valor].
+var emisoras = [] # Las partículas en marcha.
+var vuelta = 0 # Cambia cada vez que se empieza de nuevo.
 var arrastre = {} # Estado del nodo al empezar a arrastrar.
 var punto = 1.0 # Píxeles del canvas por cada punto de la pantalla del móvil.
 
@@ -33,7 +35,7 @@ func _ready():
     add_child(capa)
     lienzo.draw.connect(dibujar)
     iniciar(capa)
-    for nombre in publicas() + ["animar", "leer"]:
+    for nombre in publicas() + ["animar", "leer", "emitir"]:
         var llamada = JavaScriptBridge.create_callback(Callable(self, nombre))
         llamadas.append(llamada)
         ventana[nombre] = llamada
@@ -64,12 +66,47 @@ func cargar(a):
     if escena:
         escena.free()
     escena = nueva
+    vuelta += 1
+    OS.low_processor_usage_mode = true
     elegido = null
     jugador = null
     reposo = []
     preparar(escena)
     marco.add_child(escena)
     al_cargar()
+
+
+# Pone en marcha todas las partículas de la escena, también las que esperan a que un script las lance.
+func emitir(_a):
+    emisoras = ([escena] + escena.find_children("*", "", true, false)).filter(func(n):
+        return (n is GPUParticles2D or n is GPUParticles3D or n is CPUParticles2D or n is CPUParticles3D) and n.is_visible_in_tree())
+    OS.low_processor_usage_mode = emisoras.is_empty() # Cambian en cada fotograma.
+    for n in emisoras:
+        n.process_mode = Node.PROCESS_MODE_ALWAYS
+        n.speed_scale = n.speed_scale # Si no, las de GPU no se enteran de que ya no están paradas.
+    lanzar(emisoras)
+    repetir()
+
+
+func lanzar(cuales):
+    for n in cuales:
+        n.restart()
+        n.emitting = true
+
+
+# Las de un solo disparo se lanzan otra vez cuando han acabado todas, para que sigan a la vez.
+func repetir():
+    vuelta += 1
+    var esta = vuelta
+    var cortas = emisoras.filter(func(n): return n.one_shot)
+    if cortas.is_empty():
+        return
+    var espera = cortas.map(func(n): return n.lifetime * (2.0 - n.explosiveness) / maxf(n.speed_scale, 0.01)).max()
+    await get_tree().create_timer(espera + 0.6).timeout
+    if esta != vuelta:
+        return
+    lanzar(cortas)
+    repetir()
 
 
 # Lo de dentro de una copia de otra escena no se toca aquí: cuenta como la copia.

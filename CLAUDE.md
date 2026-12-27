@@ -31,6 +31,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
     ajustar los `@export`: hecho.
 11. Organizar proyectos. Grupos, Autoload y buscar en todos los scripts: hecho. Ajustes del proyecto (pantalla, gravedad y nombres
     de las capas de física) y jugar en horizontal: hecho. iOS no deja que una web fije la orientación.
+12. Efectos. Partículas, con su material, curvas y degradados, y verlas en marcha en Vista: hecho. Pendiente: shaders (archivos `.gdshader` en la
+    pestaña Script, errores en rojo y sus `uniform` en el Inspector). Fuera: el editor visual de shaders.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -110,6 +112,10 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Sprite Frames: `js/fotogramas.js` lee y escribe las animaciones de un `SpriteFrames`, y `js/vista_fotogramas.js` son sus
   hojas. Es el único recurso que lleva otros dentro de una lista: su valor se guarda como una lista de trozos, unos de
   texto y otros recursos (`enlazar`, en `js/tscn.js`). Un fotograma de una hoja de sprites es un `AtlasTexture`.
+- Partículas: `js/particulas.js` dice qué propiedades se enseñan de sus nodos y del `ParticleProcessMaterial`, con las reglas del editor y sin lo que el
+  renderizador web no tiene. En Vista, `emitir` (`datos/visor.gd`) las pone en marcha y, debajo, sale un segundo Inspector solo con las propiedades.
+- Curvas y degradados: `js/curvas.js` los lee, los escribe y calcula su valor igual que Godot; `js/vista_curvas.js` son sus hojas y sus miniaturas.
+  `CurveTexture` y `GradientTexture1D` no se enseñan: se edita directamente lo que envuelven.
 - `AnimationPlayer`: `js/animaciones.js` lee y escribe las animaciones, y corrige sus rutas al renombrar, mover o borrar nodos
   (`conRutas`), como el editor. `js/animador.js` es la animación abierta y su momento, que comparten la línea de tiempo
   (`js/vista_animacion.js`) y las llaves del Inspector. Con una abierta, un arrastre en Vista pone claves y no

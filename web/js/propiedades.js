@@ -108,8 +108,8 @@ export function ordenar(objeto) {
 export function recursosPara(texto) {
   const pedidas = texto.split(",");
   return Object.keys(PROPIEDADES).filter((c) =>
-    // Los materiales de cielo solo valen para un cielo, aunque para Godot sean materiales como los demás.
-    PROPIEDADES[c].crear && (!c.endsWith("SkyMaterial") || pedidas.includes(c)) && [...antepasados(c)].some((a) => pedidas.includes(a)));
+    // Los de cielo, partículas y 2D solo valen en su sitio, aunque para Godot sean materiales como los demás.
+    PROPIEDADES[c].crear && (!/(Sky|Process|Item)Material$/.test(c) || pedidas.includes(c)) && [...antepasados(c)].some((a) => pedidas.includes(a)));
 }
 
 // ---------- Variables @export de un script ----------

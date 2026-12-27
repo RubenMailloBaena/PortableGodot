@@ -507,17 +507,19 @@ async function empezar() {
   revisor = crearRevisor(archivos, (ruta, errores) => { if (ruta === abierto) editor.marcar(errores); });
   const animador = crearAnimador(doc); // Antes que las vistas: cuando ellas se dibujen, ya estará al día.
   recursos = crearVistaArchivos(archivos, guardarProyecto, cambiarArchivos, sinVista);
-  inspector = crearVistaInspector($("vista-inspector"), doc, archivos, recursos.elegir, {
+  const abrirFotogramas = crearVistaFotogramas(doc, archivos, recursos);
+  const nuevoInspector = (contenedor, soloPropiedades) => crearVistaInspector(contenedor, doc, archivos, recursos.elegir, {
     abrir: abrirFuncion,
     escribir(ruta, texto) {
       archivos[ruta] = texto;
       guardarProyecto();
     },
-  }, crearVistaFotogramas(doc, archivos, recursos), animador, (jugador) => {
+  }, abrirFotogramas, animador, (jugador) => {
     mostrarVista("vista");
     vista.verAnimaciones(jugador);
-  });
-  vista = crearVista($("vista-vista"), doc, archivos, animador, recursos);
+  }, soloPropiedades);
+  inspector = nuevoInspector($("vista-inspector"));
+  vista = crearVista($("vista-vista"), doc, archivos, animador, recursos, (contenedor) => nuevoInspector(contenedor, true));
   ajustes = crearAjustes({ barra: $("mandos"), zona: $("ajustes"), panel: $("panel") }, archivos);
   crearVistaEscena(doc, {
     barra: $("escenas"),

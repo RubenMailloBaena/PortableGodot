@@ -64,4 +64,5 @@ class Manejador(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     puerto = int(sys.argv[1]) if len(sys.argv) > 1 else 8060
     print(f"Sirviendo {RAIZ} en http://localhost:{puerto}", flush=True)
+    ThreadingHTTPServer.request_queue_size = 128  # La app pide todos sus archivos a la vez, y con 5 se rechazaba alguno.
     ThreadingHTTPServer(("127.0.0.1", puerto), partial(Manejador, directory=str(RAIZ))).serve_forever()

@@ -11,6 +11,7 @@ import { ponerCasillas } from "./casillas.js";
 import { ejecutar } from "./ejecutor.js";
 import { buscarRuta, recorrer, rutaDe } from "./escena.js";
 import { abrirHoja, botonIcono, elemento, fila } from "./hojas.js";
+import { esEmisor } from "./particulas.js";
 import { esBinario } from "./recursos.js";
 import { empaquetarVisor } from "./proyecto.js";
 import { escribirTscn } from "./tscn.js";
@@ -40,8 +41,9 @@ const DE_FORMA = ["size", "radius", "height", "length", "distance", "a", "b"].ma
  * @param {ReturnType<import("./documento.js").crearDocumento>} doc
  * @param {ReturnType<import("./animador.js").crearAnimador>} animador
  * @param {ReturnType<import("./vista_archivos.js").crearVistaArchivos>} recursos
+ * @param {(contenedor: HTMLElement) => { pintar(): void }} crearInspector
  */
-export function crearVista(contenedor, doc, archivos, animador, recursos) {
+export function crearVista(contenedor, doc, archivos, animador, recursos, crearInspector) {
   let motor = null; // El iframe, mientras la pestaña está a la vista.
   let lista = false; // Ya se le pueden pedir cosas al visor.
   let cargada = null; // Lo que está dibujando: la escena y las que lleva dentro.
@@ -154,8 +156,11 @@ export function crearVista(contenedor, doc, archivos, animador, recursos) {
     alCambiar: () => actualizar(),
   }, recursos);
 
+  const panelParticulas = elemento("div", { className: "particulas", hidden: true });
+  const susPropiedades = crearInspector(panelParticulas);
+
   contenedor.replaceChildren(
-    elemento("div", { className: "cabecera" }, cabecera, centrar, deshacer, rehacer), lienzo, linea.panel, pintor.panel, barra, pintor.barra);
+    elemento("div", { className: "cabecera" }, cabecera, centrar, deshacer, rehacer), lienzo, panelParticulas, linea.panel, pintor.panel, barra, pintor.barra);
 
   /** La que se ha elegido o, si no, la del primer nodo que sea de una de las dos. */
   function vistaDe() {
@@ -214,7 +219,8 @@ export function crearVista(contenedor, doc, archivos, animador, recursos) {
     terminar();
     motor?.cerrar();
     motor = cargada = null;
-    lista = encuadrada = false;
+    lista = encuadrada = enMarcha = false;
+    panelParticulas.hidden = true;
     dedos.clear();
     gesto = null;
   }
@@ -250,6 +256,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos) {
       const bien = pedir("cargar", texto.replaceAll(CARPETA, carpeta), carpeta + doc.ruta);
       mostrarAviso(...(bien ? [] : [`Godot no ha podido cargar la escena. ${fallos.join(". ")}`]));
       cargada = bien ? texto : null;
+      enMarcha = false;
       if (!bien) return;
       modo.alCargar?.();
       if (!encuadrada) modo.alAbrir();
@@ -264,6 +271,11 @@ export function crearVista(contenedor, doc, archivos, animador, recursos) {
     modo.elegir(ruta(doc.elegido));
     if (modo === vistas["2D"]) pintor.alCargar(conZoom);
     conZoom = false;
+    if (emitiendo && !enMarcha) {
+      pedir("emitir");
+      enMarcha = true;
+    }
+    pintarMontaje();
   }
   let conZoom = false; // Si hay que acercar la vista para poder pintar.
   doc.alCambiar(actualizar);
@@ -348,7 +360,22 @@ export function crearVista(contenedor, doc, archivos, animador, recursos) {
     deshacer.disabled = !doc.puedeDeshacer;
     rehacer.disabled = !doc.puedeRehacer;
     pintarMontaje();
+    const ajustable = emitiendo && lista && esEmisor(nodo.tipo) && !pintor.activo && !animador.jugador;
+    if (ajustable === !panelParticulas.hidden) return;
+    panelParticulas.hidden = !ajustable;
+    susPropiedades.pintar();
   }
+
+  // ---------- Partículas ----------
+
+  // Mientras se ven en marcha, debajo están las propiedades de la elegida. Cada cambio vuelve a cargar la escena, y empiezan de nuevo.
+  let emitiendo = false;
+  let enMarcha = false; // Ya se le ha pedido al visor, para la escena que tiene cargada.
+  const bParticulas = elemento("button", { onclick: () => {
+    emitiendo = !emitiendo;
+    if (!emitiendo) cargada = null; // Al cargarla otra vez, se quedan quietas.
+    actualizar();
+  } }, icono("GPUParticles2D"), "Partículas");
 
   // ---------- Montar niveles ----------
 
@@ -386,12 +413,14 @@ export function crearVista(contenedor, doc, archivos, animador, recursos) {
       pintarMontaje();
     });
   } }, icono("Add"), "Colocar");
-  montaje.append(bPintar, bApoyar, bColocar);
+  montaje.append(bPintar, bApoyar, bColocar, bParticulas);
 
   function pintarMontaje() {
     if (colocando && (colocando.escena !== doc.ruta || animador.jugador)) return terminar();
     const en3D = modo === vistas["3D"];
     montaje.hidden = Boolean(animador.jugador);
+    bParticulas.hidden = pintor.activo || !new RegExp(`\\b[GC]PUParticles${cualEs()}\\b`).test(cargada ?? "");
+    bParticulas.setAttribute("aria-pressed", emitiendo);
     bApoyar.hidden = bColocar.hidden = !en3D;
     bPintar.hidden = en3D || doc.elegido.tipo !== "TileMapLayer";
     bPintar.lastChild.data = pintor.activo ? "Terminar" : "Pintar";
@@ -576,6 +605,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos) {
     /** Al cambiar de proyecto: lo que se recuerda de cada escena era del otro. */
     olvidar() {
       preferidas.clear();
+      emitiendo = false;
       for (const v of Object.values(vistas)) v.olvidar();
     },
     /** Al cambiar el tamaño de la pantalla del juego: la vista 2D la vuelve a encajar. */
