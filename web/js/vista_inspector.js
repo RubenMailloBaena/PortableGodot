@@ -17,7 +17,8 @@ import { rangoDe } from "./curvas.js";
 import * as navegacion from "./navegacion.js";
 import * as particulas from "./particulas.js";
 import { vale } from "./shader.js";
-import { heredado, ordenar, PISTA, recursosPara, seccionesDe } from "./propiedades.js";
+import { heredado, ordenar as ordenarDeGodot, PISTA, recursosPara, seccionesDe } from "./propiedades.js";
+import { ordenarDentro } from "./propios.js";
 import { llevaPuntos } from "./puntos.js";
 import { leerValor, sonIguales, T } from "./valores.js";
 import { tipoDe } from "./recursos.js";
@@ -98,6 +99,8 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   }
 
   // ---------- Una propiedad ----------
+
+  const ordenar = (objeto) => (objeto.tipo === "Resource" && !objeto.hijos ? ordenarDentro(archivos, objeto) : ordenarDeGodot(objeto));
 
   const enVista = (objeto, p) => llevaPuntos(objeto) && /^(points|polygon)$/.test(p.nombre);
 
@@ -312,8 +315,31 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       quitar: () => { acceso.quitar(); setTimeout(pintar); } });
   }
 
+  const vistos = new WeakSet(); // Los recursos propios ya dibujados: uno recién creado sale abierto.
+
+  /** Un recurso propio sin archivo, dentro de un nodo o de otro recurso. Se pliega, porque una lista puede tener muchos. */
+  function crearRecurso(objeto, p, recurso) {
+    const { sinClave, nodo, camino } = dentroDe.get(objeto) ?? { nodo: objeto, camino: "" };
+    dentroDe.set(recurso, { sinClave, nodo, camino: `${camino}${p.nombre}:` });
+    const clave = `dentro/${nodo.nombre}/${camino}${p.nombre}`;
+    const guion = recurso.props.script.ruta;
+    const caja = elemento("details", { className: "recurso" }, elemento("summary", {}, icono("ResourcePreloader"), guiones.propios().nombreDelTipo(guion)));
+    recordar(caja, clave);
+    if (!vistos.has(recurso) && Object.keys(recurso.props).length === 1) abiertos.add(clave);
+    vistos.add(recurso);
+    caja.open = abiertos.has(clave);
+    const secciones = seccionesDeGuion(archivos, guion);
+    for (const seccion of secciones) ponerFilas(caja, { ...seccion, titulo: `${clave}/${seccion.titulo}` }, (q) => crearPropiedad(recurso, q));
+    if (!secciones.length) caja.append(elemento("p", { textContent: guion in archivos ? "Su script no tiene ninguna variable con @export." : `Falta ${guion}, el script que dice qué datos tiene.` }));
+    return caja;
+  }
+
   const deGuion = crearFilasDeGuion(doc, archivos, { crearPropiedad: (objeto, p) => crearPropiedad(objeto, p), elegirArchivo,
-    alCrearLista: (objeto) => dentroDe.set(objeto, { sinClave: true }), propios: guiones.propios });
+    alCrearLista(lista, objeto, p) {
+      const { nodo, camino } = dentroDe.get(objeto) ?? { nodo: objeto, camino: "" };
+      dentroDe.set(lista, { sinClave: true, nodo, camino: `${camino}${p.nombre}/` });
+    },
+    crearRecurso, propios: guiones.propios });
 
   const crearPropiedad = (objeto, p) => deGuion(objeto, p) ?? (soloShaders && objeto.tipo !== "ShaderMaterial" && !llevaShader(objeto.props[p.nombre]) ? null
     : objeto.tipo === "ShaderMaterial" ? filaDeMaterial(objeto, p)
@@ -384,6 +410,16 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       seccion, (p) => crear(nodo, p));
   }
 
+  /** Que siga abierto, o cerrado, al volver a dibujar. */
+  function recordar(detalles, clave) {
+    detalles.ontoggle = () => {
+      if (filtro.value || soloShaders) return; // Al filtrar se abren solos.
+      if (detalles.open) abiertos.add(clave);
+      else abiertos.delete(clave);
+    };
+    detalles.dataset.clave = clave;
+  }
+
   /** Añade las filas de una sección, dentro de sus grupos plegables. */
   function ponerFilas(seccion, { titulo, props }, crear) {
     const grupos = new Map();
@@ -397,12 +433,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       if (!grupos.has(p.grupo)) {
         const clave = `${titulo}/${p.grupo}`;
         const detalles = elemento("details", { open: soloShaders || abiertos.has(clave) }, elemento("summary", { textContent: p.grupo }));
-        detalles.ontoggle = () => {
-          if (filtro.value || soloShaders) return; // Al filtrar se abren solos.
-          if (detalles.open) abiertos.add(clave);
-          else abiertos.delete(clave);
-        };
-        detalles.dataset.clave = clave;
+        recordar(detalles, clave);
         grupos.set(p.grupo, detalles);
         seccion.append(detalles);
       }
@@ -423,7 +454,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     }
     for (const f of todas) f.hidden = !visibles.has(f);
     for (const d of lista.querySelectorAll("details")) {
-      d.hidden = !d.querySelector(".propiedad:not([hidden])");
+      d.hidden = !d.matches(".recurso") && !d.querySelector(".propiedad:not([hidden])");
       d.open = busqueda ? [...d.querySelectorAll(".propiedad")].some((f) => halladas.has(f)) : soloShaders || abiertos.has(d.dataset.clave);
     }
     for (const s of lista.querySelectorAll("section")) {

@@ -489,9 +489,19 @@ func atacar(enemigo):
 func cambiar_de_arma(numero):
     arma = mochila[numero]
 ```
-En el [Inspector], toca la variable y elige. [Edit|] abre el recurso para cambiar sus datos.
+En el [Inspector], toca la variable y elige uno que ya tengas o crea otro:
+- [Save|Crear un archivo]: para usarlo en varios sitios. [Edit|] lo abre para cambiar sus datos.
+- [Add|Crear aquí dentro]: sin archivo, solo para esa variable. Se rellena ahí mismo; toca su título para plegarlo.
+En un script también puedes cargarlo, y al escribir el punto salen sus datos:
+```Node2D
+var espada = load("res://espada.tres")
+```
 ### Un recurso dentro de otro
-Un tipo puede guardar otros: `@export var efectos: Array[Efecto]`. Lo que no puede guardar es un nodo de una escena.
+Un tipo puede guardar otros, por ejemplo un arma con sus efectos:
+```Resource
+@export var efectos: Array[Efecto]
+```
+Cada efecto puede ser un archivo o estar dentro del arma. Lo que un recurso no puede guardar es un nodo de una escena.
 Dos recursos no se pueden guardar el uno al otro. Guarda la ruta de uno con `@export_file("*.tres")` y usa `load()`.
 ### Si cambian mientras juegas
 Un recurso es **el mismo** para todos los que lo usan. Si un enemigo cambia `arma.dano`, cambia para todos. Para que cada uno tenga el suyo, haz una copia al empezar:
@@ -501,6 +511,8 @@ Un recurso es **el mismo** para todos los que lo usan. Si un enemigo cambia `arm
 func _ready():
     arma = arma.duplicate()
 ```
+Pasa igual con los creados aquí dentro: todas las copias de una escena comparten el suyo.
+Si el arma lleva otros recursos dentro, usa `duplicate(true)` para copiarlos también. Los que tienen su propio archivo siguen siendo compartidos.
 Lo que cambie jugando no se guarda en el archivo.
 > Si cambias el nombre de una variable del tipo, escribe otra vez su valor en cada recurso: el de antes no pasa a la nueva.
 

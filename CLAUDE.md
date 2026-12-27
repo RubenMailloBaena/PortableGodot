@@ -34,8 +34,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 12. Efectos. Partículas, con su material, curvas y degradados, y verlas en marcha en Vista: hecho. Shaders (archivos `.gdshader` en la
     pestaña Script, errores en rojo y sus `uniform` en el Inspector y en Vista): hecho. Fuera: el editor visual de shaders.
 13. Editar más cosas. Todos los `@export` en el Inspector (escenas, nodos, enum propios, listas, grupos): hecho. Puntos de caminos, líneas y
-    polígonos en Vista, y navegación: hecho. Recursos propios (`extends Resource`): crearlos, rellenarlos y elegirlos, hecho; falta crearlos dentro de
-    un nodo o de otro recurso, y su autocompletado. Para más adelante: aspecto de la interfaz (fuentes, temas).
+    polígonos en Vista, y navegación: hecho. Recursos propios (`extends Resource`): crearlos, rellenarlos y elegirlos, también dentro de
+    un nodo o de otro recurso, hecho. Para más adelante: aspecto de la interfaz (fuentes, temas).
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -92,7 +92,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Recursos propios: archivos `.tres` de un tipo del usuario, que es un script con `class_name` y `extends Resource`. `js/propios.js` los lee, los escribe y dice
   de qué tipo es cada uno; `js/vista_recursos.js` son sus hojas. Uno abierto tiene la forma de un nodo sin hijos, con su propio `crearDocumento`: así lo dibuja
   el mismo Inspector y tiene deshacer. En una escena es `{ tipo: "Resource", ruta }`, y en una lista, `Array[…]` lleva dentro el script de su tipo. Dos que se
-  cargan el uno al otro fallan en Godot: `cargadasCon` y `cruzadas` también los cuentan. Los que ya vienen dentro de una escena se conservan, pero no se editan.
+  cargan el uno al otro fallan en Godot: `cargadasCon` y `cruzadas` también los cuentan. Uno sin archivo es `{ tipo: "Resource", props }`, con su script en
+  `props.script`, y se rellena ahí mismo (`crearRecurso`, en `js/vista_inspector.js`). En una copia de escena, el de la original se enseña, pero no se edita.
 - Editor de scripts: `js/editor.js` pone un `textarea` con las letras transparentes encima del mismo texto en colores
   (`js/gdscript.js`), para conservar el cursor y la lupa de iOS. Las dos capas tienen que medir lo mismo: misma letra, renglón
   en píxeles enteros y mismo margen (iOS 26 ya no añade 3 px a los campos, como hacía antes). Se desplaza la caja que las contiene, no el `textarea`.

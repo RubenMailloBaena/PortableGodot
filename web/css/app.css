@@ -208,6 +208,8 @@ button.restaurar { flex: 0 0 44px; min-height: 40px; background: none; }
 .recurso { border-left: 3px solid var(--acento); border-radius: 6px; background: var(--linea); }
 .elementos > .propiedad > .etiqueta { min-width: 24px; }
 .recurso > .anadir { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; border-top: 1px solid var(--linea); background: none; }
+.recurso > summary { border-top: 0; color: var(--texto); }
+.recurso > summary .icono { margin-right: 8px; vertical-align: middle; }
 .recurso p { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; font-weight: 600; }
 
 /* ---------- Script ---------- */

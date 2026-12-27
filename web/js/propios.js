@@ -1,7 +1,8 @@
 // Los recursos propios: archivos .tres con los datos de un tipo del usuario, que es un script con `class_name` y `extends Resource`.
 //
 // Uno abierto tiene la misma forma que un nodo sin hijos (ver js/tscn.js), con el script de su tipo: así sirve para él
-// todo lo que ya hace el Inspector con las variables @export.
+// todo lo que ya hace el Inspector con las variables @export. Uno sin archivo, dentro de un nodo o de otro recurso, es
+// { tipo: "Resource", props }, y su script está en `props.script`.
 import { guionesDe, recursosDe } from "./archivos.js";
 import { claseBase, exportadas, nombreDeClase } from "./exportadas.js";
 import { herencia } from "./senales.js";
@@ -35,15 +36,23 @@ function abrir(archivos, ruta, texto = archivos[ruta]) {
   return { nombre: ruta, tipo: "Resource", script: script?.ruta ?? null, props, hijos: [], uid };
 }
 
-/** Las variables van en el orden del script, como las escribe Godot. */
-function escribir(archivos, { script, props, uid }) {
-  const orden = script in archivos ? exportadas(archivos, script).map((p) => p.nombre) : [];
+/** Las variables van en el orden del script, como las escribe Godot, y antes, el propio script. */
+function enOrden(archivos, script, props) {
+  const orden = ["script", ...(script in archivos ? exportadas(archivos, script).map((p) => p.nombre) : [])];
   const puesto = (nombre) => (orden.indexOf(nombre) + orden.length + 1) % (orden.length + 1); // Las que ya no existen, al final.
-  return escribirTres({
-    tipo: "Resource", clase: archivos[script] && nombreDeClase(archivos[script]), uid,
-    props: { ...(script && { script: { tipo: "Script", ruta: script } }),
-      ...Object.fromEntries(Object.entries(props).sort(([a], [b]) => puesto(a) - puesto(b))) },
-  });
+  return Object.fromEntries(Object.entries(props).sort(([a], [b]) => puesto(a) - puesto(b)));
+}
+
+const escribir = (archivos, { script, props, uid }) => escribirTres({
+  tipo: "Resource", clase: archivos[script] && nombreDeClase(archivos[script]), uid,
+  props: enOrden(archivos, script, { ...(script && { script: { tipo: "Script", ruta: script } }), ...props }),
+});
+
+/** Uno sin archivo. */
+export const crearDentro = (guion) => ({ tipo: "Resource", props: { script: { tipo: "Script", ruta: guion } } });
+
+export function ordenarDentro(archivos, objeto) {
+  objeto.props = enOrden(archivos, objeto.props.script?.ruta, objeto.props);
 }
 
 /** Cómo se lee y se escribe un recurso, para js/documento.js. */

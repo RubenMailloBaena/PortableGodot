@@ -5,7 +5,7 @@ import { crearDocumento } from "./documento.js";
 import { nombreDeScript } from "./escena.js";
 import { exportadas, guionDeClase, nombreDeClase } from "./exportadas.js";
 import { abrirHoja, botonIcono, cerrarHojas, elemento, fila, pedirTexto, soltarAlTocar } from "./hojas.js";
-import { copiaDe, crearRecurso, FORMATO, plantillaDeTipo, recursosDelTipo, tipoDeRecurso, tiposDeRecurso } from "./propios.js";
+import { copiaDe, crearDentro, crearRecurso, FORMATO, plantillaDeTipo, recursosDelTipo, tipoDeRecurso, tiposDeRecurso } from "./propios.js";
 import { muestra } from "./vista_archivos.js";
 import { pedirRuta } from "./vista_escena.js";
 
@@ -50,12 +50,12 @@ export function crearVistaRecursos(archivos, { guardar, abrirScript, acciones, c
     alCrear(ruta);
   }
 
-  /** Pregunta el tipo, si hay varios, y el nombre. */
-  function crear(pedido, alCrear) {
+  /** Pregunta el tipo, si hay varios. */
+  function elegirTipo(pedido, alElegir) {
     const tipos = tiposDeRecurso(archivos, pedido);
-    if (pedido !== true && tipos.length === 1) return crearDe(tipos[0], alCrear);
+    if (pedido !== true && tipos.length === 1) return alElegir(tipos[0]);
     const cerrar = abrirHoja("¿De qué tipo?", [elemento("div", { className: "lista" },
-      ...tipos.map((guion) => fila("Script", nombreDelTipo(guion), () => { cerrar(); crearDe(guion, alCrear); }, guion)),
+      ...tipos.map((guion) => fila("Script", nombreDelTipo(guion), () => { cerrar(); alElegir(guion); }, guion)),
       ...(pedido === true ? [fila("ScriptCreate", "Tipo nuevo", () => { cerrar(); crearTipo(); }, "Un script en el que dices qué datos tiene")] : []))]);
   }
 
@@ -117,7 +117,7 @@ export function crearVistaRecursos(archivos, { guardar, abrirScript, acciones, c
       lista.replaceChildren(...rutas.map((ruta) => filaDeRecurso(ruta, () => ver(ruta, pintar))));
     };
     abrirHoja("Recursos", [elemento("button", { textContent: "Crear recurso", className: "principal",
-      onclick: () => crear(true, (ruta) => { pintar(); ver(ruta, pintar); }) }), nada, lista]);
+      onclick: () => elegirTipo(true, (guion) => crearDe(guion, (ruta) => { pintar(); ver(ruta, pintar); })) }), nada, lista]);
     pintar();
   }
 
@@ -126,20 +126,22 @@ export function crearVistaRecursos(archivos, { guardar, abrirScript, acciones, c
   /** Para una variable de ese tipo (ver `datos`, en js/exportadas.js).
    *  @param {string} desde la escena o el recurso que lo va a guardar */
   function elegir(titulo, pedido, desde, alElegir) {
-    const poner = (ruta) => { cerrar(); alElegir({ tipo: "Resource", ruta }); };
+    const poner = (valor) => { cerrar(); alElegir(valor); };
+    const deArchivo = (ruta) => ({ tipo: "Resource", ruta });
     const filas = recursosDelTipo(archivos, pedido).map((ruta) => {
       const vuelve = cargadasCon(archivos, ruta).has(desde);
-      const f = filaDeRecurso(ruta, () => poner(ruta), vuelve && (ruta === desde ? "Es este mismo" : `Ya carga ${desde}`));
+      const f = filaDeRecurso(ruta, () => poner(deArchivo(ruta)), vuelve && (ruta === desde ? "Es este mismo" : `Ya carga ${desde}`));
       f.disabled = vuelve;
       return f;
     });
     const cerrar = abrirHoja(titulo, [elemento("div", { className: "lista" }, ...filas,
-      fila("Add", "Crear", () => crear(pedido, (ruta) => { poner(ruta); ver(ruta, () => alElegir(null)); }),
-        pedido === true ? undefined : `Otro de tipo ${nombreDelTipo(pedido)}`)),
+      fila("Save", "Crear un archivo", () => elegirTipo(pedido, (guion) => crearDe(guion, (ruta) => { poner(deArchivo(ruta)); ver(ruta, () => alElegir(null)); })),
+        "Para usarlo en varios sitios"),
+      fila("Add", "Crear aquí dentro", () => elegirTipo(pedido, (guion) => poner(crearDentro(guion))), "Sin archivo, solo para esta variable")),
     ...(filas.some((f) => f.disabled) ? [elemento("p", {
       textContent: 'Dos recursos no se pueden guardar el uno al otro: Godot no puede cargarlos. Para eso, usa @export_file("*.tres") y load().',
     })] : [])]);
   }
 
-  return { abrir, ver, elegir };
+  return { abrir, ver, elegir, nombreDelTipo };
 }

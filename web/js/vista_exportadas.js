@@ -17,10 +17,10 @@ const MAXIMO = 200; // Elementos de una lista que se enseñan.
  * @param {ReturnType<import("./documento.js").crearDocumento>} doc una escena, o un recurso propio
  * @param {Record<string, string | Uint8Array>} archivos
  * @param {{ crearPropiedad: (objeto: object, p: object) => HTMLElement,
- *   elegirArchivo: (clase: string, titulo: string, alElegir: (ruta: string) => void) => void, alCrearLista: (objeto: object) => void,
- *   propios(): ReturnType<import("./vista_recursos.js").crearVistaRecursos> }} ayudas
+ *   elegirArchivo: (clase: string, titulo: string, alElegir: (ruta: string) => void) => void, alCrearLista: (lista: object, objeto: object, p: object) => void,
+ *   crearRecurso: (objeto: object, p: object, recurso: object) => HTMLElement, propios(): ReturnType<import("./vista_recursos.js").crearVistaRecursos> }} ayudas
  */
-export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo, alCrearLista, propios }) {
+export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo, alCrearLista, crearRecurso, propios }) {
   // ---------- Hojas para elegir ----------
 
   function elegirEscena(titulo, alElegir) {
@@ -80,7 +80,7 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
   function muestraDe(p, valor) {
     if (p.escena) return valor?.ruta ? [esModelo(valor.ruta) ? "MeshInstance3D" : "PackedScene", valor.ruta] : null;
     if (p.datos) {
-      if (valor?.props) return ["ResourcePreloader", "Uno que solo está aquí dentro"];
+      if (valor?.props) return ["ResourcePreloader", valor.tipo === "Resource" ? "El de la escena original" : valor.tipo];
       return valor?.ruta ? [muestra(archivos, valor.ruta), valor.ruta in archivos ? valor.ruta : `Falta ${valor.ruta}`] : null;
     }
     if (p.archivos) return leerValor(p.tipo, valor) ? ["ResourcePreloader", leerValor(p.tipo, valor).replace("res://", "")] : null;
@@ -101,6 +101,10 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
     quitar.hidden = !propia;
     const f = cabeza(p, quitar);
     const valor = objeto.props[p.nombre] ?? defecto;
+    if (p.datos && propia && valor.props?.script) { // Está aquí dentro: se rellena sin salir.
+      f.append(crearRecurso(objeto, p, valor));
+      return f;
+    }
     if (p.datos && valor?.ruta in archivos) {
       f.append(botonIcono("Edit", `Editar ${valor.ruta}`, () => propios().ver(valor.ruta, () => doc.refrescar()), "restaurar"));
     }
@@ -114,14 +118,14 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
   }
 
   /** Los elementos de una lista, como si fueran las propiedades "0", "1"… de un objeto: así sirven las mismas filas. */
-  function comoObjeto(elementos, que, guardar) {
+  function comoObjeto(elementos, que, guardar, objeto, p) {
     const props = new Proxy(elementos, {
       set(lista, clave, valor) { lista[clave] = valor; guardar(); return true; },
       deleteProperty(lista, clave) { lista[clave] = vacioDe(que); guardar(); return true; },
     });
-    const objeto = { tipo: "", get props() { return props; }, set props(nuevas) { Object.assign(elementos, nuevas); guardar(); } };
-    alCrearLista(objeto);
-    return objeto;
+    const suelto = { tipo: "", get props() { return props; }, set props(nuevas) { Object.assign(elementos, nuevas); guardar(); } };
+    alCrearLista(suelto, objeto, p);
+    return suelto;
   }
 
   function filaDeLista(objeto, p) {
@@ -151,7 +155,7 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
       if (que.referencia) anotarNodo(objeto, p.nombre);
     };
     const cambiar = (hacer) => () => { hacer(); guardar(); doc.cambio(); };
-    const suelto = comoObjeto(lista, que, guardar);
+    const suelto = comoObjeto(lista, que, guardar, objeto, p);
     const filas = lista.map((_, i) => {
       const suya = crearPropiedad(suelto, { ...que, nombre: String(i), etiqueta: String(i), defecto: vacioDe(que) });
       suya.dataset.busqueda = f.dataset.busqueda;
@@ -178,9 +182,7 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
     return f;
   }
 
-  const enRecurso = doc.raiz.tipo === "Resource";
-
   /** La fila de una variable, o null si es como la de cualquier propiedad. */
-  return (objeto, p) => (enRecurso && (p.nodo || p.lista?.elemento.nodo) ? filaConAviso({ ...p, aviso: "Un recurso no puede guardar nodos" }) : p.aviso ? filaConAviso(p) : p.lista ? filaDeLista(objeto, p)
+  return (objeto, p) => (objeto.tipo === "Resource" && (p.nodo || p.lista?.elemento.nodo) ? filaConAviso({ ...p, aviso: "Un recurso no puede guardar nodos" }) : p.aviso ? filaConAviso(p) : p.lista ? filaDeLista(objeto, p)
       : hojaPara(p) ? filaDeElegir(objeto, p) : null);
 }

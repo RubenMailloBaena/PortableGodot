@@ -11,6 +11,7 @@ import { recorrer } from "./escena.js";
 import { leerAnimaciones } from "./fotogramas.js";
 import { gruposEn } from "./grupos.js";
 import { CONTROL, dentroDeTexto, limpiar, PALABRAS, separar } from "./gdscript.js";
+import { tipoDeRecurso } from "./propios.js";
 import { tipoDe as tipoDeArchivo } from "./recursos.js";
 import { guionDe } from "./senales.js";
 
@@ -324,11 +325,17 @@ export function crearAyudante(archivos, ruta) {
     return n ? tipoDeNodo(n.nodo) : "Node";
   }
 
+  function tipoDeTres(ruta) {
+    const tipo = archivos[ruta]?.match(/^\[gd_resource type="(\w+)"/)?.[1] ?? "Resource";
+    const guion = tipo === "Resource" && ruta in archivos && tipoDeRecurso(archivos, ruta);
+    return guion in archivos ? `res:${guion}` : tipo;
+  }
+
   function llamada(nombre, datos, ambito) {
     const texto = datos.match(/^["']res:\/\/(.*)["']$/)?.[1];
     if (/^(pre)?load$/.test(nombre)) {
       const tipo = !texto ? "Resource" : /\.tscn$/.test(texto) ? `escena:${texto}` : /\.gd$/.test(texto) ? `=res:${texto}`
-        : /\.tres$/.test(texto) ? archivos[texto]?.match(/^\[gd_resource type="(\w+)"/)?.[1] ?? "Resource" : tipoDeArchivo(texto) ?? "Resource";
+        : /\.tres$/.test(texto) ? tipoDeTres(texto) : tipoDeArchivo(texto) ?? "Resource";
       return { tipo, miembro: null };
     }
     if (/^get_node/.test(nombre) && /^["']/.test(datos)) return { tipo: porRuta(datos.slice(1, -1), ambito), miembro: null };

@@ -99,10 +99,12 @@ export function usosDe(archivos, ruta) {
 function quitarRecurso(objeto, ruta) {
   if (objeto.tipo === "SpriteFrames") return quitarImagen(objeto, ruta);
   if (objeto.tipo === "TileSet") quitarFuentes(objeto, ruta);
+  const deEseTipo = (v) => v.tipo === "Resource" && v.props?.script?.ruta === ruta; // Uno propio, sin archivo.
   for (const [clave, valor] of Object.entries(objeto.props)) {
-    if (Array.isArray(valor) && valor.some((t) => t.tipo === "Script" && t.ruta === ruta)) delete objeto.props[clave]; // Una lista de ese tipo.
+    if (deEseTipo(valor)) delete objeto.props[clave];
+    else if (Array.isArray(valor) && valor.some((t) => t.tipo === "Script" && t.ruta === ruta)) delete objeto.props[clave]; // Una lista de ese tipo.
     else if (Array.isArray(valor)) { // Una animación que cambia la imagen: esa clave se queda sin ella.
-      objeto.props[clave] = valor.map((t) => (t.ruta === ruta ? "null" : t));
+      objeto.props[clave] = valor.map((t) => (t.ruta === ruta || deEseTipo(t) ? "null" : t));
       for (const t of valor) if (t.props) quitarRecurso(t, ruta);
     } else if (typeof valor === "string") {
       if (valor === `"res://${ruta}"`) delete objeto.props[clave];
