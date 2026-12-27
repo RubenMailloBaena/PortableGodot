@@ -8,16 +8,18 @@ import { hereda, icono } from "./clases.js";
 import { nombresDeCapas } from "./configuracion.js";
 import * as control from "./control.js";
 import * as espacio from "./espacio.js";
+import * as estilos from "./estilos.js";
 import { seccionesDeGuion } from "./exportadas.js";
 import { padreDe } from "./escena.js";
 import { animacionesDe } from "./animaciones.js";
+import { fuentesEn } from "./fuentes.js";
 import { leerAnimaciones } from "./fotogramas.js";
 import { abrirHoja, botonIcono, conEtiqueta, elemento, fila, soltarAlTocar } from "./hojas.js";
 import { rangoDe } from "./curvas.js";
 import * as navegacion from "./navegacion.js";
 import * as particulas from "./particulas.js";
 import { vale } from "./shader.js";
-import { heredado, ordenar as ordenarDeGodot, PISTA, recursosPara, seccionesDe } from "./propiedades.js";
+import { etiquetar, heredado, ordenar as ordenarDeGodot, PISTA, recursosPara, seccionesDe } from "./propiedades.js";
 import { ordenarDentro } from "./propios.js";
 import { llevaPuntos } from "./puntos.js";
 import { leerValor, sonIguales, T } from "./valores.js";
@@ -46,7 +48,8 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   // Grupos desplegados. Se recuerdan al cambiar de nodo.
   const abiertos = new Set(["Node2D/Transform", "Node3D/Transform", "BaseMaterial3D/Albedo", "Control/Layout", "Control/Layout / Transform",
     "GPUParticles2D/Process Material", "GPUParticles3D/Process Material", "Environment/Background", "Environment/Sky", "Environment/Fog", "ProceduralSkyMaterial/Sky"]);
-  let soloShaders = false; // Solo los materiales con shader, y desplegados.
+  if (soloPropiedades) abiertos.add("Theme Overrides/Styles"); // En Vista, el sitio donde se cambia el aspecto.
+  let solo = ""; // Lo único que se enseña: "aspecto", el de un nodo de interfaz, o "shader", los materiales con uno, y desplegados.
   let filas = []; // Para refrescar los valores sin volver a dibujar (y sin cerrar el teclado).
 
   const cabecera = elemento("div", { className: "cabecera" });
@@ -76,7 +79,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
 
   /** Botón que pone una clave de una propiedad, si hay una animación abierta. */
   function botonClave(objeto, p, leer) {
-    if (!animador.jugador || SIN_CLAVE.test(p.nombre) || dentroDe.get(objeto)?.sinClave) return null;
+    if (!animador.jugador || SIN_CLAVE.test(p.nombre) || p.todas || dentroDe.get(objeto)?.sinClave) return null;
     const { nodo, camino } = dentroDe.get(objeto) ?? { nodo: doc.elegido, camino: "" };
     const propiedad = camino + p.nombre;
     const boton = botonIcono("Key", `Poner clave de ${p.etiqueta}`, () => {
@@ -183,8 +186,76 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     return f;
   }
 
+  // ---------- Estilos y fuentes ----------
+
+  /** Un solo valor para los cuatro lados o las cuatro esquinas. Si no son iguales, el campo sale vacío. */
+  function accesoATodas(objeto, p) {
+    const accesos = p.todas.map((nombre) => accesoNormal(objeto, { ...p, nombre }));
+    return {
+      leer: () => { const valores = accesos.map((a) => a.leer()); return valores.every((v) => sonIguales(p.tipo, v, valores[0])) ? valores[0] : ""; },
+      poner: (texto) => { for (const a of accesos) a.poner(texto); },
+      quitar: () => { for (const a of accesos) a.quitar(); },
+      cambiada: () => accesos.some((a) => a.cambiada()),
+    };
+  }
+
+  /** Un estilo, una fuente o unos ajustes de texto: se elige lo que es y se rellena ahí mismo. */
+  function filaDeAspecto(objeto, p) {
+    const actual = objeto.props[p.nombre];
+    const original = objeto.base?.[p.nombre];
+    const quitar = botonIcono(original ? "ReloadSmall" : "Remove", `Quitar ${p.etiqueta}`, () => {
+      delete objeto.props[p.nombre];
+      doc.cambio();
+    }, "restaurar");
+    quitar.hidden = !actual;
+    const f = elemento("div", { className: "propiedad ancha" }, elemento("span", { className: "etiqueta", textContent: p.etiqueta }), quitar);
+    f.dataset.busqueda = `${p.nombre} ${p.etiqueta}`.toLowerCase();
+    if (actual?.props) {
+      const caja = crearCaja(objeto, p, actual, icono(actual.tipo), actual.tipo);
+      if (actual.tipo === "StyleBoxFlat") {
+        const pequeno = elemento("i", { className: "estilo" });
+        const refrescar = () => Object.assign(pequeno.style, estilos.enCss(actual));
+        refrescar();
+        filas.push(refrescar);
+        caja.firstChild.append(pequeno);
+      }
+      ponerFilas(caja, estilos.seccionDe(actual.tipo), (q) => crearPropiedad(actual, q));
+      f.append(caja);
+      return f;
+    }
+    const valor = actual ?? original;
+    f.append(elemento("button", { className: "archivo", onclick: () => elegirAspecto(objeto, p) },
+      ...(valor ? [icono(valor.tipo), elemento("span", { textContent: valor.ruta ?? "El de la escena original" })] : ["Vacío: tocar para elegir"])));
+    return f;
+  }
+
+  function elegirAspecto(objeto, p) {
+    const actual = objeto.props[p.nombre];
+    const poner = (valor) => {
+      objeto.props[p.nombre] = valor;
+      ordenar(objeto);
+      doc.cambio();
+    };
+    const deArchivo = (ruta) => poner({ tipo: tipoDe(ruta), ruta });
+    const opciones = [];
+    if (estilos.admiteArchivo(p.texto)) {
+      opciones.push(...fuentesEn(archivos).map((ruta) => fila("FontFile", ruta, () => { cerrar(); deArchivo(ruta); })),
+        fila("Add", "Añadir una fuente", () => { cerrar(); elegirArchivo("Font", p.etiqueta, deArchivo); }, "Un archivo .ttf, .otf o .woff2"));
+    }
+    if (p.nombre !== "base_font") { // Una fuente con cambios, hecha sobre otra igual, solo complicaría.
+      opciones.push(...estilos.creables(p.texto).map(([tipo, para]) => fila(tipo, tipo, () => {
+        cerrar();
+        poner({ tipo, props: tipo === "FontVariation" && actual ? { base_font: actual } : {} });
+      }, para)));
+    }
+    opciones.push(...estilos.otrosDe(objeto, p).map(([nombre, recurso]) =>
+      fila("Duplicate", `Igual que ${etiquetar(nombre.replace(/^.*\//, ""))}`, () => { cerrar(); poner(structuredClone(recurso)); }, "Una copia, para cambiar solo algo")));
+    const cerrar = abrirHoja(p.etiqueta, [elemento("div", { className: "lista" }, ...opciones)]);
+  }
+
   /** Recurso dentro del nodo, como la forma de una colisión. */
   function filaRecurso(objeto, p) {
+    if (estilos.esDeAspecto(p.texto)) return filaDeAspecto(objeto, p);
     if (/^(Texture2D|AudioStream|TileSet)\b/.test(p.texto) && !(objeto.props[p.nombre] ?? objeto.base?.[p.nombre])?.props) return filaArchivo(objeto, p);
     if (esDibujo(p.texto)) return filaDibujo(objeto, p);
     const actual = objeto.props[p.nombre];
@@ -315,19 +386,26 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       quitar: () => { acceso.quitar(); setTimeout(pintar); } });
   }
 
-  const vistos = new WeakSet(); // Los recursos propios ya dibujados: uno recién creado sale abierto.
+  const vistos = new WeakSet(); // Los recursos plegables ya dibujados: uno recién creado sale abierto.
 
-  /** Un recurso propio sin archivo, dentro de un nodo o de otro recurso. Se pliega, porque una lista puede tener muchos. */
-  function crearRecurso(objeto, p, recurso) {
+  /** Un recurso que está dentro de un nodo o de otro recurso, y se pliega. Las filas se añaden después. */
+  function crearCaja(objeto, p, recurso, ...titulo) {
     const { sinClave, nodo, camino } = dentroDe.get(objeto) ?? { nodo: objeto, camino: "" };
     dentroDe.set(recurso, { sinClave, nodo, camino: `${camino}${p.nombre}:` });
     const clave = `dentro/${nodo.nombre}/${camino}${p.nombre}`;
-    const guion = recurso.props.script.ruta;
-    const caja = elemento("details", { className: "recurso" }, elemento("summary", {}, icono("ResourcePreloader"), guiones.propios().nombreDelTipo(guion)));
+    const caja = elemento("details", { className: "recurso" }, elemento("summary", {}, ...titulo));
     recordar(caja, clave);
-    if (!vistos.has(recurso) && Object.keys(recurso.props).length === 1) abiertos.add(clave);
+    if (!vistos.has(recurso) && !Object.keys(recurso.props).some((n) => !/^(script|base_font)$/.test(n))) abiertos.add(clave);
     vistos.add(recurso);
     caja.open = abiertos.has(clave);
+    return caja;
+  }
+
+  /** Un recurso propio sin archivo. Se pliega, porque una lista puede tener muchos. */
+  function crearRecurso(objeto, p, recurso) {
+    const guion = recurso.props.script.ruta;
+    const caja = crearCaja(objeto, p, recurso, icono("ResourcePreloader"), guiones.propios().nombreDelTipo(guion));
+    const { clave } = caja.dataset;
     const secciones = seccionesDeGuion(archivos, guion);
     for (const seccion of secciones) ponerFilas(caja, { ...seccion, titulo: `${clave}/${seccion.titulo}` }, (q) => crearPropiedad(recurso, q));
     if (!secciones.length) caja.append(elemento("p", { textContent: guion in archivos ? "Su script no tiene ninguna variable con @export." : `Falta ${guion}, el script que dice qué datos tiene.` }));
@@ -341,12 +419,13 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     },
     crearRecurso, propios: guiones.propios });
 
-  const crearPropiedad = (objeto, p) => deGuion(objeto, p) ?? (soloShaders && objeto.tipo !== "ShaderMaterial" && !llevaShader(objeto.props[p.nombre]) ? null
+  const crearPropiedad = (objeto, p) => deGuion(objeto, p) ?? (solo === "shader" && objeto.tipo !== "ShaderMaterial" && !llevaShader(objeto.props[p.nombre]) ? null
     : objeto.tipo === "ShaderMaterial" ? filaDeMaterial(objeto, p)
     : objeto.tipo === "Environment" ? filaSiSirve(objeto, p, ambiente)
     : navegacion.esDeNavegacion(objeto.tipo) ? filaSiSirve(objeto, p, navegacion)
     : particulas.esDeParticulas(objeto.tipo) ? filaSiSirve(objeto, p, particulas)
     : p.tipo === T.OBJECT ? filaRecurso(objeto, p)
+    : p.todas ? crearFila(objeto, p, accesoATodas(objeto, p))
     : p.nombre === "animation" && /^AnimatedSprite/.test(objeto.tipo) ? filaAnimacion(objeto, p)
       : crearFila(objeto, p, accesoNormal(objeto, p)));
 
@@ -413,7 +492,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   /** Que siga abierto, o cerrado, al volver a dibujar. */
   function recordar(detalles, clave) {
     detalles.ontoggle = () => {
-      if (filtro.value || soloShaders) return; // Al filtrar se abren solos.
+      if (filtro.value || solo === "shader") return; // Al filtrar se abren solos.
       if (detalles.open) abiertos.add(clave);
       else abiertos.delete(clave);
     };
@@ -432,7 +511,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       }
       if (!grupos.has(p.grupo)) {
         const clave = `${titulo}/${p.grupo}`;
-        const detalles = elemento("details", { open: soloShaders || abiertos.has(clave) }, elemento("summary", { textContent: p.grupo }));
+        const detalles = elemento("details", { open: solo === "shader" || abiertos.has(clave) }, elemento("summary", { textContent: p.grupo }));
         recordar(detalles, clave);
         grupos.set(p.grupo, detalles);
         seccion.append(detalles);
@@ -455,7 +534,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     for (const f of todas) f.hidden = !visibles.has(f);
     for (const d of lista.querySelectorAll("details")) {
       d.hidden = !d.matches(".recurso") && !d.querySelector(".propiedad:not([hidden])");
-      d.open = busqueda ? [...d.querySelectorAll(".propiedad")].some((f) => halladas.has(f)) : soloShaders || abiertos.has(d.dataset.clave);
+      d.open = busqueda ? [...d.querySelectorAll(".propiedad")].some((f) => halladas.has(f)) : solo === "shader" || abiertos.has(d.dataset.clave);
     }
     for (const s of lista.querySelectorAll("section")) {
       s.hidden = !s.querySelector(":scope > .propiedad:not([hidden]), :scope > details:not([hidden])");
@@ -484,9 +563,10 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   }
 
   function pintarPropiedades(nodo) {
-    const secciones = seccionesDe(nodo.tipo);
+    let secciones = seccionesDe(nodo.tipo);
+    if (solo === "aspecto") secciones = secciones.map((s) => ({ ...s, props: s.props.filter(estilos.esAspectoDe) })).filter((s) => s.props.length);
     const guion = nodo.script ?? nodo.guion;
-    if (guion && !soloShaders) {
+    if (guion && !solo) {
       secciones.unshift(...seccionesDeGuion(archivos, guion));
     }
     const dibujadas = secciones.map((s) => pintarSeccion(nodo, s));
@@ -519,10 +599,11 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
 
   return {
     pintar,
-    /** Enseña solo los materiales con shader del nodo, o todo. */
-    verShaders(si) {
-      soloShaders = filtro.hidden = si;
-      if (si) filtro.value = "";
+    /** Enseña solo el aspecto del nodo ("aspecto"), sus materiales con shader ("shader") o todo (""). */
+    ver(que) {
+      solo = que;
+      filtro.hidden = Boolean(que);
+      if (que) filtro.value = "";
       pintar();
     },
   };

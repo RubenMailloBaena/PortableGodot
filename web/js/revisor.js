@@ -2,6 +2,7 @@
 // motor abierto con datos/revisor.gd, sin pantalla. No ejecuta el juego, solo lee sus scripts.
 import { leerAutoload, sinAutoload } from "./autoload.js";
 import { ejecutar } from "./ejecutor.js";
+import { fuentesEn } from "./fuentes.js";
 import { esImagen } from "./imagenes.js";
 import { escenasDeModelos } from "./modelos.js";
 import { crearPck } from "./pck.js";
@@ -11,6 +12,7 @@ import { esAjusteDeSonido, sonidosDe } from "./sonidos.js";
 
 const ESCENA = '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://.godot/revisor.gd" id="1"]\n\n' +
   '[node name="Revisor" type="Node"]\nscript = ExtResource("1")\n';
+const FUENTE = '[gd_resource type="FontFile" format=3]\n\n[resource]\n';
 const TEXTURA = '[gd_resource type="PlaceholderTexture2D" format=3]\n\n[resource]\n';
 
 const nada = () => {};
@@ -47,8 +49,11 @@ export function crearRevisor(archivos, alRevisar) {
       ".godot/revisor.gd": guion,
       ".godot/revisor.tscn": ESCENA,
       ".godot/textura.tres": TEXTURA,
+      ".godot/fuente.tres": FUENTE,
       ...Object.fromEntries(Object.keys(archivos).filter(esImagen).map((ruta) =>
         [`${ruta}.import`, '[remap]\n\nimporter="texture"\ntype="Texture2D"\npath="res://.godot/textura.tres"\n'])),
+      ...Object.fromEntries(fuentesEn(archivos).map((ruta) =>
+        [`${ruta}.import`, '[remap]\n\nimporter="font_data_dynamic"\ntype="FontFile"\npath="res://.godot/fuente.tres"\n'])),
       ...sonidosDe(archivos, nada, true),
       ...await escenasDeModelos(archivos, nada, true),
     });

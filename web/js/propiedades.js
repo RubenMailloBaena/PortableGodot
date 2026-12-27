@@ -27,7 +27,7 @@ export function porDefecto(clase, nombre) {
     const [grupo, dato] = nombre.slice("theme_override_".length).split("/");
     for (const c of antepasados(clase)) {
       const valor = PROPIEDADES[c].tema?.[grupo]?.[dato];
-      if (valor !== undefined) return valor;
+      if (valor != null) return valor;
     }
     return undefined;
   }
@@ -43,11 +43,12 @@ export function porDefecto(clase, nombre) {
 export const heredado = (objeto, nombre) => objeto.base?.[nombre] ?? porDefecto(objeto.tipo, nombre);
 
 function temaDe(clase) {
-  const grupos = [["colors", "Colors", T.COLOR], ["constants", "Constants", T.INT], ["font_sizes", "Font Sizes", T.INT]];
-  return grupos.flatMap(([clave, grupo, tipo]) => {
+  const grupos = [["colors", "Colors", T.COLOR], ["constants", "Constants", T.INT], ["fonts", "Fonts", T.OBJECT, "Font"],
+    ["font_sizes", "Font Sizes", T.INT], ["styles", "Styles", T.OBJECT, "StyleBox"]];
+  return grupos.flatMap(([clave, grupo, tipo, texto = ""]) => {
     const nombres = new Set([...antepasados(clase)].flatMap((c) => Object.keys(PROPIEDADES[c].tema?.[clave] ?? {})));
-    return [...nombres].sort().map((n) => ({
-      nombre: `theme_override_${clave}/${n}`, etiqueta: etiquetar(n), tipo, pista: 0, texto: "", grupo,
+    return [...nombres].sort((a, b) => (b === "normal") - (a === "normal") || (a < b ? -1 : 1)).map((n) => ({
+      nombre: `theme_override_${clave}/${n}`, etiqueta: etiquetar(n), tipo, pista: texto ? PISTA.RECURSO : 0, texto, grupo,
     }));
   });
 }

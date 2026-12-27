@@ -430,6 +430,7 @@ $("menu").addEventListener("click", () => {
       fila("Search", "Buscar en los scripts", () => { cerrar(); abrirBuscar(archivos, abrirHallado); }),
       fila("ImageTexture", "Imágenes", () => { cerrar(); recursos.abrir("Texture2D"); }),
       fila("AudioStreamPlayer", "Sonidos", () => { cerrar(); recursos.abrir("AudioStream"); }),
+      fila("FontFile", "Fuentes", () => { cerrar(); recursos.abrir("Font"); }, "Letras para botones y textos"),
       fila("MeshInstance3D", "Modelos 3D", () => { cerrar(); recursos.abrir("PackedScene"); }),
       fila("TileSet", "Casillas", () => { cerrar(); recursos.abrir("TileSet"); }, "Para pintar niveles 2D"),
       fila("ResourcePreloader", "Recursos", () => { cerrar(); propios.abrir(); }, "Armas, enemigos… con tus propios datos"),

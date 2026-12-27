@@ -13,7 +13,7 @@ import { crearPck } from "/js/pck.js";
 //   props    [nombre, tipo, pista, texto de la pista, valor por defecto, se guarda]
 //            o ["#", grupo, prefijo] y ["##", subgrupo, prefijo]
 //   valores  valores por defecto que cambian respecto a la clase padre
-//   tema     {colors, constants, font_sizes} que se pueden sustituir en cada Control
+//   tema     {colors, constants, font_sizes, fonts, styles} que se pueden sustituir en cada Control; de los dos últimos, solo el nombre
 // senales: {clase: {señal: "dato: Tipo, dato: Tipo"}}, sin las heredadas
 const GD = `extends Node
 
@@ -25,7 +25,8 @@ const RECURSOS = ["RectangleShape2D", "CircleShape2D", "CapsuleShape2D", "Segmen
     "PrimitiveMesh", "Mesh", "StandardMaterial3D", "BaseMaterial3D", "Material",
     "Environment", "Sky", "ProceduralSkyMaterial", "PanoramaSkyMaterial", "PhysicalSkyMaterial",
     "ParticleProcessMaterial", "CanvasItemMaterial", "Curve", "CurveTexture", "CurveXYZTexture", "Gradient", "GradientTexture1D", "ShaderMaterial",
-    "Curve2D", "Curve3D", "NavigationPolygon", "NavigationMesh"]
+    "Curve2D", "Curve3D", "NavigationPolygon", "NavigationMesh",
+    "StyleBoxFlat", "StyleBoxTexture", "StyleBoxEmpty", "StyleBoxLine", "StyleBox", "FontVariation", "Font", "LabelSettings"]
 
 
 func _ready():
@@ -87,7 +88,7 @@ func describir(c):
         d.valores = valores
     if c == "Control" or ClassDB.is_parent_class(c, "Control"):
         var t = ThemeDB.get_default_theme()
-        var tema = {"colors": {}, "constants": {}, "font_sizes": {}}
+        var tema = {"colors": {}, "constants": {}, "font_sizes": {}, "fonts": {}, "styles": {}}
         for n in t.get_color_list(c):
             tema.colors[n] = var_to_str(t.get_color(n, c))
         for n in t.get_constant_list(c):
@@ -95,6 +96,10 @@ func describir(c):
         for n in t.get_font_size_list(c):
             var tam = t.get_font_size(n, c)
             tema.font_sizes[n] = var_to_str(tam if tam > 0 else ThemeDB.fallback_font_size)
+        for n in t.get_font_list(c):
+            tema.fonts[n] = null
+        for n in t.get_stylebox_list(c):
+            tema.styles[n] = null
         d.tema = tema
     return d
 

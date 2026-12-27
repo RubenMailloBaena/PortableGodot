@@ -210,6 +210,8 @@ button.restaurar { flex: 0 0 44px; min-height: 40px; background: none; }
 .recurso > .anadir { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; border-top: 1px solid var(--linea); background: none; }
 .recurso > summary { border-top: 0; color: var(--texto); }
 .recurso > summary .icono { margin-right: 8px; vertical-align: middle; }
+.estilo { display: inline-block; width: 40px; height: 22px; margin-left: 10px; vertical-align: middle; }
+.letra { font-size: 28px; line-height: 1.4; overflow-wrap: anywhere; }
 .recurso p { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; font-weight: 600; }
 
 /* ---------- Script ---------- */

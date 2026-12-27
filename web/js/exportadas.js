@@ -98,7 +98,7 @@ function tipoEscrito(archivos, ruta, texto) {
   const objeto = { tipo: T.OBJECT, pista: PISTA.RECURSO, texto };
   if (texto === "PackedScene") return { ...objeto, escena: true };
   if (hereda(texto, "Node")) return { ...objeto, referencia: true, nodo: [{ clase: texto }] };
-  if (/^(Texture2D|AudioStream|Curve|Gradient)$/.test(texto)) return objeto;
+  if (/^(Texture2D|AudioStream|Curve|Gradient|FontFile)$/.test(texto)) return objeto;
   // Los otros de la lista solo se saben elegir en su propiedad de Godot.
   if (!/^(SpriteFrames|TileSet|Resource)$/.test(texto) && recursosPara(texto).length) return objeto;
   if (texto === "Resource") return { ...objeto, datos: true };

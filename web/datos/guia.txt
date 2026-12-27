@@ -11,7 +11,7 @@ Un juego de Godot es un árbol de **nodos**. Cada nodo hace una cosa: dibujar, c
 El nodo que eliges en una pestaña es el mismo en las demás.
 ### Siempre a mano
 - [Play] guarda, abre el juego y lo ejecuta. [Stop] vuelve a donde estabas.
-- [GuiTabMenuHl|] Buscar, las imágenes, los sonidos, los modelos, las casillas, los recursos, las acciones, los ajustes del proyecto, los Autoload, la copia y las ayudas.
+- [GuiTabMenuHl|] Buscar, las imágenes, los sonidos, las fuentes, los modelos, las casillas, los recursos, las acciones, los ajustes del proyecto, los Autoload, la copia y las ayudas.
 > Todo se guarda solo, en el móvil, con cada cambio.
 
 ## Play | Tu primer juego en 3D | De cero a algo que se mueve
@@ -541,6 +541,37 @@ func recibir_golpe():
 Sale en [Señales] como las demás.
 
 # Animar
+
+## Theme | Aspecto de la interfaz | Botones, paneles, barras y letras
+Los nodos de interfaz (`Button`, `Label`, `Panel`, `ProgressBar`…) llevan su aspecto en **Theme Overrides**, un apartado del [Inspector].
+### Verlo mientras lo cambias
+Elige el nodo y, en [Vista], toca [Theme|Aspecto]. Debajo del dibujo salen sus estilos, fuentes y colores.
+### El fondo: estilos
+1. En **Styles**, toca el estado que quieras: en un botón, `Normal`, `Hover`, `Pressed`, `Disabled` o `Focus`.
+2. Elige un tipo:
+- [StyleBoxFlat|] `StyleBoxFlat`: un color, con bordes, esquinas redondeadas y sombra.
+- [StyleBoxTexture|] `StyleBoxTexture`: una imagen tuya. **Texture Margin** es lo que mide su borde, que no se estira.
+- [StyleBoxEmpty|] `StyleBoxEmpty`: sin fondo.
+3. Para los demás estados, elige **Igual que Normal** y cambia solo el color.
+**Content Margin** es el hueco entre el borde y el texto. Un `Panel` tiene un solo estilo. Una `ProgressBar`, dos: `Background` y `Fill`.
+> Un estado que dejes vacío sigue con el aspecto gris de Godot. `Focus` es el borde que sale en el botón elegido: ponle un `StyleBoxEmpty` para quitarlo.
+### Fuentes
+1. Consigue un archivo `.ttf`, `.otf` o `.woff2`. En fonts.google.com hay muchas gratis: se descargan en un `.zip`, que se abre tocándolo en la app Archivos.
+2. En [GuiTabMenuHl|], [FontFile|Fuentes], toca [Añadir fuentes].
+3. Elígela en **Theme Overrides > Fonts**. El tamaño está en **Font Sizes**.
+Con `FontVariation` le pones negrita (**Embolden**) o más separación entre letras.
+> Al tocar una fuente, la app dice qué signos le faltan. En el juego saldrían como un cuadro. La de Godot no tiene emojis ni flechas.
+### Títulos con contorno y sombra
+En un `Label`, toca **Label Settings** y créalo. Tiene la fuente, el tamaño, el contorno y la sombra. Mientras lo tenga, no hace caso a sus **Theme Overrides** de letra.
+La sombra empieza transparente: sube la opacidad de **Shadow Color**.
+### Desde el código
+```ProgressBar
+func herido(vida):
+    value = vida
+    var relleno = get_theme_stylebox("fill").duplicate()
+    relleno.bg_color = Color.RED if vida < 30 else Color.GREEN
+    add_theme_stylebox_override("fill", relleno)
+```
 
 ## Animation | Animaciones con línea de tiempo | Puertas, plataformas, efectos
 Sirven para cambiar cualquier propiedad con el tiempo: posición, giro, color…

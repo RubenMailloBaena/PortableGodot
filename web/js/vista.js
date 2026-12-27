@@ -50,7 +50,7 @@ const DE_FORMA = ["size", "radius", "height", "length", "distance", "a", "b"].ma
  * @param {ReturnType<import("./documento.js").crearDocumento>} doc
  * @param {ReturnType<import("./animador.js").crearAnimador>} animador
  * @param {ReturnType<import("./vista_archivos.js").crearVistaArchivos>} recursos
- * @param {(contenedor: HTMLElement) => { pintar(): void, verShaders(si: boolean): void }} crearInspector
+ * @param {(contenedor: HTMLElement) => { pintar(): void, ver(que: string): void }} crearInspector
  */
 export function crearVista(contenedor, doc, archivos, animador, recursos, crearInspector) {
   let motor = null; // El iframe, mientras la pestaña está a la vista.
@@ -396,14 +396,14 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     deshacer.disabled = !doc.puedeDeshacer;
     rehacer.disabled = !doc.puedeRehacer;
     pintarMontaje();
-    const nuevo = !lista || pintor.activo || trazador.activo || animador.jugador ? "" : conShader && tieneShader(nodo) ? "shader" : emitiendo && esEmisor(nodo.tipo) ? "particulas" : "";
+    const nuevo = !lista || pintor.activo || trazador.activo || animador.jugador ? "" : conShader && tieneShader(nodo) ? "shader" : conAspecto && tieneAspecto(nodo) ? "aspecto" : emitiendo && esEmisor(nodo.tipo) ? "particulas" : "";
     if (nuevo === enPanel) return;
     enPanel = nuevo;
     panel.hidden = !enPanel;
-    susPropiedades.verShaders(enPanel === "shader");
+    susPropiedades.ver(enPanel === "particulas" ? "" : enPanel);
   }
 
-  let enPanel = ""; // Qué propiedades hay debajo del dibujo: "shader", "particulas" o "", ninguna.
+  let enPanel = ""; // Qué propiedades hay debajo del dibujo: "shader", "aspecto", "particulas" o "", ninguna.
 
   // ---------- Shaders ----------
 
@@ -412,8 +412,20 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
   const tieneShader = (nodo) => Object.values(nodo.props).some(llevaShader);
   const bShader = elemento("button", { onclick: () => {
     conShader = !conShader;
+    conAspecto = false;
     pintarCabecera();
   } }, icono("Shader"), "Shader");
+
+  // ---------- Aspecto de la interfaz ----------
+
+  // Debajo del dibujo, los estilos, las fuentes y los colores del nodo elegido.
+  let conAspecto = false;
+  const tieneAspecto = (nodo) => modo === vistas["2D"] && hereda(nodo.tipo, "Control");
+  const bAspecto = elemento("button", { onclick: () => {
+    conAspecto = !conAspecto;
+    conShader = false;
+    pintarCabecera();
+  } }, icono("Theme"), "Aspecto");
 
   // ---------- Partículas ----------
 
@@ -493,7 +505,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
       pintarMontaje();
     });
   } }, icono("Add"), "Colocar");
-  montaje.append(bPintar, bPuntos, bCalcular, bApoyar, bColocar, bParticulas, bShader);
+  montaje.append(bPintar, bPuntos, bCalcular, bApoyar, bColocar, bParticulas, bAspecto, bShader);
 
   function pintarMontaje() {
     if (colocando && (colocando.escena !== doc.ruta || animador.jugador)) return terminar();
@@ -505,6 +517,8 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     bCalcular.hidden = !esRegion(doc.elegido) || !doc.elegido.tipo.endsWith(cualEs());
     bParticulas.hidden = pintor.activo || !new RegExp(`\\b[GC]PUParticles${cualEs()}\\b`).test(cargada ?? "");
     bParticulas.setAttribute("aria-pressed", emitiendo);
+    bAspecto.hidden = pintor.activo || trazador.activo || !tieneAspecto(doc.elegido);
+    bAspecto.setAttribute("aria-pressed", conAspecto);
     bShader.hidden = pintor.activo || !tieneShader(doc.elegido);
     bShader.setAttribute("aria-pressed", conShader);
     bApoyar.hidden = bColocar.hidden = !en3D || trazador.activo;
@@ -699,7 +713,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     /** Al cambiar de proyecto: lo que se recuerda de cada escena era del otro. */
     olvidar() {
       preferidas.clear();
-      emitiendo = conShader = false;
+      emitiendo = conShader = conAspecto = false;
       for (const v of Object.values(vistas)) v.olvidar();
     },
     /** Al cambiar el tamaño de la pantalla del juego: la vista 2D la vuelve a encajar. */

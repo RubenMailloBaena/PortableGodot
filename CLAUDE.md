@@ -35,12 +35,13 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
     pestaña Script, errores en rojo y sus `uniform` en el Inspector y en Vista): hecho. Fuera: el editor visual de shaders.
 13. Editar más cosas. Todos los `@export` en el Inspector (escenas, nodos, enum propios, listas, grupos): hecho. Puntos de caminos, líneas y
     polígonos en Vista, y navegación: hecho. Recursos propios (`extends Resource`): crearlos, rellenarlos y elegirlos, también dentro de
-    un nodo o de otro recurso, hecho. Para más adelante: aspecto de la interfaz (fuentes, temas).
+    un nodo o de otro recurso, hecho.
+14. Aspecto de la interfaz. Estilos (`StyleBox`), fuentes y `LabelSettings` en cada nodo, también desde Vista: hecho. Falta: temas (`Theme`).
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
 - El proyecto son archivos de Godot de verdad (`project.godot`, `.tscn`, `.gd` y `.gdshader`), guardados
-  en IndexedDB como un objeto ruta → texto (imágenes, sonidos y modelos, aparte). En el PC deben poder abrirse con Godot.
+  en IndexedDB como un objeto ruta → texto (imágenes, sonidos, modelos y fuentes, aparte). En el PC deben poder abrirse con Godot.
 - Proyectos: `js/proyectos.js` lleva la lista y cambia de uno a otro; `js/vista_proyectos.js` es la hoja. El primero conserva las claves de
   IndexedDB de cuando solo había uno (id vacío); las de los demás empiezan por `proyecto:id:`. Al cambiar, primero se acaba de guardar y luego
   se cambia de una vez, sin `await` en medio: si no, un cambio podría acabar en el proyecto que no es. Los modelos convertidos se comparten.
@@ -76,7 +77,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Guía de la app (⋮): el texto está en `datos/guia.txt` y `js/vista_guia.js` lo dibuja. Al añadir o cambiar una función, actualiza la guía;
   su código tiene que aceptarlo Godot.
 - Node3D: Godot guarda posición, giro y escala juntos en `transform`; `js/espacio.js` los traduce.
-- Los `.import` de las imágenes y los modelos no son del proyecto: en el PC los crea el editor. Los de los sonidos
+- Los `.import` de las imágenes, las fuentes y los modelos no son del proyecto: en el PC los crea el editor. Los de los sonidos
   sí, porque guardan el bucle; en el `.pck` va otro en su lugar.
 - Nada que haga esperar a Play puede quedarse sin límite de tiempo (`conLimite`): en Safari,
   `img.decode()` o `CompressionStream` dejaron la app cargando para siempre.
@@ -125,6 +126,10 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   texto y otros recursos (`enlazar`, en `js/tscn.js`). Un fotograma de una hoja de sprites es un `AtlasTexture`.
 - Partículas: `js/particulas.js` dice qué propiedades se enseñan de sus nodos y del `ParticleProcessMaterial`, con las reglas del editor y sin lo que el
   renderizador web no tiene. En Vista, `emitir` (`datos/visor.gd`) las pone en marcha y, debajo, sale un segundo Inspector solo con las propiedades.
+- Aspecto de la interfaz: `js/estilos.js` dice qué se enseña de un `StyleBox`, un `LabelSettings` y una `FontVariation`, y en qué orden (`todas` es un solo valor
+  para los cuatro lados), y `filaDeAspecto` (`js/vista_inspector.js`) los dibuja. En Vista, el botón Aspecto enseña debajo solo esas propiedades (`ver`).
+- Fuentes: `js/fuentes.js`. Son binarios, como las imágenes; en el `.pck` va un `FontFile` con sus bytes. En la web Godot no puede usar las del móvil: un signo
+  que falte sale como un cuadro, y por eso la app lo avisa (`faltanEn`).
 - Curvas y degradados: `js/curvas.js` los lee, los escribe y calcula su valor igual que Godot; `js/vista_curvas.js` son sus hojas y sus miniaturas.
   `CurveTexture` y `GradientTexture1D` no se enseñan: se edita directamente lo que envuelven.
 - Shaders: `js/shader.js` es el lenguaje (colores, plantillas y `uniformesDe`, que lee los `uniform` del texto y los describe como propiedades), y

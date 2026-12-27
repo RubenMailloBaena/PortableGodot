@@ -82,6 +82,8 @@ const APP = [
   "js/senales.js",
   "js/shader.js",
   "js/sonidos.js",
+  "js/fuentes.js",
+  "js/estilos.js",
   "js/tscn.js",
   "js/valores.js",
   "js/vista.js",

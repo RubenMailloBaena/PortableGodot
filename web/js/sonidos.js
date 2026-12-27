@@ -3,7 +3,7 @@
 // En el proyecto está el MP3 o el WAV tal cual. Si suena en bucle, al lado hay un
 // "sonido.mp3.import" con esa opción: es donde la guarda el editor, que lo completa al abrirlo.
 // En el .pck, en su lugar, va un recurso binario de Godot (core/io/resource_format_binary.cpp).
-import { conLimite, enteros, extension, juntar, texto } from "./bytes.js";
+import { conLimite, escribirRecurso, extension, texto } from "./bytes.js";
 
 const TIPOS = {
   mp3: { clase: "AudioStreamMP3", mime: "audio/mpeg" },
@@ -127,27 +127,6 @@ export function ponerBucle(archivos, ruta, activado) {
 }
 
 // ---------- Preparar para el motor ----------
-
-const cadena = (t) => { const b = texto(t); return juntar(enteros([b.length + 1]), b, new Uint8Array(1)); };
-
-/** Un valor como lo guarda ResourceFormatSaverBinary: su tipo y sus datos. */
-function valor(v) {
-  if (typeof v === "boolean") return [enteros([2, v ? 1 : 0])];
-  if (typeof v === "number") return [enteros([3, v])];
-  return [enteros([31, v.length]), v, new Uint8Array(-v.length & 3)]; // Los bytes, con relleno a 4.
-}
-
-/** Recurso binario de Godot (.res) sin nada dentro ni fuera. */
-function escribirRecurso(clase, props) {
-  const nombres = Object.keys(props);
-  const antes = juntar(
-    texto("RSRC"), enteros([0, 0, 4, 8, 6]), cadena(clase), // Versión de Godot y del formato.
-    enteros([0, 0, 3, -1, -1, ...Array(11).fill(0)]), // Opciones, sin uid, y reservados.
-    enteros([nombres.length]), ...nombres.map(cadena),
-    enteros([0, 1]), cadena("local://1")); // Ningún recurso externo y uno interno.
-  return juntar(antes, enteros([antes.length + 8, 0]), cadena(clase), enteros([nombres.length]),
-    ...nombres.flatMap((n, i) => [enteros([i]), ...valor(props[n])]), texto("RSRC"));
-}
 
 function crearSonido(archivos, ruta) {
   const bytes = archivos[ruta];

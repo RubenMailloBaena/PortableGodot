@@ -1,8 +1,9 @@
-// Hojas para ver, añadir, renombrar, borrar y elegir las imágenes, los sonidos, los modelos y las casillas del proyecto.
+// Hojas para ver, añadir, renombrar, borrar y elegir las imágenes, los sonidos, los modelos, las fuentes y las casillas del proyecto.
 import { borrarArchivo, renombrarArchivo, rutaLibre, usosDe } from "./archivos.js";
 import { anadirFuente, casillasDe, crearCasillas, fuentesDe, ladoDe } from "./casillas.js";
 import { icono } from "./clases.js";
 import { nombreDeScript } from "./escena.js";
+import { abrirFuente, esFuente, faltanEn, fuentesEn, leerFuente } from "./fuentes.js";
 import { abrirHoja, confirmar, elemento, fila } from "./hojas.js";
 import { abrirImagen, comoBlob, convertir, imagenesDe, megas } from "./imagenes.js";
 import { convertirModelos, esModelo, modelosEn } from "./modelos.js";
@@ -37,7 +38,7 @@ export function muestra(archivos, ruta) {
     const imagen = primeraImagen(archivos[ruta]);
     return archivos[imagen] ? miniatura(archivos, imagen) : icono(archivos[ruta]?.startsWith('[gd_resource type="TileSet"') ? "TileSet" : "ResourcePreloader");
   }
-  return claseDeSonido(ruta) ? icono("AudioStreamPlayer") : esModelo(ruta) ? icono("MeshInstance3D") : miniatura(archivos, ruta);
+  return claseDeSonido(ruta) ? icono("AudioStreamPlayer") : esFuente(ruta) ? icono("FontFile") : esModelo(ruta) ? icono("MeshInstance3D") : miniatura(archivos, ruta);
 }
 
 /**
@@ -64,6 +65,9 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
     elemento("span", {}, ruta, elemento("small", {
       textContent: `${peso(ruta)}${estaEnBucle(archivos, ruta) ? ", en bucle" : ""}`,
     })));
+
+  const filaDeFuente = (ruta, accion) => elemento("button", { onclick: accion }, muestra(archivos, ruta),
+    elemento("span", {}, ruta, elemento("small", { textContent: peso(ruta) })));
 
   const filaDeModelo = (ruta, accion) => elemento("button", { onclick: accion }, muestra(archivos, ruta),
     elemento("span", {}, ruta, elemento("small", { textContent: peso(ruta) })));
@@ -139,6 +143,25 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
     return nuevos;
   }
 
+  async function anadirFuentes(elegidos, decir) {
+    const nuevas = [];
+    const fallos = [];
+    for (const archivo of elegidos) {
+      decir(`Leyendo ${archivo.name}…`);
+      try {
+        const { extension, bytes } = await leerFuente(archivo);
+        const ruta = rutaLibre(archivos, nombreDeScript(archivo.name.replace(/\.\w+$/, ""), "fuente"), extension);
+        archivos[ruta] = bytes;
+        nuevas.push(ruta);
+      } catch (e) {
+        fallos.push(`${archivo.name}: ${e.message}.`);
+      }
+    }
+    if (nuevas.length) guardar();
+    decir(fallos.join(" "));
+    return nuevas;
+  }
+
   async function anadirModelos(elegidos, decir) {
     decir("Preparando con Godot… Puede tardar unos segundos.");
     const leidos = [];
@@ -204,6 +227,9 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
     // Sin `accept`: el iPhone no conoce los .glb y no dejaría elegirlos.
     PackedScene: { titulo: "Modelos 3D", textoAnadir: "Añadir modelos .glb", vacio: "Este proyecto todavía no tiene modelos.",
       accept: "", anadir: anadirModelos, rutas: modelosEn, fila: filaDeModelo, ver: verModelo },
+    // Tampoco: los .ttf podrían salir en gris.
+    Font: { titulo: "Fuentes", textoAnadir: "Añadir fuentes", vacio: "Este proyecto todavía no tiene fuentes. En fonts.google.com hay muchas gratis: descarga una, toca su .zip en la app Archivos y añade el .ttf.",
+      accept: "", anadir: anadirFuentes, rutas: fuentesEn, fila: filaDeFuente, ver: verFuente },
     TileSet: { titulo: "Casillas", textoAnadir: "Crear con una imagen", vacio: "Este proyecto todavía no tiene casillas.",
       botones: botonCrear, rutas: casillasDe, fila: filaDeCasillas, ver: verCasillas },
   };
@@ -259,6 +285,27 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
       audio.pause(); // Sin esto seguiría sonando con la hoja cerrada.
       URL.revokeObjectURL(url);
     });
+  }
+
+  async function verFuente(ruta, alCambiar) {
+    const muestraDeLetra = elemento("p", { className: "letra" });
+    const faltan = elemento("p");
+    let abierta = true;
+    let quitar = () => {};
+    const cerrar = abrirHoja(ruta, [muestraDeLetra, elemento("p", { textContent: `${peso(ruta)} guardada.` }), faltan,
+      ...acciones(ruta, () => cerrar(), alCambiar)], () => { abierta = false; quitar(); });
+    try {
+      const fuente = await abrirFuente(archivos[ruta]);
+      quitar = fuente.quitar;
+      if (!abierta) return quitar();
+      muestraDeLetra.style.fontFamily = `"${fuente.familia}"`;
+      const signos = "ABC abc ñÑ áéíóú ¿? ¡! 0123456789";
+      const sin = faltanEn(fuente.familia, signos);
+      muestraDeLetra.textContent = [...signos].filter((s) => !sin.includes(s)).join(""); // Los demás se verían con la letra del móvil.
+      if (sin.length) faltan.textContent = `No tiene estos signos, y en el juego saldrían como un cuadro: ${sin.join(" ")}`;
+    } catch {
+      muestraDeLetra.textContent = "No se puede leer.";
+    }
   }
 
   async function verModelo(ruta, alCambiar) {
