@@ -11,7 +11,7 @@ Un juego de Godot es un árbol de **nodos**. Cada nodo hace una cosa: dibujar, c
 El nodo que eliges en una pestaña es el mismo en las demás.
 ### Siempre a mano
 - [Play] guarda, abre el juego y lo ejecuta. [Stop] vuelve a donde estabas.
-- [GuiTabMenuHl|] Las imágenes, los sonidos, los modelos, las acciones, la copia y las ayudas.
+- [GuiTabMenuHl|] Las imágenes, los sonidos, los modelos, las casillas, las acciones, la copia y las ayudas.
 > Todo se guarda solo, en el móvil, con cada cambio.
 
 ## Play | Tu primer juego en 3D | De cero a algo que se mueve
@@ -115,6 +115,45 @@ Las que llevan `@export` salen arriba, y cada nodo puede tener su valor:
 ### Colores de los ejes
 X es rojo, Y es verde y Z es azul. En 3D, Y es hacia arriba y el frente de un nodo es -Z. En 2D, Y es hacia abajo.
 > Si una escena 3D no tiene luz, Vista pone una de prueba. En el juego hace falta añadir una, por ejemplo `DirectionalLight3D`.
+
+## TileMapLayer | Niveles 2D con casillas | Pintar el suelo y las paredes con el dedo
+Una imagen con muchos dibujos del mismo tamaño se corta en **casillas**, y con ellas se pinta el nivel. En Godot se llama tilemap.
+### Preparar las casillas
+1. Añade la imagen en [GuiTabMenuHl|], [ImageTexture|Imágenes].
+2. En [Escena], añade un `TileMapLayer` y, en [Vista], toca [Paint|Pintar].
+3. Toca [Crear con una imagen] y elígela.
+4. Di cuánto mide cada casilla, hasta que la rejilla azul cuadre con el dibujo.
+- Las casillas se guardan en un archivo `.tres`. En otro nivel, elige el mismo y los dos las comparten.
+- Para verlas, renombrarlas o añadirles otra imagen: [GuiTabMenuHl|], [TileSet|Casillas].
+### Pintar
+1. Elige abajo una casilla.
+2. **Un dedo** pinta. **Dos dedos** mueven y acercan la vista.
+3. Al acabar, toca [Paint|Terminar].
+- [Paint|Pincel]: por donde pasa el dedo.
+- [Rectangle|Rectángulo]: de una esquina a otra.
+- [Bucket|Rellenar]: cambia la casilla que toques y las iguales que estén pegadas. También llena huecos que estén entre lo ya pintado.
+- [Eraser|Borrar]: con cualquiera de las tres, quita en vez de poner.
+> [UndoRedo|Deshacer] quita el último trazo entero.
+### Que se vea a buen tamaño
+Las casillas de 16 píxeles se ven muy pequeñas en el móvil. Añade una `Camera2D` y sube su **Zoom**, por ejemplo a 4.
+### Fondo, suelo y adornos
+Usa un `TileMapLayer` para cada cosa. El que está más abajo en el árbol se dibuja encima.
+### Chocar con ellas
+De momento las casillas que creas aquí no chocan. Pon un `StaticBody2D` con su `CollisionShape2D` donde haga falta.
+### Desde el código
+```TileMapLayer
+extends TileMapLayer
+
+func _ready():
+    # De un punto de la escena a su casilla.
+    var casilla = local_to_map(to_local(Vector2(100, 200)))
+    # -1 es que está vacía.
+    if get_cell_source_id(casilla) == -1:
+        # Imagen 0; columna 2, fila 1.
+        set_cell(casilla, 0, Vector2i(2, 1))
+    else:
+        erase_cell(casilla)
+```
 
 ## WorldEnvironment | Cielo, luz y niebla | El ambiente de una escena 3D
 Lo lleva todo un solo nodo, el `WorldEnvironment`. Godot hace caso a uno por escena.
@@ -325,6 +364,7 @@ func _process(_delta):
 2. Si son grandes, te pregunta a qué tamaño reducirlas.
 ### Usarlas
 - En 2D: añade un `Sprite2D` y elige la imagen en **Texture**.
+- Para pintar niveles, mira [[Niveles 2D con casillas]].
 - En 3D: en el material de la figura, **Albedo > Texture**.
 > Lo que cuenta es el tamaño en píxeles, no lo que ocupa el archivo. Una de 1024 × 1024 gasta 4 MB al jugar o algo más.
 

@@ -1,10 +1,11 @@
 // Operaciones sobre los archivos del proyecto (ruta → texto, o bytes en imágenes y sonidos) y las relaciones entre ellos.
+import { casillasDe, quitarFuentes } from "./casillas.js";
 import { limpiarNombre, recorrer, quitar } from "./escena.js";
 import { quitarImagen } from "./fotogramas.js";
 import { esModelo } from "./modelos.js";
 import { esBinario } from "./recursos.js";
 import { esAjusteDeSonido } from "./sonidos.js";
-import { escribirTscn, leerTscn } from "./tscn.js";
+import { escribirTres, escribirTscn, leerTres, leerTscn } from "./tscn.js";
 
 const PROYECTO = "project.godot";
 const rutas = (archivos, extension) => Object.keys(archivos).filter((r) => r.endsWith(extension)).sort();
@@ -58,12 +59,14 @@ export function dependencias(archivos, ruta, raiz = abrirEscena(archivos, ruta),
   return halladas;
 }
 
-/** Quién usa un archivo: escenas que lo tienen dentro y scripts que lo nombran. */
+/** Quién usa un archivo: escenas y casillas que lo tienen dentro, y scripts que lo nombran. */
 export function usosDe(archivos, ruta) {
   const clase = ruta.endsWith(".gd") && archivos[ruta].match(/^class_name\s+(\w+)/m)?.[1];
   const nombra = (texto) => texto.includes(`"res://${ruta}"`) || (clase && new RegExp(`\\b${clase}\\b`).test(texto));
+  const lleva = (r) => r !== ruta && archivos[r].includes(` path="res://${ruta}"`);
   return {
-    escenas: escenasDe(archivos).filter((r) => r !== ruta && archivos[r].includes(` path="res://${ruta}"`)),
+    escenas: escenasDe(archivos).filter(lleva),
+    casillas: casillasDe(archivos).filter(lleva),
     guiones: guionesDe(archivos).filter((r) => r !== ruta && nombra(archivos[r])),
   };
 }
@@ -71,6 +74,7 @@ export function usosDe(archivos, ruta) {
 /** Quita una imagen o un sonido de un nodo o recurso, y de los recursos que lleva dentro. */
 function quitarRecurso(objeto, ruta) {
   if (objeto.tipo === "SpriteFrames") return quitarImagen(objeto, ruta);
+  if (objeto.tipo === "TileSet" && objeto.props) return quitarFuentes(objeto, ruta);
   for (const [clave, valor] of Object.entries(objeto.props)) {
     if (Array.isArray(valor)) { // Una animación que cambia la imagen: esa clave se queda sin ella.
       objeto.props[clave] = valor.map((t) => (t.ruta === ruta ? "null" : t));
@@ -80,9 +84,14 @@ function quitarRecurso(objeto, ruta) {
   }
 }
 
-/** Borra un archivo y lo quita de las escenas que lo usan. */
+/** Borra un archivo y lo quita de las escenas y las casillas que lo usan. */
 export function borrarArchivo(archivos, ruta) {
-  const { escenas } = usosDe(archivos, ruta);
+  const { escenas, casillas } = usosDe(archivos, ruta);
+  for (const r of casillas) {
+    const recurso = leerTres(archivos[r]);
+    quitarFuentes(recurso, ruta);
+    archivos[r] = escribirTres(recurso);
+  }
   const abiertas = escenas.map((r) => [r, abrirEscena(archivos, r)]); // Antes de que falte.
   for (const [r, raiz] of abiertas) {
     for (const { nodo } of [...recorrer(raiz)]) {
@@ -96,9 +105,10 @@ export function borrarArchivo(archivos, ruta) {
   delete archivos[`${ruta}.import`];
 }
 
-/** Cambia el nombre de una escena, una imagen o un sonido y lo corrige en las escenas que la usan. */
+/** Cambia el nombre de un archivo que no es un script y lo corrige en las escenas y las casillas que lo usan. */
 export function renombrarArchivo(archivos, ruta, nueva) {
-  for (const r of usosDe(archivos, ruta).escenas) {
+  const { escenas, casillas } = usosDe(archivos, ruta);
+  for (const r of [...escenas, ...casillas]) {
     archivos[r] = archivos[r].replaceAll(` path="res://${ruta}"`, () => ` path="res://${nueva}"`);
   }
   if (principalDe(archivos) === ruta) ponerPrincipal(archivos, nueva);
@@ -115,7 +125,7 @@ export function renombrarArchivo(archivos, ruta, nueva) {
 
 /** Archivos que la app entiende. Los demás se quedan en GitHub. */
 export const esDelProyecto = (ruta) =>
-  ruta === "project.godot" || ((/\.(tscn|gd)$/.test(ruta) || esBinario(ruta) || esAjusteDeSonido(ruta)) && !ruta.split("/").some((p) => p.startsWith(".")));
+  ruta === "project.godot" || ((/\.(tscn|gd|tres)$/.test(ruta) || esBinario(ruta) || esAjusteDeSonido(ruta)) && !ruta.split("/").some((p) => p.startsWith(".")));
 
 /** Adapta un proyecto guardado con el editor de Godot y comprueba que se puede abrir.
  *  Devuelve { proyecto, problemas: frases }. */
@@ -130,9 +140,9 @@ export function prepararRecuperado(archivos) {
     if (ruta) proyecto[PROYECTO] = proyecto[PROYECTO].replace(`"${uid}"`, () => `"res://${ruta}"`);
   }
   if (!proyecto[principalDe(proyecto)]) problemas.push("El proyecto no tiene escena principal.");
-  for (const r of escenasDe(proyecto)) {
+  for (const r of [...escenasDe(proyecto), ...casillasDe(proyecto)]) {
     try {
-      abrirEscena(proyecto, r);
+      if (r.endsWith(".tscn")) abrirEscena(proyecto, r); // Unas casillas que no se sepan leer se conservan igual.
       const faltan = [...proyecto[r].matchAll(/^\[ext_resource .*? path="res:\/\/([^"]+)"/gm)].filter(([, usado]) => !(usado in proyecto));
       if (faltan.length) problemas.push(`${r}: usa ${faltan.map(([, usado]) => usado).join(", ")}, que no está o no se admite.`);
     } catch (e) {

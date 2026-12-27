@@ -352,6 +352,7 @@ $("menu").addEventListener("click", () => {
       fila("ImageTexture", "Imágenes", () => { cerrar(); recursos.abrir("Texture2D"); }),
       fila("AudioStreamPlayer", "Sonidos", () => { cerrar(); recursos.abrir("AudioStream"); }),
       fila("MeshInstance3D", "Modelos 3D", () => { cerrar(); recursos.abrir("PackedScene"); }),
+      fila("TileSet", "Casillas", () => { cerrar(); recursos.abrir("TileSet"); }, "Para pintar niveles 2D"),
       fila("InputEventAction", "Acciones", () => { cerrar(); abrirAcciones(archivos, guardarProyecto); }, "Lo que pulsan los botones de la pantalla"),
       fila("Save", "Copia en GitHub", () => { cerrar(); abrirCopia(archivos, sustituirProyecto); }),
       fila("GPUParticles2D", "Test de memoria", () => { cerrar(); testDeMemoria(); }),
@@ -460,7 +461,7 @@ async function empezar() {
     mostrarVista("vista");
     vista.verAnimaciones(jugador);
   });
-  vista = crearVista($("vista-vista"), doc, archivos, animador);
+  vista = crearVista($("vista-vista"), doc, archivos, animador, recursos);
   crearVistaEscena(doc, {
     barra: $("escenas"),
     arbol: $("arbol"),

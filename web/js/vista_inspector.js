@@ -2,6 +2,7 @@
 import { enSegundos } from "./animador.js";
 import { accionesDe, DE_GODOT } from "./acciones.js";
 import { MANDAN, sirve } from "./ambiente.js";
+import { ponerCasillas } from "./casillas.js";
 import { crearCampo, unidadDe } from "./campos.js";
 import { hereda, icono } from "./clases.js";
 import * as control from "./control.js";
@@ -137,7 +138,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     };
   };
 
-  /** Una imagen o un sonido del proyecto. */
+  /** Una imagen, un sonido o unas casillas del proyecto. */
   function filaArchivo(objeto, p) {
     const propia = objeto.props[p.nombre]?.ruta;
     const ruta = propia ?? objeto.base?.[p.nombre]?.ruta;
@@ -152,7 +153,8 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       elemento("button", {
         className: "archivo",
         onclick: () => elegirArchivo(p.texto.match(/^\w+/)[0], p.etiqueta, (elegida) => {
-          objeto.props[p.nombre] = { tipo: tipoDe(elegida), ruta: elegida };
+          if (p.texto === "TileSet") ponerCasillas(objeto, elegida);
+          else objeto.props[p.nombre] = { tipo: tipoDe(elegida), ruta: elegida };
           ordenar(objeto);
           doc.cambio();
         }),
@@ -163,7 +165,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
 
   /** Recurso dentro del nodo, como la forma de una colisión. */
   function filaRecurso(objeto, p) {
-    if (/^(Texture2D|AudioStream)\b/.test(p.texto) && !(objeto.props[p.nombre] ?? objeto.base?.[p.nombre])?.props) return filaArchivo(objeto, p);
+    if (/^(Texture2D|AudioStream|TileSet)\b/.test(p.texto) && !(objeto.props[p.nombre] ?? objeto.base?.[p.nombre])?.props) return filaArchivo(objeto, p);
     const actual = objeto.props[p.nombre];
     const creables = recursosPara(p.texto);
     const f = elemento("div", { className: "propiedad ancha" }, elemento("span", { className: "etiqueta", textContent: p.etiqueta }));

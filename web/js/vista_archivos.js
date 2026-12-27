@@ -1,11 +1,14 @@
-// Hojas para ver, añadir, renombrar, borrar y elegir las imágenes, los sonidos y los modelos del proyecto.
+// Hojas para ver, añadir, renombrar, borrar y elegir las imágenes, los sonidos, los modelos y las casillas del proyecto.
 import { borrarArchivo, renombrarArchivo, rutaLibre, usosDe } from "./archivos.js";
+import { anadirFuente, casillasDe, crearCasillas, fuentesDe, ladoDe } from "./casillas.js";
 import { icono } from "./clases.js";
 import { nombreDeScript } from "./escena.js";
 import { abrirHoja, confirmar, elemento, fila } from "./hojas.js";
 import { abrirImagen, comoBlob, convertir, imagenesDe, megas } from "./imagenes.js";
 import { convertirModelos, esModelo, modelosEn } from "./modelos.js";
 import { claseDeSonido, convertirSonido, estaEnBucle, megasDeSonido, ponerBucle, sonidoComoBlob, sonidosEn } from "./sonidos.js";
+import { escribirTres, leerTres } from "./tscn.js";
+import { cortarImagen, resumen } from "./vista_casillas.js";
 import { avisarDeNombre, avisosDeBorrado, pedirRuta } from "./vista_escena.js";
 
 const LADOS = [512, 1024, 2048]; // A lo que se puede reducir una imagen grande.
@@ -25,9 +28,17 @@ function miniatura(archivos, ruta, className = "miniatura") {
   return img;
 }
 
+/** La primera imagen de unas casillas. */
+const imagenDeCasillas = (texto) => texto?.match(/^\[ext_resource type="Texture2D".*? path="res:\/\/([^"]+)"/m)?.[1];
+
 /** Lo que representa a un archivo en una lista: la imagen, o un icono. */
-export const muestra = (archivos, ruta) =>
-  (claseDeSonido(ruta) ? icono("AudioStreamPlayer") : esModelo(ruta) ? icono("MeshInstance3D") : miniatura(archivos, ruta));
+export function muestra(archivos, ruta) {
+  if (ruta.endsWith(".tres")) {
+    const imagen = imagenDeCasillas(archivos[ruta]);
+    return archivos[imagen] ? miniatura(archivos, imagen) : icono("TileSet");
+  }
+  return claseDeSonido(ruta) ? icono("AudioStreamPlayer") : esModelo(ruta) ? icono("MeshInstance3D") : miniatura(archivos, ruta);
+}
 
 /**
  * @param {Record<string, string | Uint8Array>} archivos
@@ -56,6 +67,9 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
 
   const filaDeModelo = (ruta, accion) => elemento("button", { onclick: accion }, muestra(archivos, ruta),
     elemento("span", {}, ruta, elemento("small", { textContent: peso(ruta) })));
+
+  const filaDeCasillas = (ruta, accion) => elemento("button", { onclick: accion }, muestra(archivos, ruta),
+    elemento("span", {}, ruta, elemento("small", { textContent: resumen(archivos[ruta]) })));
 
   const peso = (ruta) => {
     const kb = archivos[ruta].length / 1024;
@@ -164,6 +178,15 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
     return [boton, campo];
   }
 
+  /** Botón que crea unas casillas a partir de una imagen. */
+  const botonCrear = ({ textoAnadir: textContent }, _, alAnadir) => [elemento("button", { textContent, className: "principal", onclick: () =>
+    elegir("Texture2D", "Imagen con las casillas", (imagen) => cortarImagen(archivos, imagen, null, (corte, casillas) => {
+      const ruta = rutaLibre(archivos, imagen.replace(/\.\w+$/, ""), ".tres");
+      archivos[ruta] = crearCasillas(imagen, corte, casillas);
+      guardar();
+      alAnadir([ruta]);
+    })) })];
+
   function crearAviso() {
     const aviso = elemento("p");
     aviso.setAttribute("role", "status");
@@ -181,6 +204,8 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
     // Sin `accept`: el iPhone no conoce los .glb y no dejaría elegirlos.
     PackedScene: { titulo: "Modelos 3D", textoAnadir: "Añadir modelos .glb", vacio: "Este proyecto todavía no tiene modelos.",
       accept: "", anadir: anadirModelos, rutas: modelosEn, fila: filaDeModelo, ver: verModelo },
+    TileSet: { titulo: "Casillas", textoAnadir: "Crear con una imagen", vacio: "Este proyecto todavía no tiene casillas.",
+      botones: botonCrear, rutas: casillasDe, fila: filaDeCasillas, ver: verCasillas },
   };
 
   function abrir(nombre) {
@@ -197,7 +222,7 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
         total.textContent = `Todas a la vez ocuparían ${enMegas(suma)} en el juego. Procura no pasar de 300.`;
       })));
     };
-    abrirHoja(clase.titulo, [...botonAnadir(clase, decir, pintar), aviso, total, lista]);
+    abrirHoja(clase.titulo, [...(clase.botones ?? botonAnadir)(clase, decir, pintar), aviso, total, lista]);
     pintar();
   }
 
@@ -251,6 +276,31 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
     animaciones.textContent = d.animaciones.length ? `Animaciones, en su nodo AnimationPlayer: ${d.animaciones.join(", ")}.` : "Sin animaciones.";
   }
 
+  function verCasillas(ruta, alCambiar) {
+    let recurso;
+    try {
+      recurso = leerTres(archivos[ruta]);
+    } catch (e) {
+      const cerrar = abrirHoja(ruta, [elemento("p", { textContent: `La app no sabe leerlas: ${e.message}. Se conservan como están.` }),
+        ...acciones(ruta, () => cerrar(), alCambiar)]);
+      return;
+    }
+    const otra = fila("Add", "Añadir otra imagen", () => {
+      cerrar();
+      elegir("Texture2D", "Imagen con más casillas", (imagen) => cortarImagen(archivos, imagen, ladoDe(recurso), (corte, casillas) => {
+        anadirFuente(recurso, imagen, corte, casillas);
+        archivos[ruta] = escribirTres(recurso);
+        guardar();
+        alCambiar();
+      }));
+    }, "Se podrá pintar con las dos en el mismo nivel");
+    const cerrar = abrirHoja(ruta, [elemento("p", { textContent: `${resumen(archivos[ruta])} píxeles.` }),
+      elemento("div", { className: "lista" }, ...fuentesDe(recurso).map((f) =>
+        elemento("button", { onclick: () => verImagen(f.ruta, () => { cerrar(); alCambiar(); }) }, muestra(archivos, f.ruta),
+          elemento("span", {}, f.ruta, elemento("small", { textContent: `${f.casillas.length} casillas` })))), otra),
+      ...acciones(ruta, () => cerrar(), alCambiar)]);
+  }
+
   /** Lo que se puede hacer con cualquier archivo. */
   function acciones(ruta, cerrar, alCambiar) {
     return [elemento("p", {}, "En un script: ", elemento("code", { textContent: `load("res://${ruta}")` })),
@@ -283,7 +333,7 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
     const lista = elemento("div", { className: "lista" });
     const [aviso, decir] = crearAviso();
     const pintar = () => lista.replaceChildren(...clase.rutas(archivos).map((ruta) => clase.fila(ruta, () => poner(ruta))));
-    const cerrar = abrirHoja(titulo, [lista, aviso, ...botonAnadir(clase, decir, (nuevas) => {
+    const cerrar = abrirHoja(titulo, [lista, aviso, ...(clase.botones ?? botonAnadir)(clase, decir, (nuevas) => {
       if (nuevas.length === 1) poner(nuevas[0]);
       else pintar();
     })]);
@@ -328,5 +378,9 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
     pintar();
   }
 
-  return { abrir, elegir, elegirImagenes, verModelo: (ruta) => verModelo(ruta, () => {}) };
+  return {
+    abrir, elegir, elegirImagenes,
+    ver: (nombre, ruta, alCambiar) => CLASES[nombre].ver(ruta, alCambiar),
+    verModelo: (ruta) => verModelo(ruta, () => {}),
+  };
 }

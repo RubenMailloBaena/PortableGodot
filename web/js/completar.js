@@ -323,7 +323,8 @@ export function crearAyudante(archivos, ruta) {
   function llamada(nombre, datos, ambito) {
     const texto = datos.match(/^["']res:\/\/(.*)["']$/)?.[1];
     if (/^(pre)?load$/.test(nombre)) {
-      const tipo = !texto ? "Resource" : /\.tscn$/.test(texto) ? `escena:${texto}` : /\.gd$/.test(texto) ? `=res:${texto}` : tipoDeArchivo(texto) ?? "Resource";
+      const tipo = !texto ? "Resource" : /\.tscn$/.test(texto) ? `escena:${texto}` : /\.gd$/.test(texto) ? `=res:${texto}`
+        : /\.tres$/.test(texto) ? archivos[texto]?.match(/^\[gd_resource type="(\w+)"/)?.[1] ?? "Resource" : tipoDeArchivo(texto) ?? "Resource";
       return { tipo, miembro: null };
     }
     if (/^get_node/.test(nombre) && /^["']/.test(datos)) return { tipo: porRuta(datos.slice(1, -1), ambito), miembro: null };
@@ -443,7 +444,7 @@ export function crearAyudante(archivos, ruta) {
     let m;
     if ((m = linea.match(/(?:\$|\b(?:get_node|get_node_or_null|has_node)\()"([^"]*)$/))) return { prefijo: m[1], lista: nodos(true) };
     if ((m = linea.match(/\b(?:preload|load|change_scene_to_file)\("([^"]*)$/))) {
-      const rutas = Object.keys(archivos).filter((r) => /\.(tscn|gd)$/.test(r) || tipoDeArchivo(r));
+      const rutas = Object.keys(archivos).filter((r) => /\.(tscn|gd|tres)$/.test(r) || tipoDeArchivo(r));
       return { prefijo: m[1], lista: enTexto(rutas.map((r) => `res://${r}`)) };
     }
     if ((m = linea.match(/\b(?:is_action\w*|get_action_\w+|action_\w+|get_axis|get_vector)\((?:[^()]*,\s*)?&?"([^"]*)$/))) {

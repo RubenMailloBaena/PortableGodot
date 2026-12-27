@@ -357,9 +357,10 @@ export function avisarDeNombre(guiones, antes, ahora) {
 
 /** Lo que hay que saber antes de borrar un archivo. */
 export function avisosDeBorrado(archivos, ruta) {
-  const { escenas, guiones } = proyecto.usosDe(archivos, ruta);
+  const { escenas, casillas, guiones } = proyecto.usosDe(archivos, ruta);
+  const usan = [...escenas, ...casillas];
   return [
-    escenas.length && `Está en uso y se quitará de: ${escenas.join(", ")}.`,
+    usan.length && `Está en uso y se quitará de: ${usan.join(", ")}.`,
     guiones.length && `Estos scripts lo nombran y pueden fallar: ${guiones.join(", ")}.`,
     "No se puede deshacer.",
   ].filter(Boolean);

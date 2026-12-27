@@ -12,10 +12,13 @@ var pantalla = Vector2(
     ProjectSettings.get_setting("display/window/size/viewport_height"))
 var cuadricula = 0 # Separación en píxeles del juego, o 0 si está desactivada.
 var encuadre = Transform2D() # De la escena a píxeles del canvas.
+var con_rejilla = false # Se está pintando un tilemap.
+var trazado = {} # Lo que se pinta con el dedo puesto.
 
 
 func publicas():
-    return ["cargar", "encuadrar", "tocar", "elegir", "tirador", "empezar", "arrastrar", "cancelar"]
+    return ["cargar", "encuadrar", "tocar", "elegir", "tirador", "empezar", "arrastrar", "cancelar",
+        "rejilla", "trazo", "trazar", "dejar", "borrar_trazo"]
 
 
 func iniciar(capa):
@@ -55,6 +58,9 @@ func tocar(a):
         var r = medida(n)
         var local = t.affine_inverse() * toque
         var dentro = r != null and r.has_point(local)
+        if n is TileMapLayer and r != null: # Entre sus casillas se ve lo que hay detrás.
+            if n.get_cell_source_id(n.local_to_map(local)) == -1:
+                continue
         var cerca = local.clamp(r.position, r.end) if r != null else Vector2.ZERO
         if not dentro and (t * cerca).distance_to(toque) > a[2]:
             continue
@@ -142,6 +148,130 @@ func cancelar(_a):
     for clave in arrastre.forma:
         elegido.shape.set(clave, arrastre.forma[clave])
     lienzo.queue_redraw()
+
+
+# ---------- Pintar un tilemap ----------
+
+# [si se está pintando] → [lado de una casilla en píxeles del canvas, centro de lo pintado o null]
+func rejilla(a):
+    con_rejilla = a[0]
+    trazado = {}
+    lienzo.queue_redraw()
+    if not con_rejilla or not elegido is TileMapLayer or not elegido.tile_set:
+        return
+    var t = encuadre * a_escena(elegido)
+    var r = medida(elegido)
+    var centro = t * r.get_center() if r != null else Vector2.ZERO
+    responder([minf(t.x.length() * elegido.tile_set.tile_size.x, t.y.length() * elegido.tile_set.tile_size.y),
+        [centro.x, centro.y] if r != null else null])
+
+
+func casilla_en(x, y):
+    return elegido.local_to_map((encuadre * a_escena(elegido)).affine_inverse() * Vector2(x, y))
+
+
+# [herramienta, x, y, fuente (-1 borra), columna, fila]
+func trazo(a):
+    var c = casilla_en(a[1], a[2])
+    trazado = {"que": a[0], "antes": elegido.tile_map_data, "desde": c, "hasta": c, "fuente": int(a[3]), "casilla": Vector2i(a[4], a[5])}
+    if trazado.que == "pincel":
+        poner(c)
+    lienzo.queue_redraw()
+
+
+# [x, y]
+func trazar(a):
+    if not trazado:
+        return
+    var c = casilla_en(a[0], a[1])
+    if trazado.que == "pincel":
+        for p in Geometry2D.bresenham_line(trazado.hasta, c): # El dedo puede saltarse casillas.
+            poner(p)
+    trazado.hasta = c.clamp(trazado.desde - Vector2i(200, 200), trazado.desde + Vector2i(200, 200)) if trazado.que == "rectangulo" else c
+    lienzo.queue_redraw()
+
+
+# → {datos: lo pintado, en base64} o, si no ha cambiado nada, {motivo}
+func dejar(_a):
+    var motivo = null
+    if trazado and trazado.que == "rectangulo":
+        var r = rectangulo()
+        for x in range(r.position.x, r.end.x):
+            for y in range(r.position.y, r.end.y):
+                poner(Vector2i(x, y))
+    elif trazado and trazado.que == "rellenar":
+        motivo = rellenar(trazado.hasta)
+    elegido.update_internals() # Si no, las casillas recién borradas aún están en los datos, vacías.
+    var datos = elegido.tile_map_data
+    if not trazado or datos == trazado.antes:
+        responder({"motivo": motivo})
+    else:
+        responder({"datos": Marshalls.raw_to_base64(datos) if elegido.get_used_rect().has_area() else ""})
+    trazado = {}
+    lienzo.queue_redraw()
+
+
+func borrar_trazo(_a):
+    if trazado:
+        elegido.tile_map_data = trazado.antes
+    trazado = {}
+    lienzo.queue_redraw()
+
+
+func poner(c):
+    if trazado.fuente == -1:
+        elegido.erase_cell(c)
+    else:
+        elegido.set_cell(c, trazado.fuente, trazado.casilla)
+
+
+func rectangulo():
+    var esquina = trazado.desde.min(trazado.hasta)
+    return Rect2i(esquina, trazado.desde.max(trazado.hasta) - esquina + Vector2i.ONE)
+
+
+func que_hay(c):
+    return [elegido.get_cell_source_id(c), elegido.get_cell_atlas_coords(c), elegido.get_cell_alternative_tile(c)]
+
+
+# Cambia la casilla tocada y todas las que son iguales y están pegadas. Un hueco, solo si está entre lo ya pintado.
+func rellenar(desde):
+    var era = que_hay(desde)
+    var limites = elegido.get_used_rect()
+    if era[0] == -1 and not limites.has_point(desde):
+        return null if trazado.fuente == -1 else "Rellena los huecos que quedan entre lo ya pintado"
+    if era == ([-1, Vector2i(-1, -1), -1] if trazado.fuente == -1 else [trazado.fuente, trazado.casilla, 0]):
+        return null
+    var faltan = [desde]
+    while faltan:
+        var c = faltan.pop_back()
+        if not limites.has_point(c) or que_hay(c) != era:
+            continue
+        poner(c)
+        for lado in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+            faltan.append(c + lado)
+    return null
+
+
+func dibujar_rejilla(p):
+    var t = a_escena(elegido)
+    var lado = Vector2(elegido.tile_set.tile_size)
+    lienzo.draw_set_transform_matrix(t)
+    var grosor = p / t.x.length() if t.x.length() else p
+    if elegido.tile_set.tile_shape == TileSet.TILE_SHAPE_SQUARE and lado.x * t.x.length() > 6 * p:
+        var zona = (encuadre * t).affine_inverse() * Rect2(Vector2.ZERO, DisplayServer.window_get_size())
+        var color = Color(1, 1, 1, 0.16)
+        for x in range(floori(zona.position.x / lado.x), ceili(zona.end.x / lado.x) + 1):
+            lienzo.draw_line(Vector2(x * lado.x, zona.position.y), Vector2(x * lado.x, zona.end.y), color, grosor)
+        for y in range(floori(zona.position.y / lado.y), ceili(zona.end.y / lado.y) + 1):
+            lienzo.draw_line(Vector2(zona.position.x, y * lado.y), Vector2(zona.end.x, y * lado.y), color, grosor)
+    if trazado and trazado.que == "rectangulo":
+        var r = Rect2(rectangulo())
+        r = Rect2(r.position * lado, r.size * lado)
+        var color = ROJO if trazado.fuente == -1 else NARANJA
+        lienzo.draw_rect(r, Color(color, 0.35))
+        lienzo.draw_rect(r, color, false, 2 * grosor)
+    lienzo.draw_set_transform_matrix(Transform2D())
 
 
 # ---------- Herramientas ----------
@@ -341,6 +471,8 @@ func preparar(n):
         n.autoplay = "" # La escena se ve como está guardada.
     elif n is AnimatedSprite2D:
         n.autoplay = "" # Como en el editor: se ve el fotograma elegido, quieto.
+    elif n is TileMapLayer:
+        n.collision_visibility_mode = TileMapLayer.DEBUG_VISIBILITY_MODE_FORCE_HIDE # Taparían el dibujo.
     for hijo in n.get_children():
         preparar(hijo)
 
@@ -359,6 +491,10 @@ func medida(n):
         r = Rect2(Vector2.ZERO, n.size)
     elif n is CollisionShape2D and n.shape:
         r = n.shape.get_rect()
+    elif n is TileMapLayer and n.tile_set and n.get_used_rect().has_area():
+        var usado = n.get_used_rect()
+        var lado = Vector2(n.tile_set.tile_size)
+        r = Rect2(n.map_to_local(usado.position) - lado / 2, Vector2(usado.size) * lado)
     elif n is Sprite2D and n.texture:
         r = n.get_rect()
     elif n is AnimatedSprite2D:
@@ -441,7 +577,9 @@ func dibujar():
     for n in dibujables():
         if n != escena and propio(n) == n and n.is_visible_in_tree() and medida(n) == null:
             cruz(a_escena(n).origin, 5 * p, Color(1, 1, 1, 0.6), p)
-    if elegido is CanvasItem and elegido != escena:
+    if con_rejilla and elegido is TileMapLayer and elegido.tile_set:
+        dibujar_rejilla(p)
+    elif elegido is CanvasItem and elegido != escena:
         var t = a_escena(elegido)
         contorno(elegido, 2 * p)
         if elegido.scene_file_path: # Una copia: se marca todo lo que lleva dentro.

@@ -76,6 +76,13 @@ export function crearVista2D(vista) {
     encuadrar();
   }
 
+  /** Amplía la vista y, si nadie la ha movido, la centra en ese punto. */
+  function acercar(factor, punto) {
+    const centro = { x: lienzo.clientWidth / 2, y: lienzo.clientHeight / 2 };
+    const desde = encajado && punto ? { x: punto[0], y: punto[1] } : centro;
+    pinza({ ...desde, separacion: 1 }, { ...centro, separacion: factor });
+  }
+
   // ---------- Arrastres ----------
 
   function guardar(nodo, cambios) {
@@ -94,7 +101,7 @@ export function crearVista2D(vista) {
   }
 
   return {
-    porQueNo, describir, guardar, desplazar, pinza,
+    porQueNo, describir, guardar, desplazar, pinza, acercar,
     alAbrir() {
       if (!encuadre) encajar();
       encuadrar();

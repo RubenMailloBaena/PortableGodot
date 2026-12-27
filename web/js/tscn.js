@@ -13,6 +13,9 @@
 // Un nodo que es una copia de otra escena, o de un modelo .glb, lleva además { instancia, base, guion }: la ruta
 // de esa escena y las propiedades y el script que toma de ella. Su tipo también sale de allí.
 //
+// Un recurso que está en su propio archivo de texto (.tres), como unas casillas, también es { tipo, ruta }. Se lee y se
+// escribe aparte, con leerTres y escribirTres.
+//
 // Las señales conectadas de un nodo van en `conexiones`: { senal, hacia: nodo, metodo, otros }. Apuntan al
 // nodo y no a su ruta, así que lo siguen si cambia de nombre o de sitio. Si se quita, no se escriben.
 //
@@ -84,16 +87,20 @@ function secciones(texto) {
   }
 }
 
-/** @param {(ruta: string) => {tipo: string, base: object, guion: string | null}} original
- *    lo que una copia toma de su escena (ver js/archivos.js) */
-export function leerTscn(texto, original) {
+/** Los recursos en archivos de texto que puede usar una escena. */
+const EN_TRES = ["TileSet"];
+
+/** Los recursos de un archivo, según se van leyendo: los de fuera y los propios. */
+function crearLector() {
   const recursos = {}; // id → ruta sin "res://"
+  const tipos = {}; // id → tipo que dice el archivo
   const propios = {}; // id → { tipo, props }
   // Godot escribe cada recurso antes de usarlo, así que ya está leído.
   const recurso = (texto) => {
     const [, clase, id] = texto.match(/^(Ext|Sub)Resource\("(.+)"\)$/) ?? [];
     if (clase === "Sub") return propios[id];
     const archivo = recursos[id];
+    if (archivo?.endsWith(".tres") && EN_TRES.includes(tipos[id])) return { tipo: tipos[id], ruta: archivo };
     return archivo && esBinario(archivo) ? { tipo: tipoDe(archivo), ruta: archivo } : undefined;
   };
   const enlazar = (props, tipo) => {
@@ -108,6 +115,25 @@ export function leerTscn(texto, original) {
     }
     return props;
   };
+  /** Anota la sección si es un recurso. Devuelve si lo era. */
+  const anotar = ({ tipo, atributos, props }) => {
+    if (tipo === "ext_resource") {
+      const id = sinComillas(atributos.id);
+      recursos[id] = sinComillas(atributos.path).replace("res://", "");
+      tipos[id] = sinComillas(atributos.type);
+    } else if (tipo === "sub_resource") {
+      const clase = sinComillas(atributos.type);
+      propios[sinComillas(atributos.id)] = { tipo: clase, props: enlazar(props, clase) };
+    } else return false;
+    return true;
+  };
+  return { recursos, enlazar, anotar };
+}
+
+/** @param {(ruta: string) => {tipo: string, base: object, guion: string | null}} original
+ *    lo que una copia toma de su escena (ver js/archivos.js) */
+export function leerTscn(texto, original) {
+  const { recursos, enlazar, anotar } = crearLector();
   let raiz = null;
   const buscar = (ruta) => (ruta === "." ? raiz : ruta.split("/").reduce((n, nombre) => {
     const hijo = n?.hijos.find((h) => h.nombre === nombre);
@@ -115,14 +141,11 @@ export function leerTscn(texto, original) {
     return hijo;
   }, raiz));
   let uid;
-  for (const { tipo, atributos, props } of secciones(texto)) {
+  for (const seccion of secciones(texto)) {
+    const { tipo, atributos, props } = seccion;
+    if (anotar(seccion)) continue;
     if (tipo === "gd_scene") {
       uid = atributos.uid;
-    } else if (tipo === "ext_resource") {
-      recursos[sinComillas(atributos.id)] = sinComillas(atributos.path).replace("res://", "");
-    } else if (tipo === "sub_resource") {
-      const clase = sinComillas(atributos.type);
-      propios[sinComillas(atributos.id)] = { tipo: clase, props: enlazar(props, clase) };
     } else if (tipo === "node") {
       const { script, ...resto } = props;
       const externo = (valor) => recursos[valor?.match(/^ExtResource\("(.+)"\)$/)?.[1]];
@@ -173,8 +196,22 @@ export function leerTscn(texto, original) {
   return raiz;
 }
 
-/** @param {string} carpeta dónde están las demás escenas y los scripts */
-export function escribirTscn(raiz, carpeta = "res://") {
+/** Lee un recurso de un archivo .tres: { tipo, props, uid }. */
+export function leerTres(texto) {
+  const { enlazar, anotar } = crearLector();
+  const recurso = { props: {} };
+  for (const seccion of secciones(texto)) {
+    if (anotar(seccion)) continue;
+    if (seccion.tipo === "gd_resource") Object.assign(recurso, { tipo: sinComillas(seccion.atributos.type), uid: seccion.atributos.uid });
+    else if (seccion.tipo === "resource") recurso.props = enlazar(seccion.props, recurso.tipo);
+    else throw new Error(`tiene una sección que aún no se admite (${seccion.tipo})`);
+  }
+  if (!recurso.tipo) throw new Error("Recurso .tres no válido");
+  return recurso;
+}
+
+/** Los recursos que hacen falta para escribir un archivo, según se van usando. */
+function crearEscritor(carpeta) {
   const externos = []; // Líneas [ext_resource], sin su id.
   const externo = (tipo, ruta, donde = carpeta) => {
     const linea = `[ext_resource type="${tipo}" path=${comillas(donde + ruta)}`;
@@ -183,11 +220,9 @@ export function escribirTscn(raiz, carpeta = "res://") {
   };
   const propios = new Map(); // recurso → id
   let subrecursos = "";
-  let nodos = "";
-  const rutas = new Map(); // nodo → ruta
   const escribirValor = (valor) => (typeof valor !== "object" ? valor
     : Array.isArray(valor) ? valor.map(escribirValor).join("")
-      : valor.ruta ? externo(valor.tipo, valor.ruta, "res://") // Lo que no es texto no cambia de carpeta.
+      : valor.ruta ? externo(valor.tipo, valor.ruta, esBinario(valor.ruta) ? "res://" : carpeta) // Lo que no es texto no cambia de carpeta.
         : `SubResource("${idDe(valor)}")`);
   const escribirProps = (props) => Object.entries(props).map(([clave, valor]) => `${clave} = ${escribirValor(valor)}\n`).join("");
   const idDe = (recurso) => {
@@ -199,6 +234,27 @@ export function escribirTscn(raiz, carpeta = "res://") {
     }
     return propios.get(recurso);
   };
+  /** Lo que va al principio del archivo. */
+  const cabecera = () => {
+    const recursos = externos.map((linea, i) => `${linea} id="${i + 1}"]\n`).join("");
+    return `${recursos && "\n" + recursos}${subrecursos}`;
+  };
+  return { externo, escribirProps, cabecera };
+}
+
+const conUid = (uid) => (uid ? ` uid=${uid}` : "");
+
+export function escribirTres({ tipo, props, uid }) {
+  const { escribirProps, cabecera } = crearEscritor("res://");
+  const propias = escribirProps(props);
+  return `[gd_resource type=${comillas(tipo)} format=3${conUid(uid)}]\n${cabecera()}\n[resource]\n${propias}`;
+}
+
+/** @param {string} carpeta dónde están las demás escenas, los scripts y los .tres */
+export function escribirTscn(raiz, carpeta = "res://") {
+  const { externo, escribirProps, cabecera } = crearEscritor(carpeta);
+  let nodos = "";
+  const rutas = new Map(); // nodo → ruta
   const visitar = (nodo, padre) => {
     nodos += `\n[node name=${comillas(nodo.nombre)}`;
     if (!nodo.instancia) nodos += ` type=${comillas(nodo.tipo)}`;
@@ -221,6 +277,5 @@ export function escribirTscn(raiz, carpeta = "res://") {
         + Object.entries(otros).map(([clave, valor]) => ` ${clave}=${valor}`).join("") + "]\n";
     }
   }
-  const recursos = externos.map((linea, i) => `${linea} id="${i + 1}"]\n`).join("");
-  return `[gd_scene format=3${raiz.uid ? ` uid=${raiz.uid}` : ""}]\n${recursos && "\n" + recursos}${subrecursos}${nodos}${conexiones && "\n" + conexiones}`;
+  return `[gd_scene format=3${conUid(raiz.uid)}]\n${cabecera()}${nodos}${conexiones && "\n" + conexiones}`;
 }

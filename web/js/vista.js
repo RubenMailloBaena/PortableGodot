@@ -6,13 +6,16 @@ import { enSegundos } from "./animador.js";
 import { abrirEscena, dependencias, pantallaDe } from "./archivos.js";
 import { hereda, icono } from "./clases.js";
 import { elegirQueColocar } from "./colocar.js";
+import { ponerCasillas } from "./casillas.js";
 import { ejecutar } from "./ejecutor.js";
 import { buscarRuta, recorrer, rutaDe } from "./escena.js";
 import { abrirHoja, botonIcono, elemento, fila } from "./hojas.js";
+import { esBinario } from "./recursos.js";
 import { empaquetarVisor } from "./proyecto.js";
 import { escribirTscn } from "./tscn.js";
 import { escribirValor, leerValor, T, tipoDeTexto } from "./valores.js";
 import { crearLineaDeTiempo } from "./vista_animacion.js";
+import { crearPintor } from "./vista_casillas.js";
 import { crearVista2D } from "./vista_2d.js";
 import { crearVista3D } from "./vista_3d.js";
 
@@ -35,13 +38,15 @@ const DE_FORMA = ["size", "radius", "height", "length", "distance", "a", "b"].ma
 /**
  * @param {ReturnType<import("./documento.js").crearDocumento>} doc
  * @param {ReturnType<import("./animador.js").crearAnimador>} animador
+ * @param {ReturnType<import("./vista_archivos.js").crearVistaArchivos>} recursos
  */
-export function crearVista(contenedor, doc, archivos, animador) {
+export function crearVista(contenedor, doc, archivos, animador, recursos) {
   let motor = null; // El iframe, mientras la pestaña está a la vista.
   let lista = false; // Ya se le pueden pedir cosas al visor.
   let cargada = null; // Lo que está dibujando: la escena y las que lleva dentro.
   let cargas = 0;
   let encuadrada = false;
+  let dentro = ""; // Las imágenes y los modelos que lleva el motor abierto.
   let fallos = []; // Imágenes y modelos que no se han podido preparar.
 
   const nombre = elemento("span");
@@ -140,8 +145,16 @@ export function crearVista(contenedor, doc, archivos, animador) {
     } }));
   }
 
+  const pintor = crearPintor({
+    doc, archivos, pedir, enPixeles: (aqui) => enPixeles(aqui),
+    get densidad() { return comun.densidad; },
+    acercar: (factor, punto) => modo.acercar(factor, punto),
+    alPintar: () => doc.cambio(ORIGEN),
+    alCambiar: () => actualizar(),
+  }, recursos);
+
   contenedor.replaceChildren(
-    elemento("div", { className: "cabecera" }, cabecera, centrar, deshacer, rehacer), lienzo, linea.panel, barra);
+    elemento("div", { className: "cabecera" }, cabecera, centrar, deshacer, rehacer), lienzo, linea.panel, pintor.panel, barra, pintor.barra);
 
   /** La que se ha elegido o, si no, la del primer nodo que sea de una de las dos. */
   function vistaDe() {
@@ -176,6 +189,7 @@ export function crearVista(contenedor, doc, archivos, animador) {
     if (mio !== turno) return;
     let fallo = "";
     fallos = [];
+    dentro = binarios();
     const pck = empaquetarVisor(cual, base, guion, pantallaDe(archivos), archivos, (texto) => fallos.push(texto));
     motor = ejecutar(lienzo, pck, (tipo, dato) => {
       if (tipo === "visor") {
@@ -206,12 +220,28 @@ export function crearVista(contenedor, doc, archivos, animador) {
 
   // ---------- Escena ----------
 
+  const binarios = () => Object.keys(archivos).filter(esBinario).sort().join();
+
+  /** Los textos que necesita el visor: la escena, las que lleva dentro y sus casillas. */
+  function textos() {
+    const todos = Object.fromEntries([...dependencias(archivos, doc.ruta, doc.raiz)].map((r) =>
+      [CARPETA + r, escribirTscn(sinScripts(r === doc.ruta ? doc.raiz : abrirEscena(archivos, r)), CARPETA)]));
+    for (const texto of Object.values(todos)) {
+      for (const [, ruta] of texto.matchAll(/^\[ext_resource .*? path="([^"]+\.tres)"/gm)) todos[ruta] ??= archivos[ruta.slice(CARPETA.length)] ?? "";
+    }
+    return JSON.stringify(todos);
+  }
+
   function actualizar(origen) {
     if (contenedor.hidden) return;
     pintarCabecera();
+    if (motor && dentro !== binarios()) { // Se ha añadido una imagen desde aquí.
+      cerrar();
+      abrir();
+      return;
+    }
     if (!lista) return;
-    const texto = JSON.stringify(Object.fromEntries([...dependencias(archivos, doc.ruta, doc.raiz)].map((r) =>
-      [CARPETA + r, escribirTscn(sinScripts(r === doc.ruta ? doc.raiz : abrirEscena(archivos, r)), CARPETA)])));
+    const texto = textos();
     // Lo que se arrastra aquí ya está movido en el visor.
     if (texto !== cargada && origen !== ORIGEN) {
       const carpeta = CARPETA.replace("escena", `escena_${++cargas}`);
@@ -222,14 +252,19 @@ export function crearVista(contenedor, doc, archivos, animador) {
       if (!bien) return;
       modo.alCargar?.();
       if (!encuadrada) modo.alAbrir();
+      const primera = !encuadrada;
       encuadrada = true;
+      if (primera) conZoom = true;
     } else {
       if (!cargada) return; // Sigue sin poder cargarse.
       cargada = texto;
     }
     animar();
     modo.elegir(ruta(doc.elegido));
+    if (modo === vistas["2D"]) pintor.alCargar(conZoom);
+    conZoom = false;
   }
+  let conZoom = false; // Si hay que acercar la vista para poder pintar.
   doc.alCambiar(actualizar);
   animador.alCambiar(() => {
     if (contenedor.hidden) return;
@@ -302,16 +337,43 @@ export function crearVista(contenedor, doc, archivos, animador) {
 
   function pintarCabecera() {
     const nodo = doc.elegido;
+    if (modo !== vistas["2D"] || animador.jugador) pintor.cerrar();
+    pintor.actualizar();
+    barra.hidden = pintor.activo;
     nombre.replaceChildren(nodo.nombre, detalle);
     cabecera.replaceChildren(icono(nodo.tipo), nombre);
     detalle.textContent = nodo === doc.raiz ? "Toca un nodo para elegirlo" :
-      modo.porQueNo(nodo) ?? (animador.jugador ? "Muévelo para poner una clave" : modo.describir(nodo));
+      pintor.activo ? pintor.nota : modo.porQueNo(nodo) ?? (animador.jugador ? "Muévelo para poner una clave" : modo.describir(nodo));
     deshacer.disabled = !doc.puedeDeshacer;
     rehacer.disabled = !doc.puedeRehacer;
     pintarMontaje();
   }
 
-  // ---------- Montar niveles, en 3D ----------
+  // ---------- Montar niveles ----------
+
+  // En 2D, con un TileMapLayer elegido: se pinta con el dedo (ver vista_casillas.js).
+  const bPintar = elemento("button", { onclick: () => {
+    if (pintor.activo) {
+      pintor.cerrar();
+      nota.textContent = "";
+      return actualizar();
+    }
+    const pintar = () => {
+      pintor.abrir();
+      conZoom = true;
+      actualizar();
+    };
+    if (doc.elegido.props.tile_set ?? doc.elegido.base?.tile_set) return pintar();
+    const nodo = doc.elegido;
+    recursos.elegir("TileSet", "¿Con qué casillas?", (elegida) => {
+      ponerCasillas(nodo, elegida);
+      pintor.abrir();
+      conZoom = true;
+      doc.cambio();
+    });
+  } }, icono("Paint"), "Pintar");
+
+  // En 3D.
 
   let colocando = null; // { nombre, poner, escena } mientras se coloca algo con cada toque.
   const bApoyar = elemento("button", { onclick: apoyar }, icono("MoveDown"), "Apoyar");
@@ -323,11 +385,16 @@ export function crearVista(contenedor, doc, archivos, animador) {
       pintarMontaje();
     });
   } }, icono("Add"), "Colocar");
-  montaje.append(bApoyar, bColocar);
+  montaje.append(bPintar, bApoyar, bColocar);
 
   function pintarMontaje() {
     if (colocando && (colocando.escena !== doc.ruta || animador.jugador)) return terminar();
-    montaje.hidden = modo !== vistas["3D"] || Boolean(animador.jugador);
+    const en3D = modo === vistas["3D"];
+    montaje.hidden = Boolean(animador.jugador);
+    bApoyar.hidden = bColocar.hidden = !en3D;
+    bPintar.hidden = en3D || doc.elegido.tipo !== "TileMapLayer";
+    bPintar.lastChild.data = pintor.activo ? "Terminar" : "Pintar";
+    bPintar.setAttribute("aria-pressed", pintor.activo);
     bApoyar.disabled = doc.elegido === doc.raiz || !hereda(doc.elegido.tipo, "Node3D");
     bColocar.lastChild.data = colocando ? "Terminar" : "Colocar";
     bColocar.setAttribute("aria-pressed", Boolean(colocando));
@@ -403,8 +470,17 @@ export function crearVista(contenedor, doc, archivos, animador) {
     detalle.textContent = gesto.cambios.texto;
   }
 
+  /** Empieza a pintar. Devuelve si se puede. */
+  function pintar(aqui) {
+    const motivo = pintor.empezar(aqui);
+    nota.textContent = motivo ?? "";
+    return !motivo;
+  }
+  const dejarDePintar = () => { nota.textContent = pintor.soltar() ?? ""; };
+
   /** Deja el nodo donde estaba. */
   function cancelar() {
+    if (gesto?.tipo === "pintar") pintor.cancelar();
     if (gesto?.tipo !== "arrastre") return;
     pedir("cancelar");
     pintarCabecera();
@@ -439,7 +515,7 @@ export function crearVista(contenedor, doc, archivos, animador) {
     dedos.set(e.pointerId, lugar(e));
     if (dedos.size === 1) {
       const desde = lugar(e);
-      gesto = { tipo: "toque", desde, tirador: modo.tirador(enPixeles(desde), MARGEN_TOQUE * comun.densidad) };
+      gesto = { tipo: "toque", desde, tirador: pintor.activo ? null : modo.tirador(enPixeles(desde), MARGEN_TOQUE * comun.densidad) };
     } else if (dedos.size === 2) {
       ultimoToque = null;
       cancelar(); // El segundo dedo convierte el arrastre en una pinza.
@@ -454,8 +530,10 @@ export function crearVista(contenedor, doc, archivos, animador) {
     if (gesto.tipo === "toque" && Math.hypot(aqui.x - gesto.desde.x, aqui.y - gesto.desde.y) > UMBRAL) {
       // Se cuenta desde aquí, para que no dé un salto del tamaño del umbral.
       ultimoToque = null;
-      const que = modo.queArrastra(gesto.tirador);
-      if (que) {
+      const que = pintor.activo ? null : modo.queArrastra(gesto.tirador);
+      if (pintor.activo) {
+        gesto = { tipo: pintar(gesto.desde) ? "pintar" : "nada" };
+      } else if (que) {
         linea.parar();
         const antes = animador.jugador && posturaDe(doc.elegido);
         pedir("empezar", que, ...enPixeles(aqui));
@@ -464,7 +542,9 @@ export function crearVista(contenedor, doc, archivos, animador) {
         gesto = { tipo: "desplazar", ...aqui };
       }
     }
-    if (gesto.tipo === "arrastre") {
+    if (gesto.tipo === "pintar") {
+      pintor.seguir(aqui);
+    } else if (gesto.tipo === "arrastre") {
       arrastrar(aqui);
     } else if (gesto.tipo === "desplazar") {
       modo.desplazar(aqui.x - gesto.x, aqui.y - gesto.y);
@@ -480,7 +560,10 @@ export function crearVista(contenedor, doc, archivos, animador) {
     if (!dedos.delete(e.pointerId) || !gesto) return;
     if (e.type === "pointercancel") cancelar();
     else if (gesto.tipo === "arrastre" && gesto.cambios) soltar();
-    else if (gesto.tipo === "toque") (colocando ? colocar : tocar)(gesto.desde);
+    else if (gesto.tipo === "pintar") dejarDePintar();
+    else if (gesto.tipo === "toque" && pintor.activo) {
+      if (pintar(gesto.desde)) dejarDePintar();
+    } else if (gesto.tipo === "toque") (colocando ? colocar : tocar)(gesto.desde);
     // Hasta que no se levanten todos los dedos no empieza otro gesto.
     gesto = dedos.size ? { tipo: "nada" } : null;
   }
