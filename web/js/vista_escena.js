@@ -46,9 +46,10 @@ const sinTildes = (t) => t.normalize("NFD").replace(/\p{M}/gu, "");
  *   guardar: () => void,
  *   abrirScript: (ruta: string) => void,
  *   verModelo: (ruta: string) => void,
+ *   plegados: { leer: () => Record<string, string[][]>, guardar: () => void },
  * }} opciones
  */
-export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guardar, abrirScript, verModelo }) {
+export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guardar, abrirScript, verModelo, plegados }) {
   // ---------- Escenas del proyecto ----------
 
   const selector = elemento("select", { onchange: () => doc.abrir(selector.value) });
@@ -99,6 +100,12 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     const { guiones } = proyecto.usosDe(archivos, antes);
     proyecto.renombrarArchivo(archivos, antes, ruta);
     guardar();
+    const guardados = plegados.leer();
+    if (antes in guardados) {
+      guardados[ruta] = guardados[antes];
+      delete guardados[antes];
+      plegados.guardar();
+    }
     doc.reabrir(ruta);
     avisarDeNombre(guiones, antes, ruta);
   }
@@ -244,6 +251,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       cerrar();
       if (error) return abrirHoja("No se puede abrir", [elemento("p", { textContent: `${nodo.instancia}: ${error}.` })]);
       porDentro.abrir(raiz, nodo, datos.arbol);
+      cerrados.delete(nodo);
     }
     doc.cambio();
   }
@@ -341,6 +349,43 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     lista.append(...otros.map((s) => fila("Script", s, () => asignar(s))));
   }
 
+  // ---------- Plegar ----------
+  // No cambia la escena: es solo cómo se ve aquí. Se guarda aparte, de cada escena, con las rutas de los nodos.
+
+  const cerrados = new WeakSet(); // Los nodos plegados. Así lo siguen estando al renombrarlos o moverlos.
+  let vista = null; // La raíz que se dibujó la última vez: al deshacer o cambiar de escena, los nodos son otros.
+
+  function plegar(nodo) {
+    if (!cerrados.delete(nodo)) cerrados.add(nodo);
+    // Lo elegido siempre está a la vista: como en Godot, pasa a ser el que se pliega.
+    if (cerrados.has(nodo) && escena.contiene(nodo, doc.elegido)) doc.elegir(nodo);
+    else pintar(false);
+  }
+
+  /** Pone al día qué está plegado, y lo guarda si ha cambiado. */
+  function repasarPlegados() {
+    const { raiz, ruta, elegido } = doc;
+    const guardados = plegados.leer();
+    if (raiz !== vista) {
+      for (const r of guardados[ruta] ?? []) {
+        const nodo = escena.buscarRuta(raiz, r);
+        if (nodo) cerrados.add(nodo);
+      }
+      vista = raiz;
+    }
+    for (let n = escena.padreDe(raiz, elegido); n; n = escena.padreDe(raiz, n)) cerrados.delete(n);
+    const ahora = [...escena.recorrer(raiz)].filter(({ nodo }) => nodo.hijos.length && cerrados.has(nodo)).map(({ nodo }) => escena.rutaDe(raiz, nodo));
+    if (JSON.stringify(ahora) === JSON.stringify(guardados[ruta] ?? [])) return;
+    guardados[ruta] = ahora;
+    for (const r of Object.keys(guardados)) if (!(r in archivos) || !guardados[r].length) delete guardados[r];
+    plegados.guardar();
+  }
+
+  function* aLaVista(nodo, nivel = 0) {
+    yield { nodo, nivel };
+    if (!cerrados.has(nodo)) for (const hijo of nodo.hijos) yield* aLaVista(hijo, nivel + 1);
+  }
+
   // ---------- Dibujo ----------
 
   const boton = (texto, nombreIcono, accion, clase = "") => {
@@ -356,9 +401,11 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   const bDeshacer = boton("Deshacer", "UndoRedo", doc.deshacer);
   const bRehacer = boton("Rehacer", "UndoRedo", doc.rehacer, "rehacer");
 
-  function pintar() {
+  function pintar(irAlElegido = true) {
     pintarEscenas();
-    arbol.replaceChildren(...[...escena.recorrer(doc.raiz)].map(({ nodo, nivel }) => {
+    repasarPlegados();
+    const { scrollTop } = arbol;
+    arbol.replaceChildren(...[...aLaVista(doc.raiz)].map(({ nodo, nivel }) => {
       const nombre = elemento("button", {
         className: "nombre",
         onclick: () => doc.elegir(nodo),
@@ -366,23 +413,32 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       nombre.setAttribute("aria-pressed", nodo === doc.elegido);
       const linea = elemento("div", { className: `nodo${nodo === doc.elegido ? " elegido" : ""}${nodo.dentro ? " dentro" : ""}` }, nombre);
       linea.style.setProperty("--nivel", nivel);
+      if (nodo.hijos.length) {
+        const cerrado = cerrados.has(nodo);
+        const flecha = botonIcono(cerrado ? "GuiTreeArrowRight" : "GuiTreeArrowDown", `${cerrado ? "Desplegar" : "Plegar"} ${nodo.nombre}`, () => plegar(nodo), "plegar");
+        flecha.setAttribute("aria-expanded", !cerrado);
+        linea.prepend(flecha);
+      }
       const abrir = (nombreIcono, ruta, accion) => linea.append(
         botonIcono(nombreIcono, `Abrir ${ruta}`, () => accion(ruta), "abrir"));
       if (nodo.instancia && esModelo(nodo.instancia) && nodo !== doc.raiz) {
-        linea.append(botonIcono(nodo.abierto ? "GuiTreeArrowDown" : "GuiTreeArrowRight", `${nodo.abierto ? "Cerrar" : "Abrir"} ${nodo.nombre} por dentro`, () => porDentroDe(nodo), "abrir"));
+        const dentro = botonIcono("Edit", `${nodo.abierto ? "Cerrar" : "Abrir"} ${nodo.nombre} por dentro`, () => porDentroDe(nodo), "abrir por-dentro");
+        dentro.setAttribute("aria-pressed", Boolean(nodo.abierto));
+        linea.append(dentro);
       }
       if (nodo.instancia) abrir("PackedScene", nodo.instancia, esModelo(nodo.instancia) ? verModelo : doc.abrir);
       if (nodo.script ?? nodo.guion) abrir("Script", nodo.script ?? nodo.guion, abrirScript);
       return linea;
     }));
-    arbol.querySelector(".elegido").scrollIntoView({ block: "nearest" });
+    arbol.scrollTop = scrollTop;
+    if (irAlElegido) arbol.querySelector(".elegido").scrollIntoView({ block: "nearest" });
     for (const b of noEnRaiz) b.disabled = doc.elegido === doc.raiz || porDentro.esFijo(doc.elegido);
     bRenombrar.disabled = porDentro.esFijo(doc.elegido);
     bDeshacer.disabled = !doc.puedeDeshacer;
     bRehacer.disabled = !doc.puedeRehacer;
   }
 
-  doc.alCambiar(pintar);
+  doc.alCambiar(() => pintar());
   pintar();
 }
 

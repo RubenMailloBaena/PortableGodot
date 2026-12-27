@@ -6,6 +6,7 @@
 //   "modelo:…": cada modelo 3D ya convertido (ver modelos.js), y "modelosDe:id": los que usa cada proyecto
 //   "github": la copia (ver vista_copia.js)
 //   "letra" y "letraGuia": el tamaño de la del editor y la de la guía. "cuadriculas": el paso de la de cada vista
+//   "plegados": los nodos plegados en Escena, por proyecto y escena
 //   "memoria" y "prueba3d": el último resultado de cada test
 //   "script": de la primera versión, que solo tenía uno
 

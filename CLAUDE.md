@@ -50,6 +50,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - `js/app.js` coordina la interfaz. `js/documento.js` es la escena abierta (árbol, nodo
   elegido e historial), que comparten las pestañas Escena (`js/vista_escena.js`, sobre las
   operaciones de `js/escena.js`) e Inspector. `js/hojas.js`, los diálogos.
+- Plegar nodos en Escena (`repasarPlegados`, en `js/vista_escena.js`): no toca la escena. Se guarda aparte, en la clave `plegados`, por proyecto y escena. El nodo
+  elegido siempre está a la vista: elegir uno escondido despliega lo que lo contiene. La flecha pliega; abrir un modelo por dentro es el lápiz.
 - `js/archivos.js`: escena principal, usos, renombrar y borrar. Un nodo que es copia de otra
   escena lleva `{ instancia, base, guion }`; lo que no guarda sale de `base` (`heredado`).
 - Copia en GitHub: `js/github.js` habla con la API (un commit por copia; no toca los archivos

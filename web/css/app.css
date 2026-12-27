@@ -87,10 +87,14 @@ main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; 
 .nodo button { background: none; border-radius: 0; font-weight: 400; min-height: 46px; }
 .nodo .nombre {
   display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left;
-  padding: 0 8px 0 calc(12px + var(--nivel) * 20px);
+  padding: 0 8px 0 calc(38px + var(--nivel) * 16px);
 }
+/* La flecha ocupa también la sangría: así es más fácil acertar. */
+.nodo .plegar { flex: none; width: calc(36px + var(--nivel) * 16px); padding: 0 8px 0 0; justify-content: flex-end; }
+.nodo .plegar + .nombre { padding-left: 2px; }
 .nodo .nombre span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nodo .abrir { flex: 0 0 46px; }
+.nodo .por-dentro[aria-pressed="false"] { opacity: .5; }
 .nodo.dentro .nombre { color: var(--tenue); }
 .nodo.elegido { background: var(--elegido); }
 

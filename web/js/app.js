@@ -1,4 +1,4 @@
-import { guardar, guardarProyecto as guardarArchivos, leer } from "./almacen.js";
+import { guardar, guardarProyecto as guardarArchivos, idAbierto, leer } from "./almacen.js";
 import { crearAnimador } from "./animador.js";
 import { borrarArchivo, cruzadas, guionesDe, principalDe, renombrarArchivo, usosDe } from "./archivos.js";
 import { icono } from "./clases.js";
@@ -103,6 +103,7 @@ let proyectos = null; // La lista. Solo uno está abierto.
 let archivos = null; // Ruta → contenido: los archivos .tscn, .gd y .gdshader del proyecto abierto, sus imágenes, sonidos y modelos.
 let abierto = null; // Script o shader que se ve en el editor.
 let doc = null; // La escena abierta.
+let plegados = {}; // Los nodos plegados en Escena: id del proyecto → escena → rutas.
 let guardando = null; // Escritura en curso, si la hay.
 let hayCambios = false;
 let sinGuardar = null; // Por qué no se ha podido guardar lo último.
@@ -524,6 +525,8 @@ async function empezar() {
       acabarDeGuardar, guardar: guardarProyecto, sustituir: sustituirProyecto, sinVista, alCambiar: () => pintarProyecto(),
     });
     editor.ponerLetra(await leer("letra") ?? 16);
+    plegados = await leer("plegados") ?? {};
+    for (const id of Object.keys(plegados)) if (!proyectos.lista.some((p) => p.id === id)) delete plegados[id];
     for (const [clave, informe] of Object.entries(INFORMES)) {
       const ultimo = await leer(clave);
       if (ultimo) escribir(informe(ultimo));
@@ -575,6 +578,8 @@ async function empezar() {
       mostrarVista("script");
     },
     verModelo: recursos.verModelo,
+    // Si no se pudiera guardar, solo se perdería cómo se ve el árbol.
+    plegados: { leer: () => (plegados[idAbierto()] ??= {}), guardar: () => { guardar("plegados", plegados).catch(() => {}); } },
   });
   pintarProyecto();
   abrirScript(codigosDe()[0] ?? null);
