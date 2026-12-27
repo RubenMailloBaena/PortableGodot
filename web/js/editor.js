@@ -112,6 +112,19 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
     caja.scrollTo(0, Math.max(0, linea - 2) * renglon);
   }
 
+  /** Va a un trozo de una línea y lo resalta un momento. No enfoca, para que no salga el teclado. */
+  function resaltar(linea, columna, largo) {
+    irALinea(linea);
+    const inicio = inicioDe(linea) + columna;
+    codigo.setSelectionRange(inicio, inicio);
+    const x = codigo.value.slice(inicioDe(linea), inicio).replace(/\t/g, "    ").length * ancho;
+    const hueco = caja.clientWidth - numeros.offsetWidth;
+    if (x + largo * ancho > hueco - 2 * ancho) caja.scrollLeft = x - hueco / 3;
+    const resalte = elemento("div", { className: "resalte", onanimationend: () => resalte.remove() });
+    resalte.style.cssText = `top: ${MARGEN + linea * renglon}px; left: calc(6px + ${x}px); width: ${largo * ancho}px`;
+    colores.parentElement.append(resalte);
+  }
+
   /** Desplaza lo justo para que se vea el cursor. */
   function verCursor() {
     const antes = codigo.value.slice(0, codigo.selectionEnd);
@@ -480,6 +493,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
       bRehacer.disabled = ahora === historial.length - 1;
     },
     irALinea,
+    resaltar,
     ponerLetra,
     get cursor() { return codigo.selectionEnd; },
     /** Los errores que se están señalando. */

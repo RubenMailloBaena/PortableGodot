@@ -5,13 +5,13 @@ Un juego de Godot es un árbol de **nodos**. Cada nodo hace una cosa: dibujar, c
 ### Las pestañas
 - [Escena] El árbol de nodos: añadir, ordenar, borrar.
 - [Vista] La escena dibujada: elegir y mover con el dedo.
-- [Inspector] Las propiedades y las señales del nodo elegido.
+- [Inspector] Las propiedades, las señales y los grupos del nodo elegido.
 - [Script] El editor de código.
 - [Salida] Los errores y lo que escribe `print`.
 El nodo que eliges en una pestaña es el mismo en las demás.
 ### Siempre a mano
 - [Play] guarda, abre el juego y lo ejecuta. [Stop] vuelve a donde estabas.
-- [GuiTabMenuHl|] Las imágenes, los sonidos, los modelos, las casillas, las acciones, la copia y las ayudas.
+- [GuiTabMenuHl|] Buscar, las imágenes, los sonidos, los modelos, las casillas, las acciones, los Autoload, la copia y las ayudas.
 > Todo se guarda solo, en el móvil, con cada cambio.
 
 ## Play | Tu primer juego en 3D | De cero a algo que se mueve
@@ -298,6 +298,8 @@ Sale solo mientras escribes: toca una sugerencia para ponerla. Conoce tus nodos,
 Pone bloques enteros. Los colores dicen qué son: control (`if`, `for`), funciones, variables y señales, movimiento y acciones.
 ### Errores
 Mientras escribes, Godot revisa el script. La línea mala sale en rojo y el mensaje, encima de las teclas. Toca el mensaje para ir a la línea.
+### Buscar en todos los scripts
+En [GuiTabMenuHl|], [Search|Buscar en los scripts]. Toca un resultado para ir a su línea. Al volver a abrirlo, recuerda lo último que buscaste.
 ### Lo que más se usa
 ```Node
 func _ready():
@@ -309,6 +311,37 @@ func _process(delta):
 func _physics_process(_delta):
     print("60 veces por segundo: aquí va el movimiento")
 ```
+
+## Groups | Grupos | Tratar varios nodos a la vez
+Un grupo es una etiqueta. Sirve para reconocer un nodo, o para encontrar todos los que la llevan, estén donde estén.
+### Poner un grupo
+1. Elige el nodo y ve a [Inspector], apartado **Grupos**.
+2. Marca uno, o toca [Add|Grupo nuevo].
+> Para que lo tengan todas las copias de un enemigo, ponlo en la raíz de su escena. Desde una copia no se puede quitar.
+### Usarlo en un script
+```Node2D
+func _on_area_body_entered(body):
+    if body.is_in_group("enemigos"):
+        print("Es un enemigo")
+
+func contar():
+    print("Quedan ", get_tree().get_nodes_in_group("enemigos").size())
+```
+Al escribir las comillas, salen tus grupos.
+
+## AutoPlay | Autoload | Datos que siguen al cambiar de escena
+Un Autoload es un script o una escena que está siempre cargado: los puntos, las vidas, la música.
+### Crear uno
+1. En [GuiTabMenuHl|], abre [AutoPlay|Autoload] y toca [Add|Añadir].
+2. Crea un script nuevo, o elige uno tuyo que extienda `Node`, o una escena.
+3. Ponle nombre. Con ese nombre lo usarás desde cualquier script.
+### Usarlo
+Con `var total = 0` en el script del Autoload `Puntos`, en cualquier otro:
+- `Puntos.total += 1`
+- `print(Puntos.total)`
+### Orden
+Se cargan de arriba abajo, antes que la escena. Si uno usa a otro al empezar, ponlo después.
+> No lo pongas también en una escena: habría dos, cada uno con sus datos.
 
 ## MemberSignal | Señales | Que un nodo avise a otro
 Una señal es un aviso: «me han pulsado», «algo ha entrado en mi zona».

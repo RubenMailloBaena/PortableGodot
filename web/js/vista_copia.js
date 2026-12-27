@@ -1,6 +1,6 @@
 // Hoja "Copia en GitHub": conectar, guardar y recuperar. Un solo repositorio para todos los proyectos.
 import { guardar as anotar, leer } from "./almacen.js";
-import { prepararRecuperado } from "./archivos.js";
+import { nombraPorUid, prepararRecuperado } from "./archivos.js";
 import * as github from "./github.js";
 import { abrirHoja, confirmar, elemento, fila } from "./hojas.js";
 import { nombreDe } from "./proyecto.js";
@@ -143,8 +143,10 @@ export async function abrirCopia(archivos, proyectos) {
     }))]);
   }
 
-  async function recuperar({ carpeta, archivos: conocidos }, mio) {
-    const { proyecto, problemas } = prepararRecuperado(await github.bajar(cuenta, conocidos));
+  async function recuperar({ carpeta, archivos: conocidos, uids }, mio) {
+    const bajado = await github.bajar(cuenta, conocidos);
+    if (nombraPorUid(bajado["project.godot"])) Object.assign(bajado, await github.bajar(cuenta, uids));
+    const { proyecto, problemas } = prepararRecuperado(bajado);
     if (problemas.length) {
       throw new github.ErrorDeCopia(`No se ha cambiado nada, porque esta app aún no puede abrir: ${problemas.join(" ")}`);
     }

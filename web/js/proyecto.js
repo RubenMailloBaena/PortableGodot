@@ -1,5 +1,6 @@
 // El proyecto: un conjunto de archivos de Godot de verdad, ruta → texto (o bytes, las imágenes y los sonidos).
 // Se guarda así en IndexedDB y así se empaqueta en cada Play.
+import { conAutoload } from "./autoload.js";
 import { crearPck } from "./pck.js";
 import { esBinario, importar } from "./recursos.js";
 import { esAjusteDeSonido } from "./sonidos.js";
@@ -119,14 +120,10 @@ export function cacheDeClases(archivos) {
 }
 
 /** Lo que se añade a un juego para poder pausarlo y ajustarlo. Es un Autoload, y el último, para que los demás sigan en su sitio. */
-function conAjustes(proyecto, guion) {
-  const linea = '_PhoneGodot="*res://.phonegodot/ajustes.gd"';
-  const seccion = /^\[autoload\][^\S\n]*$(?:\n(?!\[).*)*/m;
-  return {
-    "project.godot": seccion.test(proyecto) ? proyecto.replace(seccion, (t) => `${t.trimEnd()}\n${linea}\n`) : `${proyecto}\n[autoload]\n\n${linea}\n`,
-    ".phonegodot/ajustes.gd": guion,
-  };
-}
+const conAjustes = (proyecto, guion) => ({
+  "project.godot": conAutoload(proyecto, "_PhoneGodot", ".phonegodot/ajustes.gd"),
+  ".phonegodot/ajustes.gd": guion,
+});
 
 /** @param {(texto: string) => void} alFallar avisos sobre imágenes y sonidos que no se pueden leer
  *  @param {string} [ajustes] datos/ajustes.gd, si va a poder ajustarse */

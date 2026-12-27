@@ -232,6 +232,8 @@ textarea:focus { outline: 2px solid var(--acento); outline-offset: -2px; }
 .colores div { height: var(--renglon); }
 /* Hasta el borde, por encima del margen. */
 .colores .mal { margin-right: -40px; background: #ff5a4a33; text-decoration: underline wavy #ff6b5e; text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.resalte { position: absolute; height: var(--renglon); border-radius: 3px; background: #ffd24a88; pointer-events: none; animation: apagar 2.5s ease-in forwards; }
+@keyframes apagar { 60% { opacity: 1; } 100% { opacity: 0; } }
 #codigo {
   position: absolute; inset: 0; display: block; width: 100%; height: 100%; margin: 0; padding: 12px 0 0 6px; border-radius: 0;
   overflow: hidden; background: none; outline: none; font: inherit; tab-size: inherit; letter-spacing: inherit;
@@ -372,6 +374,13 @@ dialog p.error { color: var(--error); }
 .lista button span { min-width: 0; overflow-wrap: anywhere; }
 .lista small { display: block; color: var(--tenue); }
 .archivo > svg { flex: none; }
+label.propiedad small { display: block; }
+.explicacion { margin: 0; padding: 10px 12px; color: var(--tenue); overflow-wrap: anywhere; }
+.resumen:empty { display: none; }
+.hallados button { align-items: baseline; min-height: 44px; padding-block: 10px; }
+.hallados small { flex: 0 0 2.2em; text-align: right; }
+.hallados code { flex: 1; min-width: 0; font: 14px/1.4 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.hallados mark { border-radius: 3px; background: #ffd24a66; color: inherit; }
 audio { width: 100%; }
 .casilla { display: flex; align-items: center; gap: 12px; min-height: 48px; }
 .casilla input { flex: none; width: 28px; height: 28px; margin: 0; accent-color: var(--acento); }

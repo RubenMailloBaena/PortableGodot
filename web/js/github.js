@@ -100,10 +100,16 @@ function archivosDe(hojas, carpeta) {
     .map(({ path, sha }) => [carpeta ? path.slice(carpeta.length + 1) : path, sha]).filter(([ruta]) => esDelProyecto(ruta)));
 }
 
-/** Los proyectos que hay en GitHub: [{ carpeta, archivos: { ruta: identificador } }]. */
+/** Los proyectos que hay en GitHub: [{ carpeta, archivos: { ruta: identificador }, uids }]. `uids` son los `.gd.uid`, que hace el
+ *  editor y no son del proyecto. */
 export async function listar(cuenta) {
   const { hojas } = await mirar(cuenta);
-  return carpetasDe(hojas).map((carpeta) => ({ carpeta, archivos: archivosDe(hojas, carpeta) }));
+  return carpetasDe(hojas).map((carpeta) => {
+    const archivos = archivosDe(hojas, carpeta);
+    const uids = Object.fromEntries(hojas.map(({ path, sha }) => [carpeta ? path.slice(carpeta.length + 1) : path, sha, path])
+      .filter(([ruta, , path]) => estaEn(path, carpeta) && ruta.endsWith(".gd.uid") && ruta.slice(0, -4) in archivos).map(([ruta, sha]) => [ruta, sha]));
+    return { carpeta, archivos, uids };
+  });
 }
 
 /** Una carpeta para un proyecto que aún no tiene: la de su nombre si está libre, o si lo que hay ya es él mismo. */

@@ -1,5 +1,6 @@
 // Busca errores en los scripts mientras se escriben. Lo hace el propio Godot: mientras se ve la pestaña Script hay otro
 // motor abierto con datos/revisor.gd, sin pantalla. No ejecuta el juego, solo lee sus scripts.
+import { leerAutoload, sinAutoload } from "./autoload.js";
 import { ejecutar } from "./ejecutor.js";
 import { esImagen } from "./imagenes.js";
 import { escenasDeModelos } from "./modelos.js";
@@ -14,19 +15,6 @@ const TEXTURA = '[gd_resource type="PlaceholderTexture2D" format=3]\n\n[resource
 
 const nada = () => {};
 const esDelProyecto = (ruta) => !esBinario(ruta) && !esAjusteDeSonido(ruta) && ruta !== "project.godot";
-
-/** Separa los Autoload del project.godot, porque el motor los pondría en marcha. */
-function separarAutoload(proyecto) {
-  const globales = {};
-  let dentro = false;
-  const resto = proyecto.split("\n").filter((linea) => {
-    if (/^\[\w+\]/.test(linea)) dentro = linea.startsWith("[autoload]");
-    const [, nombre, ruta] = dentro && linea.match(/^(\w+)="(.*)"$/) || [];
-    if (nombre) globales[nombre] = ruta;
-    return !nombre;
-  }).join("\n");
-  return { globales, resto };
-}
 
 /**
  * @param {Object<string, string|Uint8Array>} archivos
@@ -48,9 +36,10 @@ export function crearRevisor(archivos, alRevisar) {
 
   /** Un proyecto ligero: en lugar de las imágenes, los sonidos y los modelos, unos vacíos del mismo tipo. */
   async function preparar(guion) {
-    const separado = separarAutoload(archivos["project.godot"]);
-    globales = separado.globales;
-    const proyecto = separado.resto.replace(/^run\/main_scene=.*\n/m, "")
+    const todos = leerAutoload(archivos["project.godot"]);
+    globales = Object.fromEntries(todos.map((a) => [a.nombre, `${a.global ? "*" : ""}res://${a.ruta}`]));
+    // Sin ellos, porque el motor los pondría en marcha.
+    const proyecto = todos.reduce((texto, a) => sinAutoload(texto, a.nombre), archivos["project.godot"]).replace(/^run\/main_scene=.*\n/m, "")
       .replace(/^\[application\]\n/m, '$&\nrun/main_scene="res://.godot/revisor.tscn"\n');
     return crearPck({
       "project.godot": `${proyecto}\n[audio]\n\ndriver/driver="Dummy"\n`,

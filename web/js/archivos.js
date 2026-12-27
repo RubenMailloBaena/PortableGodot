@@ -1,7 +1,9 @@
 // Operaciones sobre los archivos del proyecto (ruta → texto, o bytes en imágenes y sonidos) y las relaciones entre ellos.
+import { conRutaNueva, conRutas, leerAutoload } from "./autoload.js";
 import { casillasDe, quitarFuentes } from "./casillas.js";
 import { limpiarNombre, recorrer, quitar } from "./escena.js";
 import { quitarImagen } from "./fotogramas.js";
+import { gruposDe } from "./grupos.js";
 import { esModelo } from "./modelos.js";
 import { esBinario } from "./recursos.js";
 import { esAjusteDeSonido } from "./sonidos.js";
@@ -38,13 +40,14 @@ export function original(archivos, ruta, vistas = []) {
   if (!archivos[ruta]) throw new Error(`Falta ${ruta}`);
   if (vistas.includes(ruta)) throw new Error(`La escena ${ruta} se contiene a sí misma`);
   // Un modelo es una escena que hace Godot al importarlo: un Node3D con el nombre del archivo.
-  if (esModelo(ruta)) return { nombre: limpiarNombre(ruta.replace(/^.*\/|\.\w+$/g, "")), tipo: "Node3D", base: {}, guion: null };
+  if (esModelo(ruta)) return { nombre: limpiarNombre(ruta.replace(/^.*\/|\.\w+$/g, "")), tipo: "Node3D", base: {}, guion: null, grupos: [] };
   const raiz = abrirEscena(archivos, ruta, undefined, vistas);
   return {
     nombre: raiz.nombre,
     tipo: raiz.tipo,
     base: { ...raiz.base, ...raiz.props },
     guion: raiz.script ?? raiz.guion ?? null,
+    grupos: gruposDe(raiz),
   };
 }
 
@@ -59,7 +62,7 @@ export function dependencias(archivos, ruta, raiz = abrirEscena(archivos, ruta),
   return halladas;
 }
 
-/** Quién usa un archivo: escenas y casillas que lo tienen dentro, y scripts que lo nombran. */
+/** Quién usa un archivo: escenas y casillas que lo tienen dentro, scripts que lo nombran y los nombres que tiene como Autoload. */
 export function usosDe(archivos, ruta) {
   const clase = ruta.endsWith(".gd") && archivos[ruta].match(/^class_name\s+(\w+)/m)?.[1];
   const nombra = (texto) => texto.includes(`"res://${ruta}"`) || (clase && new RegExp(`\\b${clase}\\b`).test(texto));
@@ -68,6 +71,7 @@ export function usosDe(archivos, ruta) {
     escenas: escenasDe(archivos).filter(lleva),
     casillas: casillasDe(archivos).filter(lleva),
     guiones: guionesDe(archivos).filter((r) => r !== ruta && nombra(archivos[r])),
+    globales: leerAutoload(archivos[PROYECTO]).filter((a) => a.ruta === ruta).map((a) => a.nombre),
   };
 }
 
@@ -101,6 +105,7 @@ export function borrarArchivo(archivos, ruta) {
     }
     archivos[r] = escribirTscn(raiz);
   }
+  archivos[PROYECTO] = conRutaNueva(archivos[PROYECTO], ruta, null);
   delete archivos[ruta];
   delete archivos[`${ruta}.import`];
 }
@@ -112,6 +117,7 @@ export function renombrarArchivo(archivos, ruta, nueva) {
     archivos[r] = archivos[r].replaceAll(` path="res://${ruta}"`, () => ` path="res://${nueva}"`);
   }
   if (principalDe(archivos) === ruta) ponerPrincipal(archivos, nueva);
+  archivos[PROYECTO] = conRutaNueva(archivos[PROYECTO], ruta, nueva);
   archivos[nueva] = archivos[ruta];
   delete archivos[ruta];
   const ajustes = archivos[`${ruta}.import`];
@@ -127,18 +133,24 @@ export function renombrarArchivo(archivos, ruta, nueva) {
 export const esDelProyecto = (ruta) =>
   ruta === "project.godot" || ((/\.(tscn|gd|tres)$/.test(ruta) || esBinario(ruta) || esAjusteDeSonido(ruta)) && !ruta.split("/").some((p) => p.startsWith(".")));
 
-/** Adapta un proyecto guardado con el editor de Godot y comprueba que se puede abrir.
+/** ¿Hacen falta los `.gd.uid` para saber qué scripts son sus Autoload? */
+export const nombraPorUid = (proyecto) => leerAutoload(proyecto).some((a) => a.ruta.startsWith("uid:"));
+
+/** Adapta un proyecto guardado con el editor de Godot y comprueba que se puede abrir. Puede llevar los `.gd.uid`, que no se quedan.
  *  Devuelve { proyecto, problemas: frases }. */
 export function prepararRecuperado(archivos) {
   const proyecto = Object.fromEntries(Object.entries(archivos).map(([r, t]) =>
     [r, typeof t === "string" ? t.replaceAll("\r\n", "\n") : t]));
   const problemas = [];
-  // El editor nombra la escena principal por su uid.
-  const uid = proyecto[PROYECTO].match(/^run\/main_scene="(uid:.*)"$/m)?.[1];
-  if (uid) {
-    const ruta = escenasDe(proyecto).find((r) => proyecto[r].match(/^\[gd_scene[^\]]*\]/)?.[0].includes(`uid="${uid}"`));
-    if (ruta) proyecto[PROYECTO] = proyecto[PROYECTO].replace(`"${uid}"`, () => `"res://${ruta}"`);
+  // El editor nombra la escena principal y los Autoload por su uid.
+  const porUid = new Map(escenasDe(proyecto).map((r) => [proyecto[r].match(/^\[gd_scene[^\]]*? uid="([^"]*)"/)?.[1], r]));
+  for (const r of rutas(proyecto, ".gd.uid")) {
+    porUid.set(proyecto[r].trim(), r.slice(0, -4));
+    delete proyecto[r];
   }
+  const uid = proyecto[PROYECTO].match(/^run\/main_scene="(uid:.*)"$/m)?.[1];
+  if (porUid.has(uid)) proyecto[PROYECTO] = proyecto[PROYECTO].replace(`"${uid}"`, () => `"res://${porUid.get(uid)}"`);
+  proyecto[PROYECTO] = conRutas(proyecto[PROYECTO], (u) => porUid.get(u));
   if (!proyecto[principalDe(proyecto)]) problemas.push("El proyecto no tiene escena principal.");
   for (const r of [...escenasDe(proyecto), ...casillasDe(proyecto)]) {
     try {

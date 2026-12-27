@@ -18,6 +18,8 @@ import { crearVista } from "./vista.js";
 import { crearAjustes, preguntarAjustes } from "./vista_ajustes.js";
 import { abrirGuia } from "./vista_guia.js";
 import { abrirAcciones } from "./vista_acciones.js";
+import { abrirAutoload } from "./vista_autoload.js";
+import { abrirBuscar } from "./vista_buscar.js";
 import { crearVistaArchivos } from "./vista_archivos.js";
 import { lineaDe } from "./senales.js";
 import { sonidosEn } from "./sonidos.js";
@@ -185,6 +187,11 @@ function abrirFuncion(ruta, funcion) {
   mostrarVista("script");
   editor.irALinea(lineaDe(archivos[ruta], funcion));
 }
+const abrirHallado = ({ ruta, linea, columna, largo }) => {
+  abrirScript(ruta);
+  mostrarVista("script");
+  editor.resaltar(linea, columna, largo);
+};
 $("archivo").addEventListener("change", (e) => abrirScript(e.target.value));
 $("borrar-script").append(icono("Remove"));
 $("borrar-script").addEventListener("click", async () => {
@@ -366,6 +373,12 @@ const preguntar = () => abrirModoIA({
   errores: [...editor.errores.map((e) => `${abierto}, ${e}`), ...panel.errores],
 });
 
+const verAutoload = () => abrirAutoload(archivos, {
+  guardar() { guardarProyecto(); if (abierto) revisor.pedir(abierto); }, // Los scripts que lo nombran dejan de estar mal, o empiezan a estarlo.
+  abrirScript(ruta) { abrirScript(ruta); mostrarVista("script"); },
+  abrirEscena(ruta) { doc.abrir(ruta); mostrarVista("escena"); },
+});
+
 $("menu").addEventListener("click", () => {
   const { titulo, pagina } = queDocumentar();
   const cerrar = abrirHoja("PhoneGodot", [
@@ -374,11 +387,13 @@ $("menu").addEventListener("click", () => {
       fila("Info", "Guía de la app", () => { cerrar(); abrirGuia(); }, "Cómo se usa cada cosa, sin conexión"),
       fila("Help", "Documentación de Godot", () => { cerrar(); abrirDocumentacion(pagina); }, titulo),
       fila("HelpSearch", "Modo IA de Google", () => { cerrar(); preguntar(); }, "Con tu script, tu escena o los errores"),
+      fila("Search", "Buscar en los scripts", () => { cerrar(); abrirBuscar(archivos, abrirHallado); }),
       fila("ImageTexture", "Imágenes", () => { cerrar(); recursos.abrir("Texture2D"); }),
       fila("AudioStreamPlayer", "Sonidos", () => { cerrar(); recursos.abrir("AudioStream"); }),
       fila("MeshInstance3D", "Modelos 3D", () => { cerrar(); recursos.abrir("PackedScene"); }),
       fila("TileSet", "Casillas", () => { cerrar(); recursos.abrir("TileSet"); }, "Para pintar niveles 2D"),
       fila("InputEventAction", "Acciones", () => { cerrar(); abrirAcciones(archivos, guardarProyecto); }, "Lo que pulsan los botones de la pantalla"),
+      fila("AutoPlay", "Autoload", () => { cerrar(); verAutoload(); }, "Scripts y escenas siempre cargados"),
       fila("Save", "Copia en GitHub", () => { cerrar(); abrirCopia(archivos, proyectos); }),
       fila("GPUParticles2D", "Test de memoria", () => { cerrar(); testDeMemoria(); }),
       fila("Camera3D", "Test 3D (1 minuto)", () => { cerrar(); test3D(); })),

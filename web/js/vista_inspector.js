@@ -1,4 +1,4 @@
-// Pestaña Inspector: las propiedades y las señales del nodo elegido.
+// Pestaña Inspector: las propiedades, las señales y los grupos del nodo elegido.
 import { enSegundos } from "./animador.js";
 import { accionesDe, DE_GODOT } from "./acciones.js";
 import { MANDAN, sirve } from "./ambiente.js";
@@ -15,6 +15,7 @@ import { exportadas, heredado, ordenar, PISTA, recursosPara, seccionesDe } from 
 import { leerValor, sonIguales, T } from "./valores.js";
 import { tipoDe } from "./recursos.js";
 import { muestra } from "./vista_archivos.js";
+import { crearGrupos } from "./vista_grupos.js";
 import { crearSenales } from "./vista_senales.js";
 
 const ORIGEN = "inspector";
@@ -36,9 +37,9 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   let filas = []; // Para refrescar los valores sin volver a dibujar (y sin cerrar el teclado).
 
   const cabecera = elemento("div", { className: "cabecera" });
-  const senales = crearSenales(doc, archivos, guiones);
+  const apartados = { Propiedades: pintarPropiedades, Señales: crearSenales(doc, archivos, guiones), Grupos: crearGrupos(doc, archivos) };
   let modo = "Propiedades";
-  const modos = elemento("div", { className: "modos" }, ...["Propiedades", "Señales"].map((textContent) =>
+  const modos = elemento("div", { className: "modos" }, ...Object.keys(apartados).map((textContent) =>
     elemento("button", { textContent, onclick: () => { modo = textContent; filtro.value = ""; pintar(); } })));
   const filtro = elemento("input", { type: "search", autocomplete: "off", spellcheck: false });
   filtro.setAttribute("autocapitalize", "off");
@@ -370,7 +371,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     for (const b of modos.children) b.setAttribute("aria-pressed", b.textContent === modo);
     filtro.placeholder = `Filtrar ${modo.toLowerCase()}`;
     filtro.setAttribute("aria-label", filtro.placeholder);
-    lista.replaceChildren(...(modo === "Señales" ? senales(nodo) : pintarPropiedades(nodo)));
+    lista.replaceChildren(...apartados[modo](nodo));
     filtrar();
     lista.scrollTop = altura;
     pintarHistorial();

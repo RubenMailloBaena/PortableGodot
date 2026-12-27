@@ -130,7 +130,7 @@ function crearLector() {
   return { recursos, enlazar, anotar };
 }
 
-/** @param {(ruta: string) => {tipo: string, base: object, guion: string | null}} original
+/** @param {(ruta: string) => {tipo: string, base: object, guion: string | null, grupos: string[]}} original
  *    lo que una copia toma de su escena (ver js/archivos.js) */
 export function leerTscn(texto, original) {
   const { recursos, enlazar, anotar } = crearLector();
@@ -165,8 +165,8 @@ export function leerTscn(texto, original) {
       const { name, type, parent, instance, ...otros } = atributos;
       if (Object.keys(otros).length) nodo.otros = otros;
       if (instancia) {
-        const { tipo, base, guion } = original(instancia);
-        Object.assign(nodo, { tipo, instancia, base, guion });
+        const { tipo, base, guion, grupos } = original(instancia);
+        Object.assign(nodo, { tipo, instancia, base, guion, grupos });
       }
       if (!atributos.parent) {
         raiz = nodo;

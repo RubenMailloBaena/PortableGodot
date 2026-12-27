@@ -5,9 +5,11 @@
 import { accionesDe, DE_GODOT } from "./acciones.js";
 import { abrirEscena, escenasDe, guionesDe } from "./archivos.js";
 import { animacionesDe, rutaEntre } from "./animaciones.js";
+import { leerAutoload } from "./autoload.js";
 import { leerDatos } from "./clases.js";
 import { recorrer } from "./escena.js";
 import { leerAnimaciones } from "./fotogramas.js";
+import { gruposEn } from "./grupos.js";
 import { CONTROL, dentroDeTexto, limpiar, PALABRAS, separar } from "./gdscript.js";
 import { tipoDe as tipoDeArchivo } from "./recursos.js";
 import { guionDe } from "./senales.js";
@@ -148,6 +150,10 @@ const paginaDe = (clase, nombre = "", tipo = "") => ({
 });
 export const paginaDeClase = (clase) => paginaDe(clase);
 
+/** ¿Es ya el nombre de una clase, un tipo o una constante de Godot? Hay que haber llamado a `cargarDatos`. */
+export const existeEnGodot = (nombre) => Boolean(G.clases[nombre] || G.basicos[nombre]) || G.unicos.includes(nombre) || G.constantes.includes(nombre)
+  || CONTROL.has(nombre) || PALABRAS.has(nombre) || /^(bool|int|float)$/.test(nombre);
+
 /** Dónde está explicado un miembro: en la clase o en una de las que hereda. */
 function paginaDeMiembro(clase, nombre) {
   const esta = (lista, fin) => lista?.some((x) => x === nombre || x.startsWith(nombre + fin));
@@ -172,9 +178,7 @@ const DEL_LENGUAJE = { if: "if-else-elif", elif: "if-else-elif", else: "if-else-
 export function crearAyudante(archivos, ruta) {
   const guiones = guionesDe(archivos);
   const conNombre = new Map(guiones.map((r) => [leerGuion(archivos, r).nombre, r]).filter(([n]) => n));
-  const proyecto = archivos["project.godot"];
-  const seccion = (nombre) => proyecto.match(new RegExp(`^\\[${nombre}\\]\\n([^]*?)(?=^\\[\\w+\\]|(?![^]))`, "m"))?.[1] ?? "";
-  const globales = new Map([...seccion("autoload").matchAll(/^(\w+)="\*?res:\/\/(.*)"$/gm)].map(([, n, r]) => [n, r]));
+  const globales = new Map(leerAutoload(archivos["project.godot"]).filter((a) => a.global).map((a) => [a.nombre, a.ruta]));
 
   /** El tipo de un nombre escrito en el código. */
   const tipoEscrito = (t) => (conNombre.has(t) ? `res:${conNombre.get(t)}` : t ?? "");
@@ -450,6 +454,7 @@ export function crearAyudante(archivos, ruta) {
     if ((m = linea.match(/\b(?:is_action\w*|get_action_\w+|action_\w+|get_axis|get_vector)\((?:[^()]*,\s*)?&?"([^"]*)$/))) {
       return { prefijo: m[1], lista: enTexto([...new Set([...accionesDe(archivos), ...DE_GODOT])]) };
     }
+    if ((m = linea.match(GRUPO))) return { prefijo: m[1], lista: enTexto([...gruposEn(archivos).keys()]) };
     if ((m = linea.match(/^(.*)\.play(?:_backwards)?\(&?"([^"]*)$/))) return { prefijo: m[2], lista: enTexto(animacionesEn(m[1], ambito)) };
     return null;
   }
@@ -589,6 +594,9 @@ export function crearAyudante(archivos, ruta) {
     },
   };
 }
+
+/** Aquí va el nombre de un grupo. */
+const GRUPO = /\b(?:(?:is_in|add_to|remove_from|has|get_nodes_in|get_first_node_in|get_node_count_in|call|notify|set)_group\(|(?:call|notify|set)_group_flags\([^,()]*,\s*)&?"([^"]*)$/;
 
 /** Aquí va el nombre de una función, sin llamarla. */
 const ESPERA_FUNCION = /\b(connect|disconnect|is_connected|call_deferred|tween_callback|tween_method|sort_custom|filter|map)\((?:[\p{L}\p{N}_.]*)$/u;

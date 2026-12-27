@@ -22,8 +22,8 @@ export const figuras3D = () => FIGURAS.map(([tipo, texto, nombre]) => ({ icono: 
 export const escenasYModelos = (archivos, escena) =>
   [...escenasDe(archivos).filter((r) => !dependencias(archivos, r).has(escena)), ...modelosEn(archivos)].map((instancia) => ({
     icono: esModelo(instancia) ? "MeshInstance3D" : "PackedScene", texto: instancia, nombre: instancia, crear() {
-      const { nombre, tipo, base, guion } = original(archivos, instancia);
-      return { ...crearNodo(tipo, nombre), instancia, base, guion };
+      const { nombre, tipo, base, guion, grupos } = original(archivos, instancia);
+      return { ...crearNodo(tipo, nombre), instancia, base, guion, grupos };
     },
   }));
 
