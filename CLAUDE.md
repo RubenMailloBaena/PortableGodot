@@ -33,8 +33,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
     de las capas de física) y jugar en horizontal: hecho. iOS no deja que una web fije la orientación.
 12. Efectos. Partículas, con su material, curvas y degradados, y verlas en marcha en Vista: hecho. Shaders (archivos `.gdshader` en la
     pestaña Script, errores en rojo y sus `uniform` en el Inspector y en Vista): hecho. Fuera: el editor visual de shaders.
-13. Editar más cosas. Todos los `@export` en el Inspector (escenas, nodos, enum propios, listas, grupos): hecho. Falta: puntos de caminos, líneas y
-    polígonos en Vista, y navegación. Para más adelante: recursos propios (`extends Resource`) y aspecto de la interfaz (fuentes, temas).
+13. Editar más cosas. Todos los `@export` en el Inspector (escenas, nodos, enum propios, listas, grupos): hecho. Puntos de caminos, líneas y
+    polígonos en Vista, y navegación: hecho. Para más adelante: recursos propios (`extends Resource`) y aspecto de la interfaz (fuentes, temas).
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -143,6 +143,12 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   lo mide y lo pega a la superficie tocada, y se guarda ya en su sitio: un solo paso al deshacer. Las formas de colisión no cuentan como superficie.
 - Ambiente: `js/ambiente.js` crea el `WorldEnvironment` con cielo y dice qué propiedades de un `Environment` se enseñan, con las mismas reglas
   que el editor y sin lo que el renderizador web no tiene. `PhysicalSkyMaterial` sale casi negro en ese renderizador también en el PC: no es un fallo.
+- Puntos (`Path2D`, `Path3D`, `Line2D`, `Polygon2D`, `CollisionPolygon2D` y el contorno de `NavigationRegion2D`): `js/puntos.js` los lee, los escribe y
+  los cambia; `js/vista_puntos.js` es el modo de Vista, con su panel y su barra. El visor (`editar`, `tocar_punto` y `llevar`) los dibuja y dice qué hay
+  bajo el dedo. En 3D, las flechas mueven `ficha`, un nodo que está en el punto elegido (`asido`, en `datos/visor_3d.gd`). `Curve2D` no tiene `closed`: se
+  cierra repitiendo el primer punto, y la app los trata como uno. Un `Polygon2D` con `uv` o huesos, hechos en el PC, solo deja mover los suyos.
+- Navegación: `js/navegacion.js`. Calcular lo hace el visor (`calcular`), solo al tocar el botón y con lo que hay dentro de la región, y se guarda en la escena
+  como en el editor. En 3D hay un máximo de celdas (`MAXIMO_CELDAS`), por la memoria y el tiempo.
 - Tilemaps: las casillas son un `TileSet` en su archivo `.tres` (`leerTres` y `escribirTres`, en `js/tscn.js`); de los demás `.tres`, la app solo
   conserva el texto. `js/casillas.js` las lee y las crea, y `js/vista_casillas.js` son la hoja para cortar la imagen y el panel para pintar.
   Pinta el visor (`datos/visor_2d.gd`) y, al levantar el dedo, devuelve `tile_map_data` entero, en base64. Antes hay que llamar a

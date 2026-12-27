@@ -8,6 +8,7 @@ const NARANJA = Color(1, 0.6, 0.4)
 const ROJO = Color(0.96, 0.2, 0.32)
 const VERDE = Color(0.53, 0.84, 0.01)
 const AZUL = Color(0.16, 0.55, 0.96)
+const CELESTE = Color(0.44, 0.73, 0.98)
 
 var ventana = JavaScriptBridge.get_interface("window")
 var llamadas = [] # Si no se guardan, Godot las libera.
@@ -22,6 +23,8 @@ var emisoras = [] # Las partículas en marcha.
 var vuelta = 0 # Cambia cada vez que se empieza de nuevo.
 var arrastre = {} # Estado del nodo al empezar a arrastrar.
 var punto = 1.0 # Píxeles del canvas por cada punto de la pantalla del móvil.
+var editado = null # Los puntos que se están editando: {nodo, elegido (o -1), asa ("", "entra" o "sale"), flechas}.
+var region = null # La NavigationRegion elegida: se enseña por dónde se puede andar.
 
 
 func _ready():
@@ -35,7 +38,7 @@ func _ready():
     add_child(capa)
     lienzo.draw.connect(dibujar)
     iniciar(capa)
-    for nombre in publicas() + ["animar", "leer", "emitir"]:
+    for nombre in publicas() + ["animar", "leer", "emitir", "editar", "tocar_punto", "llevar", "calcular"]:
         var llamada = JavaScriptBridge.create_callback(Callable(self, nombre))
         llamadas.append(llamada)
         ventana[nombre] = llamada
@@ -69,6 +72,8 @@ func cargar(a):
     vuelta += 1
     OS.low_processor_usage_mode = true
     elegido = null
+    editado = null
+    region = null
     jugador = null
     reposo = []
     preparar(escena)
@@ -170,6 +175,152 @@ func numero(valor):
     return str(snappedf(valor, 0.01)).trim_suffix(".0")
 
 
+func lista_de(v):
+    return [v.x, v.y, v.z] if v is Vector3 else [v.x, v.y]
+
+
+# ---------- Puntos de una línea, un polígono o un camino ----------
+
+# [JSON {ruta, valores: {propiedad: texto, o {tipo, props} si es un recurso}, elegido, asa, flechas}, o null para dejar de editar]
+func editar(a):
+    editado = JSON.parse_string(a[0])
+    if editado:
+        editado.nodo = escena.get_node(NodePath(editado.ruta))
+        editado.elegido = int(editado.elegido)
+        for propiedad in editado.valores:
+            editado.nodo.set(propiedad, crear(editado.valores[propiedad]))
+        herramienta = "mover"
+    al_editar()
+    lienzo.queue_redraw()
+
+
+func crear(valor):
+    if valor is String:
+        return str_to_var(valor)
+    var recurso = ClassDB.instantiate(valor.tipo)
+    for propiedad in valor.props:
+        recurso.set(propiedad, str_to_var(valor.props[propiedad]))
+    return recurso
+
+
+# Los puntos de un nodo, en sus coordenadas, y las asas de cada uno si es una curva.
+func linea_de(n):
+    var l = {"puntos": [], "entra": [], "sale": [], "cerrada": false}
+    if (n is Path2D or n is Path3D) and n.curve:
+        for i in n.curve.point_count:
+            l.puntos.append(n.curve.get_point_position(i))
+            l.entra.append(n.curve.get_point_in(i))
+            l.sale.append(n.curve.get_point_out(i))
+        l.cerrada = n is Path3D and n.curve.closed
+        if n is Path2D and l.puntos.size() > 3 and l.puntos[0] == l.puntos[-1]: # Así se cierra una Curve2D.
+            l.cerrada = true
+            l.puntos.pop_back()
+            l.sale.pop_back()
+            l.entra[0] = l.entra.pop_back()
+    elif n is Line2D:
+        l.puntos = Array(n.points)
+        l.cerrada = n.closed
+    elif n is Polygon2D or n is CollisionPolygon2D:
+        l.puntos = Array(n.polygon)
+        l.cerrada = true
+    elif n is NavigationRegion2D and n.navigation_polygon and n.navigation_polygon.get_outline_count():
+        l.puntos = Array(n.navigation_polygon.get_outline(0))
+        l.cerrada = true
+    l.cerrada = l.cerrada and l.puntos.size() > 2
+    return l
+
+
+# Los segmentos con los que se dibuja una línea: [{lado, t0, t1, a, b}]. Un lado curvo tiene varios.
+func trozos(l):
+    var hechos = []
+    var cuantos = l.puntos.size()
+    for i in cuantos if l.cerrada else cuantos - 1:
+        var j = (i + 1) % cuantos
+        var a = l.puntos[i]
+        var b = l.puntos[j]
+        var es_curvo = l.sale and not (l.sale[i].is_zero_approx() and l.entra[j].is_zero_approx())
+        var pasos = 20 if es_curvo else 1
+        var antes = a
+        for k in pasos:
+            var t = (k + 1.0) / pasos
+            var aqui = a.bezier_interpolate(a + l.sale[i], b + l.entra[j], b, t) if es_curvo else b
+            hechos.append({"lado": i, "t0": float(k) / pasos, "t1": t, "a": antes, "b": aqui})
+            antes = aqui
+    return hechos
+
+
+# Lo que se puede tocar: las asas del punto elegido y todos los puntos.
+func marcas(l):
+    var hechas = []
+    var i = editado.elegido
+    if l.sale and i >= 0 and i < l.puntos.size():
+        for asa in ["entra", "sale"]:
+            if not l[asa][i].is_zero_approx():
+                hechas.append({"punto": i, "asa": asa, "lugar": l.puntos[i] + l[asa][i]})
+    for k in l.puntos.size():
+        hechas.append({"punto": k, "asa": "", "lugar": l.puntos[k]})
+    return hechas
+
+
+# El trozo de la línea de un nodo que hay a menos de `margen` píxeles, o null.
+func trozo_en(n, toque, margen):
+    var mejor = null
+    for t in trozos(linea_de(n)):
+        var a = en_pantalla(n, t.a)
+        var b = en_pantalla(n, t.b)
+        if a == null or b == null:
+            continue
+        var lejos = Geometry2D.get_closest_point_to_segment(toque, a, b).distance_to(toque)
+        if lejos < margen:
+            margen = lejos
+            mejor = t
+    return mejor
+
+
+# [x, y, margen] → {punto, asa}; si ahí no hay ninguno, {lado, t, lugar} de la línea; y si tampoco, {lugar} para uno nuevo, o null
+func tocar_punto(a):
+    var toque = Vector2(a[0], a[1])
+    var n = editado.nodo
+    var mejor = null
+    var distancia = a[2]
+    for m in marcas(linea_de(n)):
+        var aqui = en_pantalla(n, m.lugar)
+        if aqui != null and aqui.distance_to(toque) < distancia:
+            distancia = aqui.distance_to(toque)
+            mejor = {"punto": m.punto, "asa": m.asa}
+    if mejor:
+        responder(mejor)
+        return
+    var t = trozo_en(n, toque, a[2] * 0.7)
+    if t:
+        var parte = parte_de(n, t, toque)
+        responder({"lado": t.lado, "t": lerpf(t.t0, t.t1, parte), "lugar": lista_de(t.a.lerp(t.b, parte))})
+        return
+    var donde = lugar_libre(toque)
+    if donde != null:
+        responder({"lugar": lista_de(donde)})
+
+
+func dibujar_linea(n, color):
+    for t in trozos(linea_de(n)):
+        segmento(n, t.a, t.b, color)
+
+
+func dibujar_edicion():
+    var n = editado.nodo
+    dibujar_linea(n, NARANJA)
+    var l = linea_de(n)
+    var hechas = marcas(l)
+    for m in hechas:
+        if m.asa:
+            segmento(n, l.puntos[m.punto], m.lugar, AZUL)
+    hechas.reverse() # Las asas, encima.
+    for m in hechas:
+        var es = m.punto == editado.elegido and m.asa == editado.asa
+        var color = AZUL if m.asa else VERDE if m.punto == 0 else NARANJA
+        bola(n, m.lugar, 9 if es else 7, Color.WHITE if es else color, color if es else Color(0.08, 0.12, 0.17))
+
+
 # ---------- Lo que pone cada vista ----------
 
 func publicas():
@@ -194,4 +345,40 @@ func al_animar():
 
 
 func dibujar():
+    pass
+
+
+func al_editar():
+    pass
+
+
+# Un punto de un nodo, en píxeles del canvas, o null si no se ve.
+func en_pantalla(_n, _lugar):
+    pass
+
+
+# A qué altura de un trozo, de 0 a 1, está el dedo.
+func parte_de(_n, _trozo, _toque):
+    pass
+
+
+# Dónde quedaría un punto nuevo, en las coordenadas del nodo que se edita, o null.
+func lugar_libre(_toque):
+    pass
+
+
+func llevar(_a):
+    pass
+
+
+# [ruta] → {vertices, polygons} por donde se puede andar en una NavigationRegion, o {motivo}
+func calcular(_a):
+    pass
+
+
+func segmento(_n, _a, _b, _color):
+    pass
+
+
+func bola(_n, _lugar, _radio, _color, _borde):
     pass

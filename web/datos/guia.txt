@@ -184,6 +184,61 @@ func entrar():
 X es rojo, Y es verde y Z es azul. En 3D, Y es hacia arriba y el frente de un nodo es -Z. En 2D, Y es hacia abajo.
 > Si una escena 3D no tiene luz, Vista pone una de prueba. En el juego hace falta añadir una, por ejemplo `DirectionalLight3D`.
 
+## Path3D | Caminos, líneas y polígonos | Puntos que se ponen con el dedo
+Cinco nodos están hechos de puntos: `Path2D` y `Path3D` (caminos), `Line2D` (una línea), `Polygon2D` (una figura con color o imagen) y `CollisionPolygon2D` (una colisión con la forma que quieras).
+### Dibujarlos
+1. En [Escena], añade el nodo y déjalo elegido.
+2. En [Vista], toca [CurveEdit|Puntos].
+3. Con [CurveCreate|Añadir], cada toque pone un punto. Si tocas la línea, lo pone en medio.
+4. Al acabar, toca [CurveEdit|Terminar].
+- [CurveEdit|Mover]: arrastra un punto, o tócalo y escribe sus números debajo.
+- [CurveCurve|Curvar], en los caminos: al tocar un punto sale curvo, con dos asas azules para darle forma. Si lo tocas otra vez, vuelve a ser recto.
+- [CurveDelete|Quitar]: borra el punto elegido.
+- Para **cerrar** un camino o una línea: con [CurveCreate|Añadir], toca el primer punto, que es el verde. Si lo tocas otra vez, se abre.
+> En 3D, un punto se queda pegado a lo que toques. Para levantarlo del suelo, usa sus flechas.
+> Los lados de un polígono no pueden cruzarse. Si pasa, la app avisa.
+### Mover algo por un camino
+Dentro del camino, añade un `PathFollow2D` o un `PathFollow3D`, y dentro de él, lo que quieras mover. Después, un script en el `PathFollow`:
+```PathFollow3D
+extends PathFollow3D
+
+func _process(delta):
+    progress += 3.0 * delta
+```
+`progress` es lo recorrido: metros en 3D y píxeles en 2D. Al llegar al final vuelve a empezar, salvo que quites **Loop** en [Inspector].
+
+## NavigationRegion3D | Navegación | Que un enemigo te persiga sin chocar con las paredes
+Godot calcula por dónde se puede andar y busca el camino. Mover al personaje lo haces tú en un script.
+### Preparar el nivel, en 3D
+1. Añade un `NavigationRegion3D` y mete **dentro** el suelo y las paredes. Deja fuera al jugador y a los enemigos.
+2. Con la región elegida, en [Vista], toca [Bake|Calcular]. En azul sale por dónde se puede andar.
+### En 2D
+1. Añade un `NavigationRegion2D` y, con [CurveEdit|Puntos], marca el contorno de toda la zona.
+2. Mete dentro los obstáculos: cuerpos con su colisión, polígonos o un `TileMapLayer` con casillas que chocan.
+3. Toca [Bake|Calcular].
+> No se calcula solo. Si mueves una pared, toca [Bake|Calcular] otra vez.
+### Si no cabe por algún sitio
+En [Inspector], abre **Navigation Mesh** (o **Navigation Polygon**) y mira **Agents**:
+- **Radius**: lo que se separa de las paredes. Ponle el radio de tu enemigo.
+- **Height** y **Max Climb**, en 3D: lo alto que es y el escalón que puede subir.
+### Perseguir
+Dentro del enemigo, un `CharacterBody3D`, añade un `NavigationAgent3D`. En su script:
+```CharacterBody3D
+extends CharacterBody3D
+
+@export var objetivo: Node3D
+@onready var agente = $NavigationAgent3D
+
+func _physics_process(_delta):
+    agente.target_position = objetivo.global_position
+    if agente.is_navigation_finished():
+        return
+    var siguiente = agente.get_next_path_position()
+    velocity = global_position.direction_to(siguiente) * 3.0
+    move_and_slide()
+```
+En [Inspector], elige en **Objetivo** a quién persigue. En 2D es igual, con `CharacterBody2D`, `NavigationAgent2D` y la velocidad en píxeles, por ejemplo `150.0`.
+
 ## TileMapLayer | Niveles 2D con casillas | Pintar el suelo y las paredes con el dedo
 Una imagen con muchos dibujos del mismo tamaño se corta en **casillas**, y con ellas se pinta el nivel. En Godot se llama tilemap.
 ### Preparar las casillas

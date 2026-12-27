@@ -14,9 +14,11 @@ import { animacionesDe } from "./animaciones.js";
 import { leerAnimaciones } from "./fotogramas.js";
 import { abrirHoja, botonIcono, conEtiqueta, elemento, fila, soltarAlTocar } from "./hojas.js";
 import { rangoDe } from "./curvas.js";
+import * as navegacion from "./navegacion.js";
 import * as particulas from "./particulas.js";
 import { vale } from "./shader.js";
 import { heredado, ordenar, PISTA, recursosPara, seccionesDe } from "./propiedades.js";
+import { llevaPuntos } from "./puntos.js";
 import { leerValor, sonIguales, T } from "./valores.js";
 import { tipoDe } from "./recursos.js";
 import { muestra } from "./vista_archivos.js";
@@ -97,6 +99,8 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
 
   // ---------- Una propiedad ----------
 
+  const enVista = (objeto, p) => llevaPuntos(objeto) && /^(points|polygon)$/.test(p.nombre);
+
   /** `acceso` = { leer(), poner(texto), quitar(), cambiada() } sobre un valor de `objeto`. */
   function crearFila(objeto, p, acceso) {
     if (p.pista === PISTA.ACCION) { // Se elige de la lista, aunque la que tenga ya no exista.
@@ -126,7 +130,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       f.append(...(clave ? [clave] : []), restaurar, campo.elemento);
     } else {
       f.classList.add("sin-campo");
-      f.append(elemento("small", { textContent: "Todavía no se edita aquí" }));
+      f.append(elemento("small", { textContent: enVista(objeto, p) ? "Se cambian en Vista, con Puntos" : "Todavía no se edita aquí" }));
     }
     const refrescar = () => {
       campo?.mostrar(acceso.leer());
@@ -314,6 +318,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   const crearPropiedad = (objeto, p) => deGuion(objeto, p) ?? (soloShaders && objeto.tipo !== "ShaderMaterial" && !llevaShader(objeto.props[p.nombre]) ? null
     : objeto.tipo === "ShaderMaterial" ? filaDeMaterial(objeto, p)
     : objeto.tipo === "Environment" ? filaSiSirve(objeto, p, ambiente)
+    : navegacion.esDeNavegacion(objeto.tipo) ? filaSiSirve(objeto, p, navegacion)
     : particulas.esDeParticulas(objeto.tipo) ? filaSiSirve(objeto, p, particulas)
     : p.tipo === T.OBJECT ? filaRecurso(objeto, p)
     : p.nombre === "animation" && /^AnimatedSprite/.test(objeto.tipo) ? filaAnimacion(objeto, p)

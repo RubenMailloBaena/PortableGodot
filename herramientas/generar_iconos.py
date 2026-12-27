@@ -22,7 +22,7 @@ INTERFAZ = ["Add", "Script", "ScriptCreate", "ScriptRemove", "Rename", "Reparent
             "Animation", "Key", "Stop", "Close", "Help", "HelpSearch",
             "InputEventAction", "Info",
             "TileSet", "Paint", "Rectangle", "Bucket", "Eraser", "RotateRight", "MirrorX", "Folder", "Pause", "NextFrame", "HSlider",
-            "Search", "Groups", "AutoPlay", "Tools", "Shader"]
+            "Search", "Groups", "AutoPlay", "Tools", "Shader", "CurveEdit", "CurveCurve", "CurveCreate", "CurveDelete", "Bake"]
 # Recursos que se crean desde el inspector.
 RECURSOS = [c for c, d in json.loads((DATOS / "propiedades.json").read_text("utf-8")).items() if "padre" in d]
 

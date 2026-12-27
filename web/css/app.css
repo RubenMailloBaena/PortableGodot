@@ -448,6 +448,10 @@ audio { width: 100%; }
 .paleta canvas { display: block; }
 .paleta i { position: absolute; pointer-events: none; box-shadow: inset 0 0 0 3px var(--acento), inset 0 0 0 4px var(--sobre-color); }
 
+/* ---------- Puntos ---------- */
+.punto { display: flex; flex-direction: column; gap: 6px; }
+.punto .partes { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+
 /* ---------- Línea de tiempo ---------- */
 .animacion { display: flex; flex-direction: column; gap: 6px; }
 .animacion .fila { gap: 6px; }

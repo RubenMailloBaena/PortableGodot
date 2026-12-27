@@ -18,6 +18,9 @@ var puntos = [] # Los nodos que se dibujan con un icono.
 var caja = null # Lo que rodea al elegido, en sus coordenadas, o null.
 var horneadas = {} # Malla con huesos → la misma en su postura.
 var triangulos = {} # Malla → TriangleMesh, para saber si se ha tocado.
+var sitio = Node3D.new() # Donde está el nodo cuyos puntos se editan.
+var ficha = Node3D.new() # Está en el punto elegido, y es lo que mueven entonces las flechas.
+var zona = MeshInstance3D.new() # Por donde se puede andar en la región elegida.
 
 
 func publicas():
@@ -43,6 +46,12 @@ func iniciar(_capa):
     suelo.material_override = material
     suelo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(suelo)
+    zona.material_override = material.duplicate()
+    zona.material_override.cull_mode = BaseMaterial3D.CULL_DISABLED
+    zona.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(zona)
+    add_child(sitio)
+    sitio.add_child(ficha)
 
 
 func preparar(n):
@@ -62,6 +71,7 @@ func preparar(n):
 func al_cargar():
     horneadas.clear()
     triangulos.clear()
+    zona.mesh = null
     camara.make_current()
     var luces = escena.find_children("*", "Light3D", true, false)
     if escena is Light3D:
@@ -121,6 +131,8 @@ func medir(a):
             suya = m.global_transform * medida(m)
         elif m in puntos or m is GeometryInstance3D:
             suya = AABB(m.global_position, Vector3.ZERO)
+            for t in trozos(linea_de(m)):
+                suya = suya.expand(m.global_transform * t.a).expand(m.global_transform * t.b)
         if suya != null:
             total = total.merge(suya) if total != null else suya
     if total == null:
@@ -149,6 +161,11 @@ func tocar(a):
             if camara.unproject_position(n.global_position).distance_to(toque) < a[2]:
                 encima = true
                 lugar = n.global_position
+        if lugar == null and n is Path3D:
+            var t = trozo_en(n, toque, a[2] * 0.7)
+            if t:
+                encima = true
+                lugar = n.global_transform * t.a
         if lugar == null:
             continue
         # Al tocar algo de un cuerpo se elige antes el cuerpo: es lo que se suele querer mover.
@@ -174,6 +191,10 @@ func elegir(a):
     cuadricula = a[2]
     cuadricular()
     elegido = escena.get_node_or_null(NodePath(a[0]))
+    var otra = elegido if elegido is NavigationRegion3D else null
+    if otra != region:
+        region = otra
+        pintar_zona()
     if elegido == escena or not elegido is Node3D or not elegido.is_visible_in_tree():
         elegido = null
     caja = caja_de(elegido) if elegido else null
@@ -199,7 +220,7 @@ func tirador(a):
 
 # [tirador, x, y]
 func empezar(a):
-    var n = elegido
+    var n = asido()
     var nombre = a[0]
     arrastre = {
         "que": nombre, "eje": EJES.find(nombre), "t": n.transform, "escala": n.scale, "origen": n.global_position,
@@ -213,7 +234,7 @@ func empezar(a):
 # [x, y] → {parte, valor, texto: descripción}
 func arrastrar(a):
     var toque = Vector2(a[0], a[1])
-    var n = elegido
+    var n = asido()
     var parte = {"mover": "position", "rotar": "rotation", "escalar": "scale"}[herramienta]
     var texto = ""
     match herramienta:
@@ -239,7 +260,7 @@ func soltar(_a):
 
 # Deja el nodo como estaba al empezar.
 func cancelar(_a):
-    elegido.transform = arrastre.t
+    asido().transform = arrastre.t
     arrastre = {}
     lienzo.queue_redraw()
 
@@ -298,18 +319,24 @@ func apoyar(_a):
     responder_lugar(elegido, elegido.global_position + Vector3.UP * ((suelo_aqui if suelo_aqui != null else 0.0) - c.position.y))
 
 
-# [x, y] → [x, y, z, y hacia dónde mira la superficie] de lo que hay bajo el dedo o, si no hay nada, del plano y = 0
+# [x, y] → [x, y, z, y hacia dónde mira la superficie] de lo que hay bajo el dedo, o nada
 func lugar(a):
-    var toque = Vector2(a[0], a[1])
+    var dado = bajo_el_dedo(Vector2(a[0], a[1]))
+    if dado:
+        responder(lista_de(dado.lugar) + lista_de(dado.normal))
+
+
+# {lugar, normal} de la superficie que hay ahí o, si no hay nada, del plano y = 0. Cerca del horizonte, null.
+func bajo_el_dedo(toque):
     var origen = camara.project_ray_origin(toque)
     var rayo = camara.project_ray_normal(toque)
     var dado = superficie(origen, rayo, mallas_salvo([]))
     if dado == null:
         var punto_suelo = Plane(Vector3.UP, 0).intersects_ray(origen, rayo)
         if punto_suelo == null or punto_suelo.distance_to(origen) > mirada[1] * 20: # Cerca del horizonte, un dedo son kilómetros.
-            return
+            return null
         dado = {"lugar": punto_suelo, "normal": Vector3.UP if rayo.y < 0 else Vector3.DOWN}
-    responder([dado.lugar.x, dado.lugar.y, dado.lugar.z, dado.normal.x, dado.normal.y, dado.normal.z])
+    return dado
 
 
 # [ruta, x, y, z, y hacia dónde mira la superficie, seguro] → la posición del nodo para que la toque sin meterse en ella,
@@ -341,11 +368,126 @@ func asentar(a):
     caja = caja_de(elegido) if elegido else null
 
 
+# ---------- Puntos de un camino ----------
+
+func al_editar():
+    if not editado:
+        return
+    sitio.transform = editado.nodo.global_transform
+    var l = linea_de(editado.nodo)
+    var i = editado.elegido
+    if i < 0 or i >= l.puntos.size():
+        editado.flechas = false
+        return
+    ficha.position = l.puntos[i] + (l[editado.asa][i] if editado.asa else Vector3.ZERO)
+
+
+# Lo que mueven los tiradores: el nodo elegido o, si se editan sus puntos, el punto elegido.
+func asido():
+    if editado:
+        return ficha if editado.flechas else null
+    return elegido
+
+
+func en_pantalla(n, lugar):
+    var p = n.global_transform * lugar
+    return null if camara.is_position_behind(p) else camara.unproject_position(p)
+
+
+func parte_de(n, t, toque):
+    var a = n.global_transform * t.a
+    var b = n.global_transform * t.b
+    var origen = camara.project_ray_origin(toque)
+    var cerca = Geometry3D.get_closest_points_between_segments(a, b, origen, origen + camara.project_ray_normal(toque) * camara.far)[0]
+    return a.distance_to(cerca) / maxf(a.distance_to(b), 0.0001)
+
+
+# Sobre lo que se ha tocado. Con cuadrícula, se ajusta sin separarse del suelo.
+func lugar_libre(toque):
+    var dado = bajo_el_dedo(toque)
+    if not dado:
+        return null
+    var donde = dado.lugar.snapped(Vector3.ONE * (cuadricula if cuadricula else 0.01))
+    if absf(dado.normal.y) > 0.5:
+        donde.y = dado.lugar.y
+    return editado.nodo.global_transform.affine_inverse() * donde
+
+
+# [x, y] → dónde queda un punto que se arrastra por encima de las cosas
+func llevar(a):
+    var donde = lugar_libre(Vector2(a[0], a[1]))
+    if donde != null:
+        responder(lista_de(donde))
+
+
+func segmento(n, a, b, color):
+    linea(n.global_transform * a, n.global_transform * b, color)
+
+
+func bola(n, lugar, radio, color, borde):
+    var donde = en_pantalla(n, lugar)
+    if donde != null:
+        lienzo.draw_circle(donde, (radio + 2) * punto, borde)
+        lienzo.draw_circle(donde, radio * punto, color)
+
+
+# ---------- Navegación ----------
+
+const MAXIMO_CELDAS = 4000000 # Con más, tardaría demasiado y faltaría memoria.
+
+func calcular(a):
+    var n = escena.get_node(NodePath(a[0]))
+    if not n.navigation_mesh:
+        n.navigation_mesh = NavigationMesh.new()
+    var malla_nav = n.navigation_mesh
+    var datos = NavigationMeshSourceGeometryData3D.new()
+    NavigationServer3D.parse_source_geometry_data(malla_nav, datos, n)
+    if not datos.has_data():
+        responder({"motivo": "No hay nada por donde andar: mete el suelo y las paredes dentro de " + n.name})
+        return
+    var medidas = datos.get_bounds().size / malla_nav.cell_size
+    if medidas.x * medidas.z > MAXIMO_CELDAS:
+        responder({"motivo": "Es demasiado grande para el móvil. Divídelo en varias zonas"})
+        return
+    NavigationServer3D.bake_from_source_geometry_data(malla_nav, datos)
+    region = n
+    pintar_zona()
+    responder({"vertices": var_to_str(malla_nav.vertices), "polygons": var_to_str(malla_nav.get("polygons"))} \
+        if malla_nav.get_polygon_count() else {"motivo": "No queda ningún sitio por donde quepa. Mira Agent Radius en el Inspector"})
+
+
+func pintar_zona():
+    zona.mesh = null
+    var malla_nav = region.navigation_mesh if region else null
+    if not malla_nav or not malla_nav.get_polygon_count():
+        return
+    zona.transform = region.global_transform
+    var caras = PackedVector3Array()
+    var bordes = PackedVector3Array()
+    for i in malla_nav.get_polygon_count():
+        var p = Array(malla_nav.get_polygon(i)).map(func(v): return malla_nav.vertices[v])
+        for k in p.size():
+            bordes.append_array([p[k], p[(k + 1) % p.size()]])
+            if k > 1:
+                caras.append_array([p[0], p[k - 1], p[k]])
+    var dibujo = ArrayMesh.new()
+    for capa in [[Mesh.PRIMITIVE_TRIANGLES, caras, 0.3], [Mesh.PRIMITIVE_LINES, bordes, 0.8]]:
+        var datos = []
+        datos.resize(Mesh.ARRAY_MAX)
+        datos[Mesh.ARRAY_VERTEX] = capa[1]
+        var colores = PackedColorArray()
+        colores.resize(capa[1].size())
+        colores.fill(Color(AZUL, capa[2]))
+        datos[Mesh.ARRAY_COLOR] = colores
+        dibujo.add_surface_from_arrays(capa[0], datos)
+    zona.mesh = dibujo
+
+
 # ---------- Herramientas ----------
 
 # Como en el editor: se mueve y se gira según los ejes de la escena, y se escala según los del nodo.
 func base_de_tiradores():
-    return elegido.global_basis.orthonormalized() if herramienta == "escalar" else Basis.IDENTITY
+    return asido().global_basis.orthonormalized() if herramienta == "escalar" else Basis.IDENTITY
 
 
 # De dónde parte la posición del nodo.
@@ -356,7 +498,7 @@ func padre_de(n):
 
 # Metros que hacen que un tirador mida BRAZO puntos, esté el nodo cerca o lejos.
 func largo_de_tiradores():
-    var lejos = (elegido.global_position - camara.global_position).dot(-camara.global_basis.z)
+    var lejos = (asido().global_position - camara.global_position).dot(-camara.global_basis.z)
     return BRAZO * punto * 2 * lejos * tan(deg_to_rad(camara.fov / 2)) / get_viewport().get_visible_rect().size.y
 
 
@@ -390,7 +532,7 @@ func mover(n, toque):
     var lugar = arrastre.origen + hasta - arrastre.desde
     var paso = float(cuadricula) if cuadricula else 0.01 if arrastre.largo > 0.2 else 0.001
     for i in 3:
-        lugar[i] = snappedf(lugar[i], paso) if EJES[i] in arrastre.que else arrastre.origen[i]
+        lugar[i] = snappedf(lugar[i], paso) if EJES[i] in arrastre.que or arrastre.que == "todo" else arrastre.origen[i]
     n.position = arrastre.padre.affine_inverse() * lugar
 
 
@@ -464,13 +606,14 @@ func perpendicular(eje):
 
 # Los del nodo elegido: [{nombre, forma, color, puntos (en píxeles del canvas)}]
 func tiradores():
-    if not herramienta or not elegido or camara.is_position_behind(elegido.global_position):
+    var n = asido()
+    if not herramienta or not n or camara.is_position_behind(n.global_position):
         return []
     # Dentro de algo aplastado a escala 0 no hay a dónde moverse.
-    if padre_de(elegido).basis.determinant() == 0:
+    if padre_de(n).basis.determinant() == 0:
         return []
     var lista = []
-    var origen = elegido.global_position
+    var origen = n.global_position
     var a_camara = origen.direction_to(camara.global_position)
     var base = base_de_tiradores()
     var largo = largo_de_tiradores()
@@ -671,7 +814,10 @@ func cuadricular():
 func dibujar():
     if not escena:
         return
-    if elegido:
+    for n in nodos(escena):
+        if n is Path3D:
+            dibujar_linea(n, NARANJA if n == elegido else CELESTE)
+    if elegido and not editado:
         dibujar_elegido()
     for n in puntos:
         if camara.is_position_behind(n.global_position):
@@ -683,6 +829,8 @@ func dibujar():
         var icono = iconos.get(n.get_class())
         if icono:
             lienzo.draw_texture(icono, lugar - icono.get_size() / 2)
+    if editado:
+        dibujar_edicion()
     dibujar_tiradores()
 
 

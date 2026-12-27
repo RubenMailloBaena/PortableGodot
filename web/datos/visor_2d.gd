@@ -58,6 +58,10 @@ func tocar(a):
         var r = medida(n)
         var local = t.affine_inverse() * toque
         var dentro = r != null and r.has_point(local)
+        if n is Line2D or n is Path2D or n is NavigationRegion2D: # Se eligen por su línea.
+            if trozo_en(n, toque, a[2]):
+                exactos.append({"altura": altura(n) + [i], "nodos": [n]})
+                continue
         if n is TileMapLayer and r != null: # Entre sus casillas se ve lo que hay detrás.
             if n.get_cell_source_id(n.local_to_map(local)) == -1:
                 continue
@@ -66,7 +70,7 @@ func tocar(a):
             continue
         # Al tocar una forma se elige antes su cuerpo, y en un botón táctil, lo que lo ancla: es lo que se suele querer mover.
         var cuerpo = n.get_parent()
-        var de_otro = n is CollisionShape2D and cuerpo is CollisionObject2D or n is TouchScreenButton and cuerpo is Control
+        var de_otro = (n is CollisionShape2D or n is CollisionPolygon2D) and cuerpo is CollisionObject2D or n is TouchScreenButton and cuerpo is Control
         var nodos = [cuerpo, n] if de_otro and cuerpo != escena else [n]
         var lista = exactos if dentro or r == null else cercanos
         lista.append({"altura": altura(n) + [i], "nodos": nodos})
@@ -89,6 +93,7 @@ func elegir(a):
     elegido = escena.get_node_or_null(NodePath(a[0]))
     herramienta = a[1] if elegido is CanvasItem else ""
     cuadricula = a[2]
+    region = elegido if elegido is NavigationRegion2D else null
     lienzo.queue_redraw()
 
 
@@ -271,6 +276,78 @@ func dibujar_rejilla(p):
         var color = ROJO if trazado.fuente == -1 else NARANJA
         lienzo.draw_rect(r, Color(color, 0.35))
         lienzo.draw_rect(r, color, false, 2 * grosor)
+    lienzo.draw_set_transform_matrix(Transform2D())
+
+
+# ---------- Puntos ----------
+
+# De las coordenadas de los puntos de un nodo a la escena. Un Polygon2D los dibuja desplazados.
+func de_puntos(n):
+    var t = a_escena(n)
+    return t.translated_local(n.offset) if n is Polygon2D else t
+
+
+func en_pantalla(n, lugar):
+    return encuadre * de_puntos(n) * lugar
+
+
+func parte_de(n, t, toque):
+    var a = en_pantalla(n, t.a)
+    var b = en_pantalla(n, t.b)
+    return a.distance_to(Geometry2D.get_closest_point_to_segment(toque, a, b)) / maxf(a.distance_to(b), 0.001)
+
+
+# A la cuadrícula, o a un píxel entero.
+func encajar(lugar):
+    if not cuadricula:
+        return lugar.round()
+    var t = de_puntos(editado.nodo)
+    return t.affine_inverse() * (t * lugar).snapped(Vector2(cuadricula, cuadricula))
+
+
+func lugar_libre(toque):
+    return encajar((encuadre * de_puntos(editado.nodo)).affine_inverse() * toque)
+
+
+# [x, y del dedo, x, y de donde empezó, x, y del punto entonces] → dónde queda el punto
+func llevar(a):
+    var t = (encuadre * de_puntos(editado.nodo)).affine_inverse()
+    responder(lista_de(encajar(Vector2(a[4], a[5]) + t.basis_xform(Vector2(a[0] - a[2], a[1] - a[3])))))
+
+
+func segmento(n, a, b, color):
+    var t = de_puntos(n)
+    lienzo.draw_line(t * a, t * b, color, 2 * punto / encuadre.x.x, true)
+
+
+func bola(n, lugar, radio, color, borde):
+    var p = punto / encuadre.x.x
+    var donde = de_puntos(n) * lugar
+    lienzo.draw_circle(donde, (radio + 2) * p, borde)
+    lienzo.draw_circle(donde, radio * p, color)
+
+
+# ---------- Navegación ----------
+
+func calcular(a):
+    var n = escena.get_node(NodePath(a[0]))
+    if not n.navigation_polygon or not n.navigation_polygon.get_outline_count():
+        responder({"motivo": "Marca antes su contorno, con Puntos"})
+        return
+    n.bake_navigation_polygon(false)
+    region = n
+    lienzo.queue_redraw()
+    responder({"vertices": var_to_str(n.navigation_polygon.vertices), "polygons": var_to_str(n.navigation_polygon.get("polygons"))} \
+        if n.navigation_polygon.get_polygon_count() else {"motivo": "No queda sitio por donde andar dentro del contorno"})
+
+
+func dibujar_region():
+    lienzo.draw_set_transform_matrix(a_escena(region))
+    var zona = region.navigation_polygon
+    for i in zona.get_polygon_count():
+        var esquinas = PackedVector2Array(Array(zona.get_polygon(i)).map(func(v): return zona.vertices[v]))
+        lienzo.draw_colored_polygon(esquinas, Color(AZUL, 0.3))
+        lienzo.draw_polyline(esquinas + PackedVector2Array([esquinas[0]]), Color(AZUL, 0.7), punto / encuadre.x.x)
     lienzo.draw_set_transform_matrix(Transform2D())
 
 
@@ -503,11 +580,12 @@ func medida(n):
             r = Rect2(n.offset, imagen.get_size())
             if n.centered:
                 r.position -= r.size / 2
-    elif n is Polygon2D and n.polygon:
+    elif (n is Polygon2D or n is CollisionPolygon2D) and n.polygon:
         r = Rect2(n.polygon[0], Vector2.ZERO)
         for p in n.polygon:
             r = r.expand(p)
-        r.position += n.offset
+        if n is Polygon2D:
+            r.position += n.offset
     return r if r.size != Vector2.ZERO else null
 
 
@@ -573,15 +651,23 @@ func dibujar():
         dibujar_cuadricula(p)
     lienzo.draw_line(Vector2(-100000, 0), Vector2(100000, 0), Color(ROJO, 0.6), p)
     lienzo.draw_line(Vector2(0, -100000), Vector2(0, 100000), Color(VERDE, 0.6), p)
-    lienzo.draw_rect(Rect2(Vector2.ZERO, pantalla), Color(0.44, 0.73, 0.98), false, 1.5 * p)
+    lienzo.draw_rect(Rect2(Vector2.ZERO, pantalla), CELESTE, false, 1.5 * p)
     for n in dibujables():
         if n != escena and propio(n) == n and n.is_visible_in_tree() and medida(n) == null:
             cruz(a_escena(n).origin, 5 * p, Color(1, 1, 1, 0.6), p)
-    if con_rejilla and elegido is TileMapLayer and elegido.tile_set:
+        if n is Path2D and n.is_visible_in_tree():
+            dibujar_linea(n, CELESTE)
+    if region and region.navigation_polygon:
+        dibujar_region()
+    if editado:
+        dibujar_edicion()
+    elif con_rejilla and elegido is TileMapLayer and elegido.tile_set:
         dibujar_rejilla(p)
     elif elegido is CanvasItem and elegido != escena:
         var t = a_escena(elegido)
         contorno(elegido, 2 * p)
+        if elegido is Line2D or elegido is Path2D or elegido is NavigationRegion2D:
+            dibujar_linea(elegido, NARANJA)
         if elegido.scene_file_path: # Una copia: se marca todo lo que lleva dentro.
             for n in dibujables():
                 if n != elegido and propio(n) == elegido and n.is_visible_in_tree():

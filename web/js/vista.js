@@ -11,13 +11,16 @@ import { ponerCasillas } from "./casillas.js";
 import { ejecutar } from "./ejecutor.js";
 import { buscarRuta, recorrer, rutaDe } from "./escena.js";
 import { abrirHoja, botonIcono, elemento, fila } from "./hojas.js";
+import { esRegion, guardarZona } from "./navegacion.js";
 import { esEmisor } from "./particulas.js";
 import { esBinario } from "./recursos.js";
+import { ordenar } from "./propiedades.js";
 import { empaquetarVisor } from "./proyecto.js";
 import { escribirTscn } from "./tscn.js";
 import { escribirValor, leerValor, T, tipoDeTexto } from "./valores.js";
 import { crearLineaDeTiempo } from "./vista_animacion.js";
 import { crearPintor } from "./vista_casillas.js";
+import { crearTrazador } from "./vista_puntos.js";
 import { crearVista2D } from "./vista_2d.js";
 import { crearVista3D } from "./vista_3d.js";
 import { llevaShader } from "./vista_shader.js";
@@ -162,11 +165,19 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     alCambiar: () => actualizar(),
   }, recursos);
 
+  const trazador = crearTrazador({
+    doc, pedir, cualEs, enPixeles: (aqui) => enPixeles(aqui), ruta: (nodo) => ruta(nodo),
+    get lista() { return Boolean(lista && cargada); },
+    anotar: comun.anotar,
+    alGuardar: () => doc.cambio(ORIGEN),
+    alCerrar: () => { if (lista && cargada) { pedir("editar", "null"); modo.alCargar?.(); } },
+  });
+
   const panel = elemento("div", { className: "bajo-vista", hidden: true });
   const susPropiedades = crearInspector(panel);
 
   contenedor.replaceChildren(
-    elemento("div", { className: "cabecera" }, cabecera, centrar, deshacer, rehacer), lienzo, panel, linea.panel, pintor.panel, barra, pintor.barra);
+    elemento("div", { className: "cabecera" }, cabecera, centrar, deshacer, rehacer), lienzo, panel, linea.panel, pintor.panel, trazador.panel, barra, pintor.barra, trazador.barra);
 
   /** La que se ha elegido o, si no, la del primer nodo que sea de una de las dos. */
   function vistaDe() {
@@ -223,6 +234,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     turno++;
     linea.parar();
     terminar();
+    if (lista && gesto?.tipo === "punto") trazador.cancelar();
     motor?.cerrar();
     motor = cargada = null;
     lista = encuadrada = enMarcha = false;
@@ -291,6 +303,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     animar();
     modo.elegir(ruta(doc.elegido));
     if (modo === vistas["2D"]) pintor.alCargar(conZoom);
+    trazador.alCargar();
     conZoom = false;
     if (emitiendo && !enMarcha) {
       pedir("emitir");
@@ -373,15 +386,17 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     const nodo = doc.elegido;
     if (modo !== vistas["2D"] || animador.jugador) pintor.cerrar();
     pintor.actualizar();
-    barra.hidden = pintor.activo;
+    if (animador.jugador) trazador.cerrar();
+    trazador.actualizar();
+    barra.hidden = pintor.activo || trazador.activo;
     nombre.replaceChildren(nodo.nombre, detalle);
     cabecera.replaceChildren(icono(nodo.tipo), nombre);
-    detalle.textContent = nodo === doc.raiz ? "Toca un nodo para elegirlo" :
+    detalle.textContent = trazador.activo ? trazador.nota : nodo === doc.raiz ? "Toca un nodo para elegirlo" :
       pintor.activo ? pintor.nota : modo.porQueNo(nodo) ?? (animador.jugador ? "Muévelo para poner una clave" : modo.describir(nodo));
     deshacer.disabled = !doc.puedeDeshacer;
     rehacer.disabled = !doc.puedeRehacer;
     pintarMontaje();
-    const nuevo = !lista || pintor.activo || animador.jugador ? "" : conShader && tieneShader(nodo) ? "shader" : emitiendo && esEmisor(nodo.tipo) ? "particulas" : "";
+    const nuevo = !lista || pintor.activo || trazador.activo || animador.jugador ? "" : conShader && tieneShader(nodo) ? "shader" : emitiendo && esEmisor(nodo.tipo) ? "particulas" : "";
     if (nuevo === enPanel) return;
     enPanel = nuevo;
     panel.hidden = !enPanel;
@@ -435,6 +450,37 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     });
   } }, icono("Paint"), "Pintar");
 
+  // Los puntos de un camino, una línea o un polígono (ver vista_puntos.js).
+  const bPuntos = elemento("button", { onclick: () => {
+    if (trazador.activo) trazador.cerrar();
+    else {
+      terminar();
+      linea.parar();
+      trazador.abrir();
+    }
+    actualizar();
+  } }, icono("CurveEdit"), "Puntos");
+
+  // Con una NavigationRegion elegida. No se recalcula sola: puede tardar.
+  const bCalcular = elemento("button", { onclick: async () => {
+    const nodo = doc.elegido;
+    if (!lista || !cargada) return;
+    nota.textContent = "Calculando…";
+    bCalcular.disabled = true;
+    await new Promise((seguir) => { setTimeout(seguir, 60); }); // Para que se lea: mientras calcula, no se dibuja nada.
+    bCalcular.disabled = false;
+    if (!lista || !cargada || doc.elegido !== nodo) return;
+    const zona = pedir("calcular", ruta(nodo));
+    if (!zona || zona.motivo) {
+      nota.textContent = zona?.motivo ?? "Godot no ha podido calcularlo";
+      return;
+    }
+    guardarZona(nodo, zona);
+    ordenar(nodo);
+    doc.cambio(ORIGEN);
+    nota.textContent = "En azul, por donde se puede andar. Si cambias algo, vuelve a calcular";
+  } }, icono("Bake"), "Calcular");
+
   // En 3D.
 
   let colocando = null; // { nombre, poner, escena } mientras se coloca algo con cada toque.
@@ -447,17 +493,21 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
       pintarMontaje();
     });
   } }, icono("Add"), "Colocar");
-  montaje.append(bPintar, bApoyar, bColocar, bParticulas, bShader);
+  montaje.append(bPintar, bPuntos, bCalcular, bApoyar, bColocar, bParticulas, bShader);
 
   function pintarMontaje() {
     if (colocando && (colocando.escena !== doc.ruta || animador.jugador)) return terminar();
     const en3D = modo === vistas["3D"];
     montaje.hidden = Boolean(animador.jugador);
+    bPuntos.hidden = !trazador.sePuede();
+    bPuntos.lastChild.data = trazador.activo ? "Terminar" : "Puntos";
+    bPuntos.setAttribute("aria-pressed", trazador.activo);
+    bCalcular.hidden = !esRegion(doc.elegido) || !doc.elegido.tipo.endsWith(cualEs());
     bParticulas.hidden = pintor.activo || !new RegExp(`\\b[GC]PUParticles${cualEs()}\\b`).test(cargada ?? "");
     bParticulas.setAttribute("aria-pressed", emitiendo);
     bShader.hidden = pintor.activo || !tieneShader(doc.elegido);
     bShader.setAttribute("aria-pressed", conShader);
-    bApoyar.hidden = bColocar.hidden = !en3D;
+    bApoyar.hidden = bColocar.hidden = !en3D || trazador.activo;
     bPintar.hidden = en3D || doc.elegido.tipo !== "TileMapLayer";
     bPintar.lastChild.data = pintor.activo ? "Terminar" : "Pintar";
     bPintar.setAttribute("aria-pressed", pintor.activo);
@@ -547,6 +597,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
   /** Deja el nodo donde estaba. */
   function cancelar() {
     if (gesto?.tipo === "pintar") pintor.cancelar();
+    if (gesto?.tipo === "punto") trazador.cancelar();
     if (gesto?.tipo !== "arrastre") return;
     pedir("cancelar");
     pintarCabecera();
@@ -581,7 +632,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     dedos.set(e.pointerId, lugar(e));
     if (dedos.size === 1) {
       const desde = lugar(e);
-      gesto = { tipo: "toque", desde, tirador: pintor.activo ? null : modo.tirador(enPixeles(desde), MARGEN_TOQUE * comun.densidad) };
+      gesto = { tipo: "toque", desde, tirador: pintor.activo ? null : trazador.activo ? trazador.agarrar(desde, MARGEN_TOQUE * comun.densidad) : modo.tirador(enPixeles(desde), MARGEN_TOQUE * comun.densidad) };
     } else if (dedos.size === 2) {
       ultimoToque = null;
       cancelar(); // El segundo dedo convierte el arrastre en una pinza.
@@ -596,9 +647,12 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     if (gesto.tipo === "toque" && Math.hypot(aqui.x - gesto.desde.x, aqui.y - gesto.desde.y) > UMBRAL) {
       // Se cuenta desde aquí, para que no dé un salto del tamaño del umbral.
       ultimoToque = null;
-      const que = pintor.activo ? null : modo.queArrastra(gesto.tirador);
+      const que = pintor.activo || trazador.activo ? null : modo.queArrastra(gesto.tirador);
       if (pintor.activo) {
         gesto = { tipo: pintar(gesto.desde) ? "pintar" : "nada" };
+      } else if (trazador.activo && gesto.tirador) {
+        trazador.empezar(gesto.tirador, aqui);
+        gesto = { tipo: "punto" };
       } else if (que) {
         linea.parar();
         const antes = animador.jugador && posturaDe(doc.elegido);
@@ -610,6 +664,8 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     }
     if (gesto.tipo === "pintar") {
       pintor.seguir(aqui);
+    } else if (gesto.tipo === "punto") {
+      trazador.seguir(aqui);
     } else if (gesto.tipo === "arrastre") {
       arrastrar(aqui);
     } else if (gesto.tipo === "desplazar") {
@@ -627,9 +683,11 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     if (e.type === "pointercancel") cancelar();
     else if (gesto.tipo === "arrastre" && gesto.cambios) soltar();
     else if (gesto.tipo === "pintar") dejarDePintar();
+    else if (gesto.tipo === "punto") trazador.soltar();
     else if (gesto.tipo === "toque" && pintor.activo) {
       if (pintar(gesto.desde)) dejarDePintar();
-    } else if (gesto.tipo === "toque") (colocando ? colocar : tocar)(gesto.desde);
+    } else if (gesto.tipo === "toque" && trazador.activo) trazador.tocar(gesto.desde, MARGEN_TOQUE * comun.densidad);
+    else if (gesto.tipo === "toque") (colocando ? colocar : tocar)(gesto.desde);
     // Hasta que no se levanten todos los dedos no empieza otro gesto.
     gesto = dedos.size ? { tipo: "nada" } : null;
   }
