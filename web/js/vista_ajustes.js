@@ -3,6 +3,7 @@
 import { agrupar, guardarAjustes } from "./ajustes.js";
 import { crearCampo, opciones, unidadDe } from "./campos.js";
 import { icono } from "./clases.js";
+import { nombresDeCapas } from "./configuracion.js";
 import { abrirHoja, botonIcono, elemento } from "./hojas.js";
 import { etiquetar, PISTA } from "./propiedades.js";
 import { leerValor, escribirValor, sonIguales, T } from "./valores.js";
@@ -144,7 +145,7 @@ export function crearAjustes({ barra, zona, panel }, archivos) {
       lista.replaceChildren(elemento("p", { textContent: "Aquí salen las variables con @export de los nodos del juego, y ahora no hay ninguna. Por ejemplo: @export var velocidad = 300.0" }));
       return;
     }
-    lista.replaceChildren(...grupo.propiedades.map((p) => crearFila(grupo, { ...p, etiqueta: etiquetar(p.nombre) })));
+    lista.replaceChildren(...grupo.propiedades.map((p) => crearFila(grupo, { ...p, etiqueta: etiquetar(p.nombre), nombres: PISTA.CAPAS.includes(p.pista) ? nombresDeCapas(archivos, p.pista) : null })));
     if (!grupo.propiedades[0].sitio) lista.append(elemento("p", { textContent: "Este nodo lo ha creado el código, no una escena: lo que cambies no se podrá guardar." }));
     lista.scrollTop = 0;
     refrescar();

@@ -3,8 +3,9 @@
 // entre 2D y 3D está en vista_2d.js y vista_3d.js, cada una con su motor: solo hay uno abierto.
 import { guardar, leer } from "./almacen.js";
 import { enSegundos } from "./animador.js";
-import { abrirEscena, dependencias, pantallaDe } from "./archivos.js";
+import { abrirEscena, dependencias } from "./archivos.js";
 import { hereda, icono } from "./clases.js";
+import { pantallaDe } from "./configuracion.js";
 import { elegirQueColocar } from "./colocar.js";
 import { ponerCasillas } from "./casillas.js";
 import { ejecutar } from "./ejecutor.js";
@@ -575,7 +576,9 @@ export function crearVista(contenedor, doc, archivos, animador, recursos) {
     /** Al cambiar de proyecto: lo que se recuerda de cada escena era del otro. */
     olvidar() {
       preferidas.clear();
-      vistas["3D"].olvidar();
+      for (const v of Object.values(vistas)) v.olvidar();
     },
+    /** Al cambiar el tamaño de la pantalla del juego: la vista 2D la vuelve a encajar. */
+    reencajar: () => vistas["2D"].olvidar(),
   };
 }

@@ -5,6 +5,7 @@ import { MANDAN, sirve } from "./ambiente.js";
 import { ponerCasillas } from "./casillas.js";
 import { crearCampo, unidadDe } from "./campos.js";
 import { hereda, icono } from "./clases.js";
+import { nombresDeCapas } from "./configuracion.js";
 import * as control from "./control.js";
 import * as espacio from "./espacio.js";
 import { padreDe } from "./escena.js";
@@ -92,6 +93,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       const nombres = new Set(["", ...accionesDe(archivos), ...DE_GODOT, leerValor(p.tipo, acceso.leer()) ?? ""]);
       p = { ...p, pista: PISTA.OPCIONES, texto: [...nombres].join(",") };
     }
+    if (PISTA.CAPAS.includes(p.pista)) p = { ...p, nombres: nombresDeCapas(archivos, p.pista) };
     const guardar = (texto) => {
       acceso.poner(texto);
       ordenar(objeto);

@@ -11,7 +11,7 @@ Un juego de Godot es un árbol de **nodos**. Cada nodo hace una cosa: dibujar, c
 El nodo que eliges en una pestaña es el mismo en las demás.
 ### Siempre a mano
 - [Play] guarda, abre el juego y lo ejecuta. [Stop] vuelve a donde estabas.
-- [GuiTabMenuHl|] Buscar, las imágenes, los sonidos, los modelos, las casillas, las acciones, los Autoload, la copia y las ayudas.
+- [GuiTabMenuHl|] Buscar, las imágenes, los sonidos, los modelos, las casillas, las acciones, los ajustes del proyecto, los Autoload, la copia y las ayudas.
 > Todo se guarda solo, en el móvil, con cada cambio.
 
 ## Play | Tu primer juego en 3D | De cero a algo que se mueve
@@ -40,6 +40,29 @@ En [Escena], arriba del todo, está el nombre del proyecto abierto. Tócalo para
 - [Rename|Renombrar].
 - [Remove|Borrar]: no se puede deshacer. Si tiene copia en GitHub, allí se queda.
 > Cada proyecto tiene sus propias imágenes, sonidos y modelos. No se comparten: al duplicar, ocupan el doble.
+
+## Tools | Ajustes del proyecto | Pantalla, gravedad y nombres de las capas
+Están en [GuiTabMenuHl|], [Tools|Ajustes del proyecto]. Son los de este proyecto; cada uno tiene los suyos.
+### Vertical u horizontal
+1. Toca **Vertical** u **Horizontal**. Cambia el ancho por el alto.
+2. En horizontal, pulsa Play y gira el móvil: el juego ocupa casi toda la pantalla y los botones quedan a un lado.
+> Safari no deja que la app gire la pantalla sola. Quita el bloqueo de giro del iPhone en el Centro de control.
+> Con el móvil girado no se ve la Salida. Ponlo derecho para leer los errores.
+### Tamaño y forma
+**Ancho** y **Alto** son el tamaño con el que diseñas, no los píxeles del móvil. Cambiarlos no recoloca lo que ya hay en las escenas.
+- **Nítido**: lo normal. Se amplía sin perder definición.
+- **A píxeles**: para juegos de estilo retro.
+- **Se ve más escena por los lados** o **Bandas negras**: qué hacer cuando el móvil no tiene la misma forma que tu juego.
+### Gravedad
+La siguen los `RigidBody`. Un `CharacterBody` tiene que aplicarla en su script:
+```CharacterBody2D
+func _physics_process(delta):
+    if not is_on_floor():
+        velocity += get_gravity() * delta
+    move_and_slide()
+```
+### Nombres de las capas de física
+Ponles nombre, como `suelo` o `enemigos`, y en el Inspector verás el nombre junto al número. Mira [[Colisiones]].
 
 # Montar el juego
 
@@ -231,6 +254,11 @@ Si la figura no está en ningún cuerpo, se crea un `StaticBody3D` dentro. Si ya
 > La colisión no cambia sola: si luego cambias la malla, bórrala y créala otra vez.
 ### A mano
 Añade un `CollisionShape3D` o `CollisionShape2D` dentro del cuerpo y, en el Inspector, crea su **Shape**.
+### Decidir qué choca con qué
+En el Inspector, en **Collision**:
+- **Layer**: en qué capas está este cuerpo.
+- **Mask**: con qué capas choca, o cuáles detecta si es un `Area`.
+Para no recordar números, ponles nombre en [[Ajustes del proyecto]].
 ### Saber con qué has chocado
 ```CharacterBody3D
 func _physics_process(_delta):

@@ -29,8 +29,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 9. Tilemaps. Crear casillas con una imagen, pintar niveles en la vista 2D, colisiones por casilla, y girar o voltear al pintar: hecho. Fuera: terrenos, casillas animadas, isométricas y hexagonales (se conservan, pero no se editan).
 10. Practicar mecánicas más rápido. Varios proyectos: hecho. Durante el juego, pausa, paso a paso, cámara lenta, ver colisiones y
     ajustar los `@export`: hecho.
-11. Organizar proyectos. Grupos, Autoload y buscar en todos los scripts: hecho. Pendiente: ajustes del proyecto (pantalla, gravedad y nombres
-    de las capas de física) y jugar en horizontal. iOS no deja que una web fije la orientación.
+11. Organizar proyectos. Grupos, Autoload y buscar en todos los scripts: hecho. Ajustes del proyecto (pantalla, gravedad y nombres
+    de las capas de física) y jugar en horizontal: hecho. iOS no deja que una web fije la orientación.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -102,6 +102,10 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Grupos: `js/grupos.js` y `js/vista_grupos.js`. Los propios de un nodo están en `otros.groups`; los que toma de su escena original, en `grupos`.
 - Autoload: `js/autoload.js` es lo único que lee y cambia la sección `[autoload]`, sin tocar lo demás; las hojas, en `js/vista_autoload.js`. El editor
   los guarda por su uid, y el de un script está en su `.gd.uid`: al recuperar de GitHub se bajan para cambiarlos por rutas, y no se guardan.
+- Ajustes del proyecto: `js/configuracion.js` cambia una línea de `project.godot` sin tocar las demás, y la borra si vuelve a lo normal de Godot (el
+  tamaño y la adaptación siempre se escriben); `js/vista_configuracion.js` es la hoja. Los nombres de las capas los enseña `campoBits` (`js/campos.js`).
+- Jugar en horizontal: es solo CSS (`orientation: landscape`, en `css/app.css`), y solo mientras se juega con la barra de botones a la vista. Lo demás de
+  la app está pensado para vertical.
 - Buscar: `js/vista_buscar.js`. Solo busca: el usuario sabe que no reemplaza.
 - Sprite Frames: `js/fotogramas.js` lee y escribe las animaciones de un `SpriteFrames`, y `js/vista_fotogramas.js` son sus
   hojas. Es el único recurso que lleva otros dentro de una lista: su valor se guarda como una lista de trozos, unos de

@@ -141,11 +141,11 @@ function campoOpciones(p, alCambiar) {
   return { elemento: campo, ancho: true, mostrar: (texto) => { campo.value = String(leerValor(p.tipo, texto) ?? ""); } };
 }
 
-/** Varias casillas en un solo número: cada una es un bit. */
+/** Varias casillas en un solo número: cada una es un bit. Las capas pueden llevar `nombres` (número → nombre), y esas van primero. */
 function campoBits(p, alCambiar) {
   const capas = PISTA.CAPAS.includes(p.pista);
   const lista = capas
-    ? Array.from({ length: p.pista === 7 || p.pista === 10 ? 20 : 32 }, (_, i) => [String(i + 1), 2 ** i])
+    ? Array.from({ length: p.pista === 7 || p.pista === 10 ? 20 : 32 }, (_, i) => [[i + 1, p.nombres?.get(i + 1)].filter(Boolean).join(" "), 2 ** i])
     : opciones(p.texto, (_, i) => 2 ** i);
   let valor = 0;
   const tiene = (bits) => ((valor & bits) >>> 0) === bits;
@@ -159,7 +159,9 @@ function campoBits(p, alCambiar) {
     return b;
   });
   const pintar = () => botones.forEach((b, i) => b.setAttribute("aria-pressed", tiene(lista[i][1])));
-  const caja = elemento("div", { className: capas ? "bits capas" : "bits" }, ...botones);
+  const conNombre = botones.filter((_, i) => p.nombres?.has(i + 1));
+  const sinNombre = elemento("div", { className: capas ? "bits capas" : "bits" }, ...botones.filter((b) => !conNombre.includes(b)));
+  const caja = conNombre.length ? elemento("div", { className: "bits" }, ...conNombre, sinNombre) : sinNombre;
   caja.setAttribute("role", "group");
   caja.setAttribute("aria-label", p.etiqueta);
   return { elemento: caja, ancho: true, mostrar(texto) { valor = leerValor(T.INT, texto) ?? 0; pintar(); } };

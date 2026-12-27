@@ -163,10 +163,3 @@ export function prepararRecuperado(archivos) {
   }
   return { proyecto, problemas };
 }
-
-/** Tamaño de la pantalla del juego. Si no está escrito, es el que usa Godot. */
-export function pantallaDe(archivos) {
-  const leer = (nombre, defecto) =>
-    Number(archivos[PROYECTO].match(new RegExp(`^window/size/viewport_${nombre}=(\\d+)$`, "m"))?.[1] ?? defecto);
-  return { ancho: leer("width", 1152), alto: leer("height", 648) };
-}

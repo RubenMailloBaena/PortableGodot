@@ -9,6 +9,7 @@ import { ejecutar } from "./ejecutor.js";
 import { abrirHoja, confirmar, elemento, fila } from "./hojas.js";
 import { MB_POR_TEXTURA, MAXIMO, SCRIPT_MEMORIA } from "./memoria.js";
 import { crearPanel } from "./panel.js";
+import { pantallaDe } from "./configuracion.js";
 import { archivosIniciales, empaquetar } from "./proyecto.js";
 import { crearProyectos, leerAbierto } from "./proyectos.js";
 import { abrirModoIA } from "./modo_ia.js";
@@ -20,6 +21,7 @@ import { abrirGuia } from "./vista_guia.js";
 import { abrirAcciones } from "./vista_acciones.js";
 import { abrirAutoload } from "./vista_autoload.js";
 import { abrirBuscar } from "./vista_buscar.js";
+import { abrirConfiguracion } from "./vista_configuracion.js";
 import { crearVistaArchivos } from "./vista_archivos.js";
 import { lineaDe } from "./senales.js";
 import { sonidosEn } from "./sonidos.js";
@@ -248,12 +250,14 @@ $("play").addEventListener("click", () => {
   soltarCampo(); // Antes de empaquetar, para incluir lo último que se ha escrito.
   guardarProyecto();
   const conSonido = sonidosEn(archivos).length > 0;
+  const { ancho, alto } = pantallaDe(archivos);
+  const enMarcha = ancho > alto ? "En marcha. Gira el móvil para verlo más grande." : "En marcha"; // Girado, esto no se ve.
   // Por defecto, con el iPhone en silencio Safari calla a los juegos, pero no al reproductor de la
   // app. "playback" lo iguala, a cambio de parar la música de otras apps: solo si hay sonidos.
   if (navigator.audioSession) navigator.audioSession.type = conSonido ? "playback" : "auto";
   iniciar(archivos, (tipo, dato) => {
-    if (tipo === "arrancado") estado("En marcha");
-    if (tipo === "sonido" && conSonido && !parando) estado(dato ? "En marcha" : "En marcha. Toca el juego para que suene.");
+    if (tipo === "arrancado") estado(enMarcha);
+    if (tipo === "sonido" && conSonido && !parando) estado(dato ? enMarcha : "En marcha. Toca el juego para que suene.");
     if (tipo === "ajustable") ajustes.listo();
   }, fetch("datos/ajustes.gd").then((r) => (r.ok ? r.text() : undefined), () => undefined)); // Sin él, se juega igual.
   ajustes.abrir(juego);
@@ -373,6 +377,15 @@ const preguntar = () => abrirModoIA({
   errores: [...editor.errores.map((e) => `${abierto}, ${e}`), ...panel.errores],
 });
 
+const verConfiguracion = () => abrirConfiguracion(archivos, {
+  guardar: guardarProyecto,
+  alCambiarPantalla() { // La vista la lleva dentro.
+    vista.reencajar();
+    if (vistaActual !== "vista") return;
+    vista.cerrar();
+    vista.abrir();
+  },
+});
 const verAutoload = () => abrirAutoload(archivos, {
   guardar() { guardarProyecto(); if (abierto) revisor.pedir(abierto); }, // Los scripts que lo nombran dejan de estar mal, o empiezan a estarlo.
   abrirScript(ruta) { abrirScript(ruta); mostrarVista("script"); },
@@ -393,6 +406,7 @@ $("menu").addEventListener("click", () => {
       fila("MeshInstance3D", "Modelos 3D", () => { cerrar(); recursos.abrir("PackedScene"); }),
       fila("TileSet", "Casillas", () => { cerrar(); recursos.abrir("TileSet"); }, "Para pintar niveles 2D"),
       fila("InputEventAction", "Acciones", () => { cerrar(); abrirAcciones(archivos, guardarProyecto); }, "Lo que pulsan los botones de la pantalla"),
+      fila("Tools", "Ajustes del proyecto", () => { cerrar(); verConfiguracion(); }, "Pantalla, gravedad y capas"),
       fila("AutoPlay", "Autoload", () => { cerrar(); verAutoload(); }, "Scripts y escenas siempre cargados"),
       fila("Save", "Copia en GitHub", () => { cerrar(); abrirCopia(archivos, proyectos); }),
       fila("GPUParticles2D", "Test de memoria", () => { cerrar(); testDeMemoria(); }),

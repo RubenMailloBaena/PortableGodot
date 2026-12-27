@@ -1,5 +1,5 @@
 // La vista 2D de la pestaña Vista: encuadre y arrastres. Con datos/visor_2d.gd.
-import { pantallaDe } from "./archivos.js";
+import { pantallaDe } from "./configuracion.js";
 import { hereda } from "./clases.js";
 import * as control from "./control.js";
 import { padreDe } from "./escena.js";
@@ -106,9 +106,10 @@ export function crearVista2D(vista) {
       if (!encuadre) encajar();
       encuadrar();
     },
+    olvidar() { encuadre = null; },
     centrar() { encajar(); encuadrar(); },
     alCambiarDeTamano() {
-      if (encajado) encajar();
+      if (encajado || !encuadre) encajar();
       encuadrar();
     },
     elegir: (ruta) => pedir("elegir", ruta, porQueNo(doc.elegido) ? "" : vista.herramienta, vista.cuadricula),
