@@ -170,10 +170,10 @@ func casilla_en(x, y):
     return elegido.local_to_map((encuadre * a_escena(elegido)).affine_inverse() * Vector2(x, y))
 
 
-# [herramienta, x, y, fuente (-1 borra), columna, fila]
+# [herramienta, x, y, fuente (-1 borra), columna, fila, postura]
 func trazo(a):
     var c = casilla_en(a[1], a[2])
-    trazado = {"que": a[0], "antes": elegido.tile_map_data, "desde": c, "hasta": c, "fuente": int(a[3]), "casilla": Vector2i(a[4], a[5])}
+    trazado = {"que": a[0], "antes": elegido.tile_map_data, "desde": c, "hasta": c, "fuente": int(a[3]), "casilla": Vector2i(a[4], a[5]), "postura": int(a[6])}
     if trazado.que == "pincel":
         poner(c)
     lienzo.queue_redraw()
@@ -222,7 +222,7 @@ func poner(c):
     if trazado.fuente == -1:
         elegido.erase_cell(c)
     else:
-        elegido.set_cell(c, trazado.fuente, trazado.casilla)
+        elegido.set_cell(c, trazado.fuente, trazado.casilla, trazado.postura)
 
 
 func rectangulo():
@@ -240,7 +240,7 @@ func rellenar(desde):
     var limites = elegido.get_used_rect()
     if era[0] == -1 and not limites.has_point(desde):
         return null if trazado.fuente == -1 else "Rellena los huecos que quedan entre lo ya pintado"
-    if era == ([-1, Vector2i(-1, -1), -1] if trazado.fuente == -1 else [trazado.fuente, trazado.casilla, 0]):
+    if era == ([-1, Vector2i(-1, -1), -1] if trazado.fuente == -1 else [trazado.fuente, trazado.casilla, trazado.postura]):
         return null
     var faltan = [desde]
     while faltan:

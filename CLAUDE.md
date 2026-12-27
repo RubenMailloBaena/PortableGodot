@@ -26,8 +26,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 8. 3D. El usuario quiere programarlo todo: nada de scripts, mecánicas ni jugadores ya montados. Joystick, botones en pantalla y
    acciones: hecho. Colisiones automáticas para modelos y figuras 3D: hecho. Guía de la app, en ⋮: hecho. Montar niveles más
    rápido (colocar donde se toca, apoyar en el suelo, paso de la cuadrícula): hecho. Cielo, luz ambiental y niebla: hecho.
-9. Tilemaps. Crear casillas con una imagen y pintar niveles en la vista 2D: hecho. Pendientes de su visto bueno: colisiones por casilla,
-   y girar o voltear al pintar. Fuera: terrenos, casillas animadas, isométricas y hexagonales (se conservan, pero no se editan).
+9. Tilemaps. Crear casillas con una imagen, pintar niveles en la vista 2D, colisiones por casilla, y girar o voltear al pintar: hecho. Fuera: terrenos, casillas animadas, isométricas y hexagonales (se conservan, pero no se editan).
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -115,6 +114,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   conserva el texto. `js/casillas.js` las lee y las crea, y `js/vista_casillas.js` son la hoja para cortar la imagen y el panel para pintar.
   Pinta el visor (`datos/visor_2d.gd`) y, al levantar el dedo, devuelve `tile_map_data` entero, en base64. Antes hay que llamar a
   `update_internals()`: si no, lo recién borrado sale como casillas vacías.
+  Las formas de colisión van en la capa 0 de física, que tiene que ir antes que las fuentes en el archivo: si no, Godot las descarta.
 - Las propiedades se guardan en el orden de Godot (`ordenar`): al cargar, el orden importa.
 - `js/tscn.js` lee y escribe escenas. Guarda el valor de cada propiedad como texto, sin
   interpretarlo; los recursos propios (formas de colisión) son `{ tipo, props }`. Deshacer funciona guardando el texto de la escena entera.

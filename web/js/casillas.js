@@ -108,6 +108,81 @@ export function quitarFuentes(recurso, ruta) {
   for (const { id } of fuentesDe(recurso).filter((f) => f.ruta === ruta)) delete recurso.props[`sources/${id}`];
 }
 
+// ---------- Colisiones ----------
+
+/** Las formas de colisión que se pueden poner, con el ancho y el alto de la casilla en 1 y el centro en 0. */
+const [A, B] = [-0.5, 0.5];
+export const FORMAS = {
+  Nada: null,
+  Entera: [[A, A], [B, A], [B, B], [A, B]],
+  Media: [[A, 0], [B, 0], [B, B], [A, B]],
+  Rampa: [[A, B], [B, A], [B, B]],
+  Plataforma: [[A, A], [B, A], [B, -0.25], [A, -0.25]], // Se atraviesa desde abajo.
+};
+const DE_UN_SENTIDO = "Plataforma";
+const SE_GIRAN = ["Media", "Rampa"];
+
+const girar = (puntos) => puntos.map(([x, y]) => [-y || 0, x]);
+const enPixeles = (puntos, [w, h]) => puntos.map(([x, y]) => [x * w, y * h]);
+const iguales = (a, b) => a.length === b.length && a.every((p) => b.some((q) => p[0] === q[0] && p[1] === q[1]));
+const deColision = (casilla) => `${casilla.x}:${casilla.y}/0/physics_layer_0/polygon_`;
+
+/** Las formas de una casilla: [{ puntos: en píxeles desde su centro, unSentido }] */
+export function colisionesDe({ props }, casilla) {
+  return Object.keys(props).filter((c) => c.startsWith(deColision(casilla)) && c.endsWith("/points")).map((clave) => {
+    const numeros = props[clave].match(/\((.*)\)/s)[1].split(",").filter((n) => n.trim()).map(Number);
+    return { unSentido: props[clave.replace(/points$/, "one_way")] === "true",
+      puntos: numeros.flatMap((n, i) => (i % 2 ? [] : [[n, numeros[i + 1]]])) };
+  });
+}
+
+/** Pone una forma en unas casillas de una fuente y quita la que tuvieran.
+ *  @param {boolean} girando si una casilla que ya la tiene la gira un cuarto de vuelta */
+export function ponerColision(recurso, id, casillas, forma, girando) {
+  const fuente = recurso.props[`sources/${id}`];
+  if (FORMAS[forma] && !Object.keys(recurso.props).some((c) => c.startsWith("physics_layer_0/"))) {
+    // La capa va antes que las fuentes: si no, Godot descarta sus formas al cargarlas.
+    recurso.props = Object.fromEntries(Object.entries(recurso.props).flatMap(([clave, valor], i, todas) =>
+      (clave.startsWith("sources/") && !todas.slice(0, i).some(([c]) => c.startsWith("sources/"))
+        ? [["physics_layer_0/collision_layer", "1"], [clave, valor]] : [[clave, valor]])));
+  }
+  const nuevas = new Map(); // "x:y/0" → propiedades de su forma
+  const fuera = [];
+  for (const casilla of casillas) {
+    const medidas = casilla.zona.slice(2);
+    let puntos = FORMAS[forma];
+    const [antes, ...mas] = colisionesDe(fuente, casilla);
+    if (girando && SE_GIRAN.includes(forma) && antes && !mas.length && !antes.unSentido) {
+      for (let i = 0, g = puntos; i < 4; i++, g = girar(g)) if (iguales(enPixeles(g, medidas), antes.puntos)) puntos = girar(g);
+    }
+    fuera.push(deColision(casilla));
+    if (!puntos) continue;
+    const clave = `${deColision(casilla)}0/`;
+    nuevas.set(`${casilla.x}:${casilla.y}/0`, [
+      [`${clave}points`, `PackedVector2Array(${enPixeles(puntos, medidas).flat().join(", ")})`],
+      ...(forma === DE_UN_SENTIDO ? [[`${clave}one_way`, "true"]] : [])]);
+  }
+  const sobran = new Set(fuera.map((c) => c.split("/")[0]));
+  fuente.props = Object.fromEntries(Object.entries(fuente.props)
+    .filter(([c]) => !(/^\d+:\d+\/0\/physics_layer_0\/polygon_/.test(c) && sobran.has(c.split("/")[0])))
+    .flatMap(([c, valor]) => [[c, valor], ...(nuevas.get(c) ?? [])]));
+}
+
+// ---------- Girar y voltear ----------
+
+// Cómo está puesta una casilla va en los bits de su «alternativa»: primero se trasponen los ejes y luego se voltea.
+const [VOLTEAR_H, VOLTEAR_V, TRASPONER] = [4096, 8192, 16384];
+export const voltear = (postura) => postura ^ VOLTEAR_H;
+export const girarCasilla = (postura) => (postura & VOLTEAR_V ? 0 : VOLTEAR_H) | (postura & VOLTEAR_H ? VOLTEAR_V : 0) | (~postura & TRASPONER);
+
+/** La postura como transformación de CSS. */
+export function enCss(postura) {
+  const [h, v] = [postura & VOLTEAR_H ? -1 : 1, postura & VOLTEAR_V ? -1 : 1];
+  return `matrix(${postura & TRASPONER ? [0, v, h, 0] : [h, 0, 0, v]}, 0, 0)`;
+}
+
+// ---------- En un nivel ----------
+
 /** Pone unas casillas en un TileMapLayer. */
 export function ponerCasillas(nodo, ruta) {
   nodo.props.tile_set = { tipo: "TileSet", ruta };

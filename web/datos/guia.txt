@@ -133,13 +133,21 @@ Una imagen con muchos dibujos del mismo tamaño se corta en **casillas**, y con 
 - [Rectangle|Rectángulo]: de una esquina a otra.
 - [Bucket|Rellenar]: cambia la casilla que toques y las iguales que estén pegadas. También llena huecos que estén entre lo ya pintado.
 - [Eraser|Borrar]: con cualquiera de las tres, quita en vez de poner.
+- [RotateRight|Girar] y [MirrorX|Voltear]: cambian cómo se pone la casilla elegida, y su colisión gira con ella.
 > [UndoRedo|Deshacer] quita el último trazo entero.
 ### Que se vea a buen tamaño
 Las casillas de 16 píxeles se ven muy pequeñas en el móvil. Añade una `Camera2D` y sube su **Zoom**, por ejemplo a 4.
 ### Fondo, suelo y adornos
 Usa un `TileMapLayer` para cada cosa. El que está más abajo en el árbol se dibuja encima.
 ### Chocar con ellas
-De momento las casillas que creas aquí no chocan. Pon un `StaticBody2D` con su `CollisionShape2D` donde haga falta.
+Una casilla nueva no choca hasta que le pones una forma. Se hace una sola vez y vale para todos los niveles que la usan.
+1. Abre [GuiTabMenuHl|], [TileSet|Casillas], elige las tuyas y toca [CollisionPolygon2D|Colisiones].
+2. Elige una forma y toca las casillas que la llevan. [Poner a todas] se la pone a la imagen entera.
+- **Entera**: suelo y paredes.
+- **Media** y **Rampa**: cada vez que vuelves a tocar la casilla, giran.
+- **Plataforma**: se atraviesa saltando desde abajo y se pisa por arriba.
+- **Nada**: la quita.
+> No hace falta ningún `StaticBody2D`: el propio `TileMapLayer` choca.
 ### Desde el código
 ```TileMapLayer
 extends TileMapLayer

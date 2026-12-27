@@ -8,7 +8,7 @@ import { abrirImagen, comoBlob, convertir, imagenesDe, megas } from "./imagenes.
 import { convertirModelos, esModelo, modelosEn } from "./modelos.js";
 import { claseDeSonido, convertirSonido, estaEnBucle, megasDeSonido, ponerBucle, sonidoComoBlob, sonidosEn } from "./sonidos.js";
 import { escribirTres, leerTres } from "./tscn.js";
-import { cortarImagen, resumen } from "./vista_casillas.js";
+import { cortarImagen, ponerColisiones, resumen } from "./vista_casillas.js";
 import { avisarDeNombre, avisosDeBorrado, pedirRuta } from "./vista_escena.js";
 
 const LADOS = [512, 1024, 2048]; // A lo que se puede reducir una imagen grande.
@@ -294,10 +294,14 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
         alCambiar();
       }));
     }, "Se podrá pintar con las dos en el mismo nivel");
+    const colisiones = fila("CollisionPolygon2D", "Colisiones", () => {
+      cerrar();
+      ponerColisiones(archivos, recurso, () => { archivos[ruta] = escribirTres(recurso); guardar(); }, alCambiar);
+    }, "Con qué forma choca cada casilla");
     const cerrar = abrirHoja(ruta, [elemento("p", { textContent: `${resumen(archivos[ruta])} píxeles.` }),
       elemento("div", { className: "lista" }, ...fuentesDe(recurso).map((f) =>
         elemento("button", { onclick: () => verImagen(f.ruta, () => { cerrar(); alCambiar(); }) }, muestra(archivos, f.ruta),
-          elemento("span", {}, f.ruta, elemento("small", { textContent: `${f.casillas.length} casillas` })))), otra),
+          elemento("span", {}, f.ruta, elemento("small", { textContent: `${f.casillas.length} casillas` })))), otra, ...(fuentesDe(recurso).length ? [colisiones] : [])),
       ...acciones(ruta, () => cerrar(), alCambiar)]);
   }
 
