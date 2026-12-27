@@ -325,7 +325,7 @@ body.programando .teclas { display: flex; }
 .signos { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .signos::-webkit-scrollbar { display: none; }
 .signos button { flex: 0 0 42px; }
-.mandos { display: flex; gap: 6px; }
+.mandos { display: flex; gap: 4px; }
 .mandos button { flex: 1; font-size: 22px; background: var(--linea); touch-action: none; }
 
 /* ---------- Juego y salida ---------- */

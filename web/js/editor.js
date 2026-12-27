@@ -297,7 +297,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   /** Lo que rodea al cursor. */
   function entorno() {
     const { value: texto, selectionStart: desde, selectionEnd: hasta } = codigo;
-    const inicioLinea = texto.lastIndexOf("\n", desde - 1) + 1;
+    const inicioLinea = texto.slice(0, desde).lastIndexOf("\n") + 1;
     return { texto, desde, hasta, inicioLinea, antes: texto.slice(inicioLinea, desde), previo: texto[desde - 1] ?? "", siguiente: texto[hasta] ?? "" };
   }
 
@@ -361,6 +361,32 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
     const inicio = Math.max(inicioLinea, desde + primera);
     reemplazar(inicioLinea, finLinea, nuevas.join("\n"), inicio, desde === hasta ? inicio : hasta + total);
   }
+
+  /** Quita entera la línea del cursor, o todas las que toca la selección. El cursor se queda en la que sube, en la misma columna. */
+  function quitarLineas() {
+    const { texto, desde, hasta, inicioLinea } = entorno();
+    const salto = texto.indexOf("\n", hasta > desde && texto[hasta - 1] === "\n" ? hasta - 1 : hasta);
+    const ultima = salto < 0; // Tras ella no hay salto: se quita el de antes.
+    const inicio = ultima ? Math.max(0, inicioLinea - 1) : inicioLinea;
+    const fin = ultima ? texto.length : salto + 1;
+    const resto = texto.slice(0, inicio) + texto.slice(fin);
+    const nueva = resto.slice(0, inicio).lastIndexOf("\n") + 1;
+    const final = resto.indexOf("\n", nueva);
+    reemplazar(inicio, fin, "", Math.min(nueva + desde - inicioLinea, final < 0 ? resto.length : final));
+  }
+
+  // Tocar un número elige su línea entera, con su salto: al borrar no queda el hueco.
+  numeros.onclick = (e) => {
+    // Por la altura, y no por el número tocado: así vale todo el ancho de la columna.
+    const linea = Math.floor((e.clientY - numeros.getBoundingClientRect().top - MARGEN) / renglon);
+    if (linea < 0 || linea >= pintadas.length) return;
+    const inicio = inicioDe(linea);
+    const salto = codigo.value.indexOf("\n", inicio);
+    codigo.focus({ preventScroll: true });
+    codigo.setSelectionRange(inicio, salto < 0 ? codigo.value.length : salto + 1);
+    ultima.tipo = "";
+  };
+  numeros.addEventListener("mousedown", (e) => e.preventDefault()); // El texto no pierde el foco.
 
   function mover(que) {
     const { value: texto, selectionStart: desde, selectionEnd: hasta } = codigo;
@@ -463,6 +489,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   const bDeshacer = botonIcono("UndoRedo", "Deshacer", deshacer);
   const bRehacer = botonIcono("UndoRedo", "Rehacer", rehacer, "rehacer");
   teclas.append(signos, elemento("div", { className: "mandos" },
+    botonIcono("Remove", "Quitar la línea", quitarLineas),
     conClic(tecla("⇥", "Sangrar"), () => sangrar(true)), conClic(tecla("⇤", "Quitar sangría"), () => sangrar(false)),
     repetible(tecla("←", "Izquierda"), () => mover("izquierda")), repetible(tecla("→", "Derecha"), () => mover("derecha")),
     repetible(tecla("↑", "Arriba"), () => mover("arriba")), repetible(tecla("↓", "Abajo"), () => mover("abajo")),

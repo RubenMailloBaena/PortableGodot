@@ -424,6 +424,8 @@ func _unhandled_input(event):
 ### Teclas
 - La fila de signos escribe `( )`, `:`, `"` y los demás sin cambiar de teclado.
 - ⇥ y ⇤ meten o sacan las líneas elegidas.
+- [Remove|] quita entera la línea del cursor, o todas las que tengas elegidas.
+- **Toca el número de una línea** para elegirla entera: así la borras, la copias o la cambias por otra.
 - Las flechas mueven el cursor. Si las mantienes pulsadas, siguen.
 - **Dos dedos**: cambia el tamaño de la letra.
 ### Autocompletado

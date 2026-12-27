@@ -105,7 +105,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Editor de scripts: `js/editor.js` pone un `textarea` con las letras transparentes encima del mismo texto en colores
   (`js/gdscript.js`), para conservar el cursor y la lupa de iOS. Las dos capas tienen que medir lo mismo: misma letra, renglón
   en píxeles enteros y mismo margen (iOS 26 ya no añade 3 px a los campos, como hacía antes). Se desplaza la caja que las contiene, no el `textarea`.
-  Deshacer es propio. La letra puede bajar de 16 px porque el `viewport` lleva `maximum-scale=1`.
+  Tocar un número elige su línea, y la papelera de las teclas la quita (`quitarLineas`). Deshacer es propio. La letra puede bajar de 16 px porque el `viewport` lleva `maximum-scale=1`.
 - Autocompletado: `js/completar.js` deduce de qué tipo es lo que hay antes del cursor y dice qué se puede poner (y qué datos
   pide la función que se está llamando), leyendo solo el texto de los scripts y las escenas, sin motor. Si no sabe el tipo, sugiere
   lo más corriente. Lo dibuja `js/editor.js` en una franja fija sobre las teclas, que comparte con el error. El botón ƒ cambia
