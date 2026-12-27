@@ -2,6 +2,7 @@
 import { conRutas as conNodos } from "./animaciones.js";
 import { conRutaNueva, conRutas, leerAutoload } from "./autoload.js";
 import { casillasDe, quitarFuentes } from "./casillas.js";
+import { conAjuste, leerAjuste } from "./configuracion.js";
 import { limpiarNombre, recorrer, quitar } from "./escena.js";
 import { quitarImagen } from "./fotogramas.js";
 import { gruposDe } from "./grupos.js";
@@ -16,6 +17,11 @@ export const escenasDe = (archivos) => rutas(archivos, ".tscn");
 export const guionesDe = (archivos) => rutas(archivos, ".gd");
 /** Los recursos propios (ver js/propios.js). */
 export const recursosDe = (archivos) => rutas(archivos, ".tres").filter((r) => archivos[r].startsWith('[gd_resource type="Resource"'));
+
+/** Los temas (ver js/temas.js), y los estilos y ajustes de texto que solo se pueden guardar en un archivo desde el PC. */
+export const temasDe = (archivos) => rutas(archivos, ".tres").filter((r) => archivos[r].startsWith('[gd_resource type="Theme"'));
+const aspectosDe = (archivos) => rutas(archivos, ".tres").filter((r) => /^\[gd_resource type="(Theme|StyleBox\w+|LabelSettings|FontVariation)"/.test(archivos[r]));
+const EN_TODO = ["gui", "theme/custom"]; // El tema del proyecto, en project.godot.
 
 /** Ruta sin usar: "enemigo.tscn", "enemigo_2.tscn"... */
 export function rutaLibre(archivos, base, extension) {
@@ -78,7 +84,7 @@ export function cargadasCon(archivos, ruta, halladas = new Set()) {
 export function cruzadas(archivos) {
   const cargan = new Map([...escenasDe(archivos), ...recursosDe(archivos)].map((r) => [r, cargadasCon(archivos, r)]));
   const deSiMisma = [...cargan.keys()].filter((r) => archivos[r].includes(` path="res://${r}"`)).map((r) => [r, r]);
-  return [...deSiMisma, ...[...cargan].flatMap(([a, suyas]) => [...suyas].filter((b) => a < b && cargan.get(b).has(a)).map((b) => [a, b]))];
+  return [...deSiMisma, ...[...cargan].flatMap(([a, suyas]) => [...suyas].filter((b) => a < b && cargan.get(b)?.has(a)).map((b) => [a, b]))];
 }
 
 /** Quién usa un archivo: escenas, casillas y recursos que lo tienen dentro, scripts que lo nombran y los nombres que tiene como Autoload. */
@@ -89,7 +95,7 @@ export function usosDe(archivos, ruta) {
   return {
     escenas: escenasDe(archivos).filter(lleva),
     casillas: casillasDe(archivos).filter(lleva),
-    recursos: recursosDe(archivos).filter(lleva),
+    recursos: [...recursosDe(archivos), ...aspectosDe(archivos)].filter(lleva),
     guiones: guionesDe(archivos).filter((r) => r !== ruta && nombra(archivos[r])),
     globales: leerAutoload(archivos[PROYECTO]).filter((a) => a.ruta === ruta).map((a) => a.nombre),
   };
@@ -136,6 +142,7 @@ export function borrarArchivo(archivos, ruta) {
     archivos[r] = escribirTscn(raiz);
   }
   archivos[PROYECTO] = conRutaNueva(archivos[PROYECTO], ruta, null);
+  if (leerAjuste(archivos[PROYECTO], ...EN_TODO) === `"res://${ruta}"`) archivos[PROYECTO] = conAjuste(archivos[PROYECTO], ...EN_TODO, null);
   delete archivos[ruta];
   delete archivos[`${ruta}.import`];
 }
@@ -148,6 +155,7 @@ export function renombrarArchivo(archivos, ruta, nueva) {
   }
   if (principalDe(archivos) === ruta) ponerPrincipal(archivos, nueva);
   archivos[PROYECTO] = conRutaNueva(archivos[PROYECTO], ruta, nueva);
+  if (leerAjuste(archivos[PROYECTO], ...EN_TODO) === `"res://${ruta}"`) archivos[PROYECTO] = conAjuste(archivos[PROYECTO], ...EN_TODO, `"res://${nueva}"`);
   archivos[nueva] = archivos[ruta];
   delete archivos[ruta];
   const ajustes = archivos[`${ruta}.import`];
@@ -172,17 +180,19 @@ export function prepararRecuperado(archivos) {
   const proyecto = Object.fromEntries(Object.entries(archivos).map(([r, t]) =>
     [r, typeof t === "string" ? t.replaceAll("\r\n", "\n") : t]));
   const problemas = [];
-  // El editor nombra la escena principal y los Autoload por su uid.
-  const porUid = new Map(escenasDe(proyecto).map((r) => [proyecto[r].match(/^\[gd_scene[^\]]*? uid="([^"]*)"/)?.[1], r]));
+  // El editor nombra la escena principal, los Autoload y el tema por su uid.
+  const porUid = new Map([...escenasDe(proyecto), ...temasDe(proyecto)].map((r) => [proyecto[r].match(/^\[gd_\w+[^\]]*? uid="([^"]*)"/)?.[1], r]));
   for (const r of rutas(proyecto, ".gd.uid")) {
     porUid.set(proyecto[r].trim(), r.slice(0, -4));
     delete proyecto[r];
   }
   const uid = proyecto[PROYECTO].match(/^run\/main_scene="(uid:.*)"$/m)?.[1];
   if (porUid.has(uid)) proyecto[PROYECTO] = proyecto[PROYECTO].replace(`"${uid}"`, () => `"res://${porUid.get(uid)}"`);
+  const tema = leerAjuste(proyecto[PROYECTO], ...EN_TODO)?.slice(1, -1);
+  if (porUid.has(tema)) proyecto[PROYECTO] = conAjuste(proyecto[PROYECTO], ...EN_TODO, `"res://${porUid.get(tema)}"`);
   proyecto[PROYECTO] = conRutas(proyecto[PROYECTO], (u) => porUid.get(u));
   if (!proyecto[principalDe(proyecto)]) problemas.push("El proyecto no tiene escena principal.");
-  for (const r of [...escenasDe(proyecto), ...casillasDe(proyecto), ...recursosDe(proyecto)]) {
+  for (const r of [...escenasDe(proyecto), ...casillasDe(proyecto), ...recursosDe(proyecto), ...aspectosDe(proyecto)]) {
     try {
       if (r.endsWith(".tscn")) abrirEscena(proyecto, r); // Unas casillas o un recurso que no se sepan leer se conservan igual.
       const faltan = [...proyecto[r].matchAll(/^\[ext_resource .*? path="res:\/\/([^"]+)"/gm)].filter(([, usado]) => !(usado in proyecto));

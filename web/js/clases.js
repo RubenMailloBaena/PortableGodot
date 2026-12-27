@@ -12,6 +12,8 @@ export function hereda(clase, base) {
   return false;
 }
 
+export const padreDeClase = (clase) => clases[clase]?.[0];
+
 const grupoDe = (c) =>
   hereda(c, "Node2D") ? "2D" : hereda(c, "Control") ? "Interfaz" : hereda(c, "Node3D") ? "3D" : "Otros";
 

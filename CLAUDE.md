@@ -36,7 +36,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 13. Editar más cosas. Todos los `@export` en el Inspector (escenas, nodos, enum propios, listas, grupos): hecho. Puntos de caminos, líneas y
     polígonos en Vista, y navegación: hecho. Recursos propios (`extends Resource`): crearlos, rellenarlos y elegirlos, también dentro de
     un nodo o de otro recurso, hecho.
-14. Aspecto de la interfaz. Estilos (`StyleBox`), fuentes y `LabelSettings` en cada nodo, también desde Vista: hecho. Falta: temas (`Theme`).
+14. Aspecto de la interfaz. Estilos (`StyleBox`), fuentes y `LabelSettings` en cada nodo, también desde Vista: hecho. Temas (`Theme`), de un nodo o de todo el proyecto: hecho.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -128,6 +128,9 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   renderizador web no tiene. En Vista, `emitir` (`datos/visor.gd`) las pone en marcha y, debajo, sale un segundo Inspector solo con las propiedades.
 - Aspecto de la interfaz: `js/estilos.js` dice qué se enseña de un `StyleBox`, un `LabelSettings` y una `FontVariation`, y en qué orden (`todas` es un solo valor
   para los cuatro lados), y `filaDeAspecto` (`js/vista_inspector.js`) los dibuja. En Vista, el botón Aspecto enseña debajo solo esas propiedades (`ver`).
+- Temas: `js/temas.js` los lee, los escribe y dice qué le llega a un nodo (`valorDelTema`), buscando como Godot; `js/vista_temas.js` son sus hojas. Son `.tres` con
+  propiedades como `Button/styles/normal`; abierto tiene la forma de un nodo, como un recurso propio. El del proyecto es `theme/custom`, en `project.godot`, y el
+  visor lo pone en cada carga (`cargar`, en `datos/visor.gd`). En Vista, Aspecto cambia el nodo o su tema, y cada uno tiene su deshacer (`enCurso`).
 - Fuentes: `js/fuentes.js`. Son binarios, como las imágenes; en el `.pck` va un `FontFile` con sus bytes. En la web Godot no puede usar las del móvil: un signo
   que falte sale como un cuadro, y por eso la app lo avisa (`faltanEn`).
 - Curvas y degradados: `js/curvas.js` los lee, los escribe y calcula su valor igual que Godot; `js/vista_curvas.js` son sus hojas y sus miniaturas.

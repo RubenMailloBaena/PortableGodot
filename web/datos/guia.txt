@@ -11,7 +11,7 @@ Un juego de Godot es un árbol de **nodos**. Cada nodo hace una cosa: dibujar, c
 El nodo que eliges en una pestaña es el mismo en las demás.
 ### Siempre a mano
 - [Play] guarda, abre el juego y lo ejecuta. [Stop] vuelve a donde estabas.
-- [GuiTabMenuHl|] Buscar, las imágenes, los sonidos, las fuentes, los modelos, las casillas, los recursos, las acciones, los ajustes del proyecto, los Autoload, la copia y las ayudas.
+- [GuiTabMenuHl|] Buscar, las imágenes, los sonidos, las fuentes, los temas, los modelos, las casillas, los recursos, las acciones, los ajustes del proyecto, los Autoload, la copia y las ayudas.
 > Todo se guarda solo, en el móvil, con cada cambio.
 
 ## Play | Tu primer juego en 3D | De cero a algo que se mueve
@@ -561,6 +561,15 @@ Elige el nodo y, en [Vista], toca [Theme|Aspecto]. Debajo del dibujo salen sus e
 3. Elígela en **Theme Overrides > Fonts**. El tamaño está en **Font Sizes**.
 Con `FontVariation` le pones negrita (**Embolden**) o más separación entre letras.
 > Al tocar una fuente, la app dice qué signos le faltan. En el juego saldrían como un cuadro. La de Godot no tiene emojis ni flechas.
+### El mismo aspecto en todos los menús: temas
+Un tema cambia todos los botones a la vez, o todos los textos.
+1. Pon un botón a tu gusto y déjalo elegido.
+2. En [GuiTabMenuHl|], [Theme|Temas], toca [Crear tema] y luego [Traer el aspecto de…].
+3. Marca **Usar en todo el proyecto**. Los demás botones ya salen igual.
+4. En [Vista], con [Theme|Aspecto], arriba eliges qué cambias: solo ese nodo o el tema.
+Lo que un nodo tiene puesto manda sobre el tema. Si no sigue al tema, elige el tema en [Theme|Aspecto] y toca el aviso para pasarle sus cambios.
+Para que un menú sea distinto, elige otro tema en **Theme**, en el nodo que lo contiene todo. Llega a los que tiene dentro mientras sean de interfaz: un `Node2D` en medio lo corta. El del proyecto llega a todos.
+> Lo que cambies en `Button` vale también para `CheckBox` y `OptionButton`.
 ### Títulos con contorno y sombra
 En un `Label`, toca **Label Settings** y créalo. Tiene la fuente, el tamaño, el contorno y la sombra. Mientras lo tenga, no hace caso a sus **Theme Overrides** de letra.
 La sombra empieza transparente: sube la opacidad de **Shadow Color**.

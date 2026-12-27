@@ -7,7 +7,7 @@ import { leerValor, T } from "./valores.js";
 export const esDeAspecto = (texto) => /^(StyleBox\w*|LabelSettings|Font|FontFile|FontVariation)$/.test(texto);
 export const admiteArchivo = (texto) => /^Font(File)?$/.test(texto);
 /** Lo que se ve al editar el aspecto de un nodo en Vista. */
-export const esAspectoDe = (p) => p.nombre.startsWith("theme_override_") || p.tipo === T.OBJECT && esDeAspecto(p.texto);
+export const esAspectoDe = (p) => p.nombre.startsWith("theme_") || p.tipo === T.OBJECT && (p.texto === "Theme" || esDeAspecto(p.texto));
 
 /** Lo que se puede crear para una propiedad: [tipo, para qué sirve]. */
 export const creables = (texto) => [
@@ -56,7 +56,7 @@ const enTitulo = (nombre) => nombre.replace(/_/g, " ").replace(/\b\w/g, (l) => l
 
 /** Los otros estilos, o fuentes, que ya tiene un nodo, para empezar con una copia: [propiedad, recurso]. */
 export const otrosDe = (objeto, p) => {
-  const familia = p.nombre.match(/^theme_override_\w+\//)?.[0];
+  const familia = p.nombre.match(/^(theme_override_|.+\/)(styles|fonts)\//)?.[0];
   return familia ? Object.entries(objeto.props).filter(([nombre, v]) => nombre !== p.nombre && nombre.startsWith(familia) && v.props) : [];
 };
 

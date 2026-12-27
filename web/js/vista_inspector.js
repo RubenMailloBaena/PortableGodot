@@ -9,6 +9,7 @@ import { nombresDeCapas } from "./configuracion.js";
 import * as control from "./control.js";
 import * as espacio from "./espacio.js";
 import * as estilos from "./estilos.js";
+import { seccionesDeTema, valorDelTema } from "./temas.js";
 import { seccionesDeGuion } from "./exportadas.js";
 import { padreDe } from "./escena.js";
 import { animacionesDe } from "./animaciones.js";
@@ -38,7 +39,7 @@ const ORIGEN = "inspector";
  * @param {ReturnType<import("./documento.js").crearDocumento>} doc
  * @param {Record<string, string | Uint8Array>} archivos
  * @param {(clase: string, titulo: string, alElegir: (ruta: string) => void) => void} elegirArchivo
- * @param {Parameters<typeof crearSenales>[2]} guiones y `propios()`, las hojas de los recursos propios
+ * @param {Parameters<typeof crearSenales>[2]} guiones `propios()`, las hojas de los recursos propios, y `temas()`, las de los temas
  * @param {(nodo: object) => void} abrirFotogramas
  * @param {ReturnType<import("./animador.js").crearAnimador>} animador
  * @param {(jugador: object) => void} verAnimaciones
@@ -149,11 +150,11 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
 
   /** Acceso a una propiedad normal: si queda igual que por defecto, no se guarda. */
   const accesoNormal = (objeto, p) => {
-    const defecto = objeto.base?.[p.nombre] ?? p.defecto ?? heredado(objeto, p.nombre);
+    const defecto = objeto.base?.[p.nombre] ?? p.defecto ?? delTema(objeto, p) ?? heredado(objeto, p.nombre);
     return {
       leer: () => objeto.props[p.nombre] ?? defecto,
       poner(texto) {
-        if (sonIguales(p.tipo, texto, defecto)) delete objeto.props[p.nombre];
+        if (!p.siempre && sonIguales(p.tipo, texto, defecto)) delete objeto.props[p.nombre];
         else objeto.props[p.nombre] = texto;
       },
       quitar: () => { delete objeto.props[p.nombre]; },
@@ -199,6 +200,30 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     };
   }
 
+  /** Lo que vale para un nodo por los temas que le llegan. */
+  const delTema = (objeto, p) => (p.nombre.startsWith("theme_override_") ? valorDelTema(archivos, doc.raiz, objeto, p.nombre) : undefined);
+
+  /** El tema de un nodo: al tocarlo se rellena y, si no tiene, se elige. */
+  function filaDeTema(objeto, p) {
+    const actual = objeto.props[p.nombre];
+    const valor = actual ?? objeto.base?.[p.nombre];
+    const quitar = botonIcono(objeto.base?.[p.nombre] ? "ReloadSmall" : "Remove", `Quitar ${p.etiqueta}`, () => { delete objeto.props[p.nombre]; doc.cambio(); }, "restaurar");
+    quitar.hidden = !actual;
+    const f = elemento("div", { className: "propiedad ancha" }, elemento("span", { className: "etiqueta", textContent: p.etiqueta }), quitar);
+    f.dataset.busqueda = `${p.nombre} ${p.etiqueta}`.toLowerCase();
+    if (valor?.props) f.append(elemento("small", { textContent: "Está dentro de la escena: se conserva, pero no se edita aquí" }));
+    else {
+      const temas = guiones.temas();
+      if (valor?.ruta in archivos) f.append(botonIcono("Edit", `Editar ${valor.ruta}`, () => temas.ver(valor.ruta, () => doc.refrescar()), "restaurar"));
+      f.append(elemento("button", { className: "archivo", onclick: () => temas.elegir(p.etiqueta, (nuevo) => {
+        objeto.props[p.nombre] = nuevo;
+        ordenar(objeto);
+        doc.cambio();
+      }) }, ...(valor ? [icono("Theme"), elemento("span", { textContent: valor.ruta })] : ["Vacío: tocar para elegir"])));
+    }
+    return f;
+  }
+
   /** Un estilo, una fuente o unos ajustes de texto: se elige lo que es y se rellena ahí mismo. */
   function filaDeAspecto(objeto, p) {
     const actual = objeto.props[p.nombre];
@@ -225,7 +250,8 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     }
     const valor = actual ?? original;
     f.append(elemento("button", { className: "archivo", onclick: () => elegirAspecto(objeto, p) },
-      ...(valor ? [icono(valor.tipo), elemento("span", { textContent: valor.ruta ?? "El de la escena original" })] : ["Vacío: tocar para elegir"])));
+      ...(valor ? [icono(valor.tipo), elemento("span", { textContent: valor.ruta ?? "El de la escena original" })]
+        : delTema(objeto, p) ? [icono("Theme"), elemento("span", { textContent: "El del tema" })] : ["Vacío: tocar para elegir"])));
     return f;
   }
 
@@ -255,6 +281,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
 
   /** Recurso dentro del nodo, como la forma de una colisión. */
   function filaRecurso(objeto, p) {
+    if (p.texto === "Theme") return filaDeTema(objeto, p);
     if (estilos.esDeAspecto(p.texto)) return filaDeAspecto(objeto, p);
     if (/^(Texture2D|AudioStream|TileSet)\b/.test(p.texto) && !(objeto.props[p.nombre] ?? objeto.base?.[p.nombre])?.props) return filaArchivo(objeto, p);
     if (esDibujo(p.texto)) return filaDibujo(objeto, p);
@@ -543,6 +570,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   filtro.oninput = filtrar;
 
   let pintado = null;
+  const tiposVistos = new Set(); // En un tema, lo más usado de cada tipo sale abierto la primera vez.
 
   function pintar() {
     if (contenedor.hidden) return;
@@ -563,7 +591,13 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   }
 
   function pintarPropiedades(nodo) {
-    let secciones = seccionesDe(nodo.tipo);
+    let secciones = nodo.tipo === "Theme" ? seccionesDeTema(nodo) : seccionesDe(nodo.tipo);
+    if (nodo.tipo === "Theme") {
+      for (const { titulo } of secciones.filter((s) => !tiposVistos.has(s.titulo))) {
+        tiposVistos.add(titulo);
+        abiertos.add(`${titulo}/Styles`);
+      }
+    }
     if (solo === "aspecto") secciones = secciones.map((s) => ({ ...s, props: s.props.filter(estilos.esAspectoDe) })).filter((s) => s.props.length);
     const guion = nodo.script ?? nodo.guion;
     if (guion && !solo) {

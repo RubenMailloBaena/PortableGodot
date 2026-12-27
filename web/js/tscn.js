@@ -90,7 +90,7 @@ function secciones(texto) {
 }
 
 /** Los recursos en archivos de texto que puede usar una escena. */
-const EN_TRES = ["TileSet", "Resource"];
+const EN_TRES = ["TileSet", "Resource", "Theme", "LabelSettings", "FontVariation", "StyleBox", "StyleBoxFlat", "StyleBoxTexture", "StyleBoxEmpty", "StyleBoxLine"];
 
 /** Los recursos de un archivo, según se van leyendo: los de fuera y los propios. */
 function crearLector() {

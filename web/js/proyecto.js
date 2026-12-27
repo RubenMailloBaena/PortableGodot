@@ -4,6 +4,7 @@ import { conAutoload } from "./autoload.js";
 import { crearPck } from "./pck.js";
 import { esBinario, importar } from "./recursos.js";
 import { esAjusteDeSonido } from "./sonidos.js";
+import { TEMA_VACIO } from "./temas.js";
 
 const ESCENA = "principal.tscn";
 
@@ -143,7 +144,8 @@ export async function empaquetarVisor(vista, comun, guion, { ancho, alto }, arch
     // En 2D, la pantalla del juego se estira hasta llenar el canvas; en 3D, un píxel es un píxel.
     .replace('aspect="expand"', 'aspect="ignore"').replace('mode="canvas_items"', vista === "2D" ? "$&" : 'mode="disabled"');
   return crearPck({
-    "project.godot": `${proyecto}\n[audio]\n\ndriver/driver="Dummy"\n`, // Sin sonido.
+    "project.godot": `${proyecto}\n[audio]\n\ndriver/driver="Dummy"\n\n[gui]\n\ntheme/custom="res://tema.tres"\n`, // Sin sonido.
+    "tema.tres": TEMA_VACIO, // El del proyecto se pone en cada carga.
     ".godot/global_script_class_cache.cfg": cacheDeClases({}),
     "visor.tscn": ESCENA_INICIAL.replace("principal.gd", "vista.gd").replace('type="Node2D"', 'type="Node"'),
     "visor.gd": comun,

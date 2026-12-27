@@ -21,6 +21,7 @@ import { escribirValor, leerValor, T, tipoDeTexto } from "./valores.js";
 import { crearLineaDeTiempo } from "./vista_animacion.js";
 import { crearPintor } from "./vista_casillas.js";
 import { crearTrazador } from "./vista_puntos.js";
+import { delProyecto, propiosDe, propsDe as leerTema, temasQueLlegan, tipoEn } from "./temas.js";
 import { crearVista2D } from "./vista_2d.js";
 import { crearVista3D } from "./vista_3d.js";
 import { llevaShader } from "./vista_shader.js";
@@ -51,8 +52,9 @@ const DE_FORMA = ["size", "radius", "height", "length", "distance", "a", "b"].ma
  * @param {ReturnType<import("./animador.js").crearAnimador>} animador
  * @param {ReturnType<import("./vista_archivos.js").crearVistaArchivos>} recursos
  * @param {(contenedor: HTMLElement) => { pintar(): void, ver(que: string): void }} crearInspector
+ * @param {ReturnType<import("./vista_temas.js").crearVistaTemas>} temas
  */
-export function crearVista(contenedor, doc, archivos, animador, recursos, crearInspector) {
+export function crearVista(contenedor, doc, archivos, animador, recursos, crearInspector, temas) {
   let motor = null; // El iframe, mientras la pestaña está a la vista.
   let lista = false; // Ya se le pueden pedir cosas al visor.
   let cargada = null; // Lo que está dibujando: la escena y las que lleva dentro.
@@ -64,8 +66,8 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
   const nombre = elemento("span");
   const detalle = elemento("small");
   const cabecera = elemento("div", { className: "nombre" });
-  const deshacer = botonIcono("UndoRedo", "Deshacer", doc.deshacer);
-  const rehacer = botonIcono("UndoRedo", "Rehacer", doc.rehacer, "rehacer");
+  const deshacer = botonIcono("UndoRedo", "Deshacer", () => enCurso().deshacer());
+  const rehacer = botonIcono("UndoRedo", "Rehacer", () => enCurso().rehacer(), "rehacer");
   const centrar = botonIcono("CenterView", "Centrar", () => { if (lista) modo.centrar(); });
   const aviso = elemento("p", { className: "aviso" });
   aviso.setAttribute("role", "status");
@@ -174,7 +176,12 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
   });
 
   const panel = elemento("div", { className: "bajo-vista", hidden: true });
-  const susPropiedades = crearInspector(panel);
+  const cajaDelNodo = elemento("div", { hidden: true });
+  const cajaDelTema = elemento("div", { hidden: true });
+  const dondeCambia = elemento("div", { className: "modos", hidden: true }); // El aspecto, en el nodo o en su tema.
+  const pasarAlTema = elemento("button", { className: "archivo", hidden: true, onclick: () => temas.pasar(tema.doc) });
+  panel.append(dondeCambia, pasarAlTema, cajaDelNodo, cajaDelTema);
+  const susPropiedades = crearInspector(cajaDelNodo);
 
   contenedor.replaceChildren(
     elemento("div", { className: "cabecera" }, cabecera, centrar, deshacer, rehacer), lienzo, panel, linea.panel, pintor.panel, trazador.panel, barra, pintor.barra, trazador.barra);
@@ -238,7 +245,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     motor?.cerrar();
     motor = cargada = null;
     lista = encuadrada = enMarcha = false;
-    panel.hidden = true;
+    panel.hidden = cajaDelNodo.hidden = true;
     enPanel = "";
     dedos.clear();
     gesto = null;
@@ -259,9 +266,15 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
   function textos() {
     const todos = Object.fromEntries([...dependencias(archivos, doc.ruta, doc.raiz)].map((r) =>
       [CARPETA + r, escribirTscn(sinScripts(r === doc.ruta ? doc.raiz : abrirEscena(archivos, r)), CARPETA)]));
-    for (const texto of Object.values(todos)) {
-      for (const [, ruta] of texto.matchAll(/^\[ext_resource .*? path="([^"]+\.tres)"/gm)) todos[ruta] ??= archivos[ruta.slice(CARPETA.length)] ?? "";
-    }
+    const general = delProyecto(archivos);
+    const anadir = (ruta) => { // Uno puede llevar otros: un tema, un estilo.
+      if (ruta in todos) return;
+      todos[ruta] = (archivos[ruta.slice(CARPETA.length)] ?? "").replace(/^(\[ext_resource .*? path=")res:\/\/([^"]+\.tres")/gm, `$1${CARPETA}$2`);
+      lleva(todos[ruta]);
+    };
+    const lleva = (texto) => { for (const [, ruta] of texto.matchAll(/^\[ext_resource .*? path="([^"]+\.tres)"/gm)) anadir(ruta); };
+    for (const texto of Object.values(todos)) lleva(texto);
+    if (general in archivos) anadir(CARPETA + general);
     for (const [suya, texto] of Object.entries(todos)) {
       todos[suya] = texto.replace(/^(\[ext_resource .*? path=")(?:res:\/\/|\/tmp\/escena\/)([^"]+\.gdshader)"/gm, (_, antes, ruta) => {
         const codigo = archivos[ruta] ?? "";
@@ -269,7 +282,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
         return `${antes}${rutaDeShader(codigo)}"`;
       });
     }
-    return JSON.stringify(todos);
+    return { archivos: JSON.stringify(todos), general: general in archivos ? CARPETA + general : "" };
   }
 
   function actualizar(origen) {
@@ -281,12 +294,13 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
       return;
     }
     if (!lista) return;
-    const texto = textos();
+    const pedidos = textos();
+    const texto = pedidos.archivos + pedidos.general;
     // Lo que se arrastra aquí ya está movido en el visor.
     if (texto !== cargada && origen !== ORIGEN) {
       const carpeta = CARPETA.replace("escena", `escena_${++cargas}`);
       modo.antesDeCargar?.();
-      const bien = pedir("cargar", texto.replaceAll(CARPETA, carpeta), carpeta + doc.ruta);
+      const bien = pedir("cargar", ...[pedidos.archivos, CARPETA + doc.ruta, pedidos.general].map((t) => t.replaceAll(CARPETA, carpeta)));
       mostrarAviso(...(bien ? [] : [`Godot no ha podido cargar la escena. ${fallos.join(". ")}`]));
       cargada = bien ? texto : null;
       enMarcha = false;
@@ -393,14 +407,16 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     cabecera.replaceChildren(icono(nodo.tipo), nombre);
     detalle.textContent = trazador.activo ? trazador.nota : nodo === doc.raiz ? "Toca un nodo para elegirlo" :
       pintor.activo ? pintor.nota : modo.porQueNo(nodo) ?? (animador.jugador ? "Muévelo para poner una clave" : modo.describir(nodo));
-    deshacer.disabled = !doc.puedeDeshacer;
-    rehacer.disabled = !doc.puedeRehacer;
     pintarMontaje();
     const nuevo = !lista || pintor.activo || trazador.activo || animador.jugador ? "" : conShader && tieneShader(nodo) ? "shader" : conAspecto && tieneAspecto(nodo) ? "aspecto" : emitiendo && esEmisor(nodo.tipo) ? "particulas" : "";
-    if (nuevo === enPanel) return;
-    enPanel = nuevo;
-    panel.hidden = !enPanel;
-    susPropiedades.ver(enPanel === "particulas" ? "" : enPanel);
+    if (nuevo !== enPanel) {
+      enPanel = nuevo;
+      panel.hidden = cajaDelNodo.hidden = !enPanel; // Lo que no se ve no se dibuja.
+      susPropiedades.ver(enPanel === "particulas" ? "" : enPanel);
+    }
+    pintarTema();
+    deshacer.disabled = !enCurso().puedeDeshacer;
+    rehacer.disabled = !enCurso().puedeRehacer;
   }
 
   let enPanel = ""; // Qué propiedades hay debajo del dibujo: "shader", "aspecto", "particulas" o "", ninguna.
@@ -426,6 +442,53 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     conShader = false;
     pintarCabecera();
   } }, icono("Theme"), "Aspecto");
+
+  // Si al nodo le llega un tema, se puede cambiar ahí mismo, y se ve en todos los demás.
+  let conTema = false;
+  let tema = null; // El abierto: { doc, inspector, para, texto }.
+  const enTema = () => Boolean(enPanel === "aspecto" && conTema && tema);
+  const enCurso = () => (enTema() ? tema.doc : doc); // Lo que deshacen los botones.
+  function pintarTema() {
+    const nodo = doc.elegido;
+    const conAlguno = enPanel === "aspecto"; // Si no, el tema se queda abierto, con lo que se puede deshacer.
+    const llega = conAlguno ? temasQueLlegan(archivos, doc.raiz, nodo)[0]?.ruta : tema?.doc.ruta;
+    if (conAlguno && llega !== tema?.doc.ruta || (conAlguno && llega && archivos[llega] !== tema.texto)) {
+      const caja = elemento("div");
+      cajaDelTema.replaceChildren(caja);
+      tema = llega ? temas.abrirEn(llega, caja) : null;
+      if (tema) {
+        tema.texto = archivos[llega];
+        const { doc: suyo } = tema;
+        suyo.alCambiar(() => {
+          if (tema?.doc !== suyo) return;
+          tema.texto = archivos[llega];
+          actualizar();
+        });
+      }
+    }
+    const si = enTema();
+    dondeCambia.hidden = !conAlguno || !tema;
+    if (tema) {
+      dondeCambia.replaceChildren(...[[`Solo ${nodo.nombre}`, false], [tema.doc.ruta, true]].map(([textContent, elTema]) => {
+        const b = elemento("button", { textContent, onclick: () => { conTema = elTema; pintarCabecera(); } });
+        b.setAttribute("aria-pressed", elTema === si);
+        return b;
+      }));
+    }
+    const propios = si ? propiosDe(nodo).length : 0;
+    pasarAlTema.hidden = !propios;
+    pasarAlTema.textContent = `${nodo.nombre} tiene ${propios === 1 ? "un cambio propio, que manda" : `${propios} cambios propios, que mandan`}. Tocar para pasarlos al tema`;
+    if (enPanel && cajaDelNodo.hidden !== si) {
+      cajaDelNodo.hidden = si;
+      if (!si) susPropiedades.pintar();
+    }
+    cajaDelTema.hidden = !si;
+    const solo = si && tipoEn(leerTema(archivos, llega), nodo);
+    if (si && tema.ver.solo !== solo) {
+      tema.ver.solo = solo;
+      tema.inspector.pintar();
+    }
+  }
 
   // ---------- Partículas ----------
 
@@ -713,7 +776,8 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     /** Al cambiar de proyecto: lo que se recuerda de cada escena era del otro. */
     olvidar() {
       preferidas.clear();
-      emitiendo = conShader = conAspecto = false;
+      emitiendo = conShader = conAspecto = conTema = false;
+      tema = null;
       for (const v of Object.values(vistas)) v.olvidar();
     },
     /** Al cambiar el tamaño de la pantalla del juego: la vista 2D la vuelve a encajar. */

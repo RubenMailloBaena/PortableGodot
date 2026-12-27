@@ -204,7 +204,12 @@ button.restaurar { flex: 0 0 44px; min-height: 40px; background: none; }
 .lados { flex-wrap: nowrap; }
 .lados button { flex: 1; min-height: 44px; }
 .bajo-vista { flex: 0 0 46%; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-.bajo-vista > input { flex: none; }
+.bajo-vista > div:not(.modos), .bajo-vista > div > div:only-child { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.bajo-vista > .modos { flex: none; }
+.bajo-vista > .modos button { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--hueco); }
+.bajo-vista > .modos button[aria-pressed=true] { background: var(--elegido); }
+.bajo-vista > .archivo { flex: none; min-height: 44px; font-size: 14px; }
+.bajo-vista input[type=search] { flex: none; }
 .recurso { border-left: 3px solid var(--acento); border-radius: 6px; background: var(--linea); }
 .elementos > .propiedad > .etiqueta { min-width: 24px; }
 .recurso > .anadir { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; border-top: 1px solid var(--linea); background: none; }

@@ -42,7 +42,11 @@ export function porDefecto(clase, nombre) {
 /** Valor de una propiedad que no está guardada: en una copia, el de su escena original. */
 export const heredado = (objeto, nombre) => objeto.base?.[nombre] ?? porDefecto(objeto.tipo, nombre);
 
-function temaDe(clase) {
+/** Las clases que tienen algo propio que cambiar en un tema. */
+export const CON_TEMA = Object.keys(PROPIEDADES).filter((c) => Object.values(PROPIEDADES[c].tema ?? {}).some((grupo) => Object.keys(grupo).length)).sort();
+
+/** Lo que se puede cambiar del aspecto de un nodo de esa clase. */
+export function propiedadesDeTema(clase) {
   const grupos = [["colors", "Colors", T.COLOR], ["constants", "Constants", T.INT], ["fonts", "Fonts", T.OBJECT, "Font"],
     ["font_sizes", "Font Sizes", T.INT], ["styles", "Styles", T.OBJECT, "StyleBox"]];
   return grupos.flatMap(([clave, grupo, tipo, texto = ""]) => {
@@ -86,7 +90,7 @@ export function seccionesDe(clase) {
     }
     if (props.length) secciones.push({ titulo: c, icono: c, props });
     if (c === clase && hereda(clase, "Control")) {
-      const tema = temaDe(clase);
+      const tema = propiedadesDeTema(clase);
       if (tema.length) secciones.push({ titulo: "Theme Overrides", icono: "Control", props: tema });
     }
   }

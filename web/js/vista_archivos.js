@@ -36,7 +36,7 @@ const primeraImagen = (texto) => texto?.match(/^\[ext_resource type="Texture2D".
 export function muestra(archivos, ruta) {
   if (ruta.endsWith(".tres")) {
     const imagen = primeraImagen(archivos[ruta]);
-    return archivos[imagen] ? miniatura(archivos, imagen) : icono(archivos[ruta]?.startsWith('[gd_resource type="TileSet"') ? "TileSet" : "ResourcePreloader");
+    return archivos[imagen] ? miniatura(archivos, imagen) : icono(archivos[ruta]?.match(/^\[gd_resource type="(TileSet|Theme|StyleBox\w+|LabelSettings|FontVariation)"/)?.[1] ?? "ResourcePreloader");
   }
   return claseDeSonido(ruta) ? icono("AudioStreamPlayer") : esFuente(ruta) ? icono("FontFile") : esModelo(ruta) ? icono("MeshInstance3D") : miniatura(archivos, ruta);
 }

@@ -49,7 +49,7 @@ func responder(dato):
     ventana.respuesta = JSON.stringify(dato)
 
 
-# [JSON {ruta: texto} de la escena y las que lleva dentro, ruta] → si se ha podido cargar
+# [JSON {ruta: texto} de la escena y las que lleva dentro, ruta, ruta del tema del proyecto, o vacía] → si se ha podido cargar
 # Cada vez llega con rutas nuevas: así lo que no cambia, como los modelos, no se vuelve a leer.
 func cargar(a):
     # En /tmp, porque user:// se guardaría en el navegador.
@@ -61,6 +61,7 @@ func cargar(a):
         f.close()
     var paquete = ResourceLoader.load(a[1], "PackedScene")
     var nueva = paquete.instantiate() if paquete else null
+    var tema = ResourceLoader.load(a[2]) if a[2] else Theme.new()
     for ruta in archivos:
         DirAccess.remove_absolute(ruta)
     responder(nueva != null)
@@ -68,6 +69,13 @@ func cargar(a):
         return
     if escena:
         escena.free()
+    if tema is Theme:
+        var general = ThemeDB.get_project_theme()
+        general.clear()
+        general.merge_with(tema)
+        general.default_font = tema.default_font
+        general.default_font_size = tema.default_font_size
+        general.default_base_scale = tema.default_base_scale
     escena = nueva
     vuelta += 1
     OS.low_processor_usage_mode = true

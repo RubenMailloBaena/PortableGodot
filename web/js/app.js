@@ -34,6 +34,7 @@ import { crearVistaFotogramas } from "./vista_fotogramas.js";
 import { crearVistaInspector } from "./vista_inspector.js";
 import { crearBotonDeProyecto } from "./vista_proyectos.js";
 import { crearVistaRecursos } from "./vista_recursos.js";
+import { crearVistaTemas } from "./vista_temas.js";
 
 const $ = (id) => document.getElementById(id);
 const panel = crearPanel($("panel"));
@@ -59,6 +60,7 @@ let vista = null; // La pestaña Vista: la escena dibujada, en 2D o en 3D.
 let revisor = null; // Busca errores en el script o el shader abierto.
 let recursos = null; // Las hojas de imágenes y sonidos.
 let propios = null; // Las de los recursos propios.
+let temas = null; // Las de los temas.
 
 function mostrarVista(pestana) {
   soltarCampo();
@@ -431,6 +433,7 @@ $("menu").addEventListener("click", () => {
       fila("ImageTexture", "Imágenes", () => { cerrar(); recursos.abrir("Texture2D"); }),
       fila("AudioStreamPlayer", "Sonidos", () => { cerrar(); recursos.abrir("AudioStream"); }),
       fila("FontFile", "Fuentes", () => { cerrar(); recursos.abrir("Font"); }, "Letras para botones y textos"),
+      fila("Theme", "Temas", () => { cerrar(); temas.abrir(); }, "El mismo aspecto para todos los menús"),
       fila("MeshInstance3D", "Modelos 3D", () => { cerrar(); recursos.abrir("PackedScene"); }),
       fila("TileSet", "Casillas", () => { cerrar(); recursos.abrir("TileSet"); }, "Para pintar niveles 2D"),
       fila("ResourcePreloader", "Recursos", () => { cerrar(); propios.abrir(); }, "Armas, enemigos… con tus propios datos"),
@@ -545,18 +548,21 @@ async function empezar() {
     },
     abrirArchivo(ruta) { abrirScript(ruta); mostrarVista("script"); },
     propios: () => propios,
+    temas: () => temas,
   };
   const nuevoInspector = (contenedor, soloPropiedades) => crearVistaInspector(contenedor, doc, archivos, recursos.elegir, guiones, abrirFotogramas, animador, (jugador) => {
     mostrarVista("vista");
     vista.verAnimaciones(jugador);
   }, soloPropiedades);
-  propios = crearVistaRecursos(archivos, {
+  const comunes = {
     guardar: guardarProyecto, acciones: recursos.acciones, abrirScript: guiones.abrirArchivo,
     crearInspector: (contenedor, recurso) => crearVistaInspector(contenedor, recurso, archivos, recursos.elegir,
       { ...guiones, abrirArchivo(ruta) { cerrarHojas(); guiones.abrirArchivo(ruta); } }, () => {}, { jugador: null, alCambiar() {} }, () => {}, true),
-  });
+  };
+  propios = crearVistaRecursos(archivos, comunes);
+  temas = crearVistaTemas(archivos, doc, comunes);
   inspector = nuevoInspector($("vista-inspector"));
-  vista = crearVista($("vista-vista"), doc, archivos, animador, recursos, (contenedor) => nuevoInspector(contenedor, true));
+  vista = crearVista($("vista-vista"), doc, archivos, animador, recursos, (contenedor) => nuevoInspector(contenedor, true), temas);
   ajustes = crearAjustes({ barra: $("mandos"), zona: $("ajustes"), panel: $("panel") }, archivos);
   crearVistaEscena(doc, {
     barra: $("escenas"),
