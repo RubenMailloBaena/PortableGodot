@@ -1,4 +1,4 @@
-// Las filas del Inspector para las variables @export que no se parecen a una propiedad de Godot: escenas, nodos, archivos y listas.
+// Las filas del Inspector para las variables @export que no se parecen a una propiedad de Godot: escenas, nodos, archivos, recursos propios y listas.
 import { buscarDesde, rutaEntre } from "./animaciones.js";
 import { cargadasCon, escenasDe } from "./archivos.js";
 import { icono } from "./clases.js";
@@ -9,16 +9,18 @@ import { esModelo, modelosEn } from "./modelos.js";
 import { tipoDe } from "./recursos.js";
 import { comillas } from "./tscn.js";
 import { leerValor, T } from "./valores.js";
+import { muestra } from "./vista_archivos.js";
 
 const MAXIMO = 200; // Elementos de una lista que se enseñan.
 
 /**
- * @param {ReturnType<import("./documento.js").crearDocumento>} doc
+ * @param {ReturnType<import("./documento.js").crearDocumento>} doc una escena, o un recurso propio
  * @param {Record<string, string | Uint8Array>} archivos
  * @param {{ crearPropiedad: (objeto: object, p: object) => HTMLElement,
- *   elegirArchivo: (clase: string, titulo: string, alElegir: (ruta: string) => void) => void, alCrearLista: (objeto: object) => void }} ayudas
+ *   elegirArchivo: (clase: string, titulo: string, alElegir: (ruta: string) => void) => void, alCrearLista: (objeto: object) => void,
+ *   propios(): ReturnType<import("./vista_recursos.js").crearVistaRecursos> }} ayudas
  */
-export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo, alCrearLista }) {
+export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo, alCrearLista, propios }) {
   // ---------- Hojas para elegir ----------
 
   function elegirEscena(titulo, alElegir) {
@@ -60,6 +62,7 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
 
   /** La hoja que toca para elegir un valor, o null si se escribe en un campo. */
   const hojaPara = (p) => (p.escena ? elegirEscena
+    : p.datos ? (titulo, alElegir) => propios().elegir(titulo, p.datos, doc.ruta, (valor) => (valor ? alElegir(valor) : doc.refrescar()))
     : p.nodo ? (titulo, alElegir) => elegirNodo(titulo, p, alElegir)
       : p.archivos ? (titulo, alElegir) => elegirRuta(titulo, p, alElegir) : null);
 
@@ -73,9 +76,13 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
     return f;
   }
 
-  /** Lo que se enseña de un valor: [icono, texto], o null si está vacío. */
+  /** Lo que se enseña de un valor: [icono, o el nombre de uno, texto], o null si está vacío. */
   function muestraDe(p, valor) {
     if (p.escena) return valor?.ruta ? [esModelo(valor.ruta) ? "MeshInstance3D" : "PackedScene", valor.ruta] : null;
+    if (p.datos) {
+      if (valor?.props) return ["ResourcePreloader", "Uno que solo está aquí dentro"];
+      return valor?.ruta ? [muestra(archivos, valor.ruta), valor.ruta in archivos ? valor.ruta : `Falta ${valor.ruta}`] : null;
+    }
     if (p.archivos) return leerValor(p.tipo, valor) ? ["ResourcePreloader", leerValor(p.tipo, valor).replace("res://", "")] : null;
     const ruta = leerValor(T.NODE_PATH, valor);
     if (!ruta) return null;
@@ -93,12 +100,16 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
     }, "restaurar");
     quitar.hidden = !propia;
     const f = cabeza(p, quitar);
-    const actual = muestraDe(p, objeto.props[p.nombre] ?? defecto);
+    const valor = objeto.props[p.nombre] ?? defecto;
+    if (p.datos && valor?.ruta in archivos) {
+      f.append(botonIcono("Edit", `Editar ${valor.ruta}`, () => propios().ver(valor.ruta, () => doc.refrescar()), "restaurar"));
+    }
+    const actual = muestraDe(p, valor);
     f.append(elemento("button", { className: "archivo", onclick: () => hojaPara(p)(p.etiqueta, (valor) => {
       objeto.props[p.nombre] = valor;
       if (p.referencia) anotarNodo(objeto, p.nombre);
       doc.cambio();
-    }) }, ...(actual ? [icono(actual[0]), elemento("span", { textContent: actual[1] })] : ["Vacío: tocar para elegir"])));
+    }) }, ...(actual ? [typeof actual[0] === "string" ? icono(actual[0]) : actual[0], elemento("span", { textContent: actual[1] })] : ["Vacío: tocar para elegir"])));
     return f;
   }
 
@@ -135,7 +146,7 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
     const lista = elementos ?? []; // Si el script le da un valor que no se sabe calcular, se empieza de cero.
     const guardar = () => {
       const nuevo = escribirLista(lista, p.lista);
-      if (nuevo === defecto) delete objeto.props[p.nombre];
+      if (JSON.stringify(nuevo) === JSON.stringify(defecto)) delete objeto.props[p.nombre];
       else objeto.props[p.nombre] = nuevo;
       if (que.referencia) anotarNodo(objeto, p.nombre);
     };
@@ -167,7 +178,9 @@ export function crearFilasDeGuion(doc, archivos, { crearPropiedad, elegirArchivo
     return f;
   }
 
+  const enRecurso = doc.raiz.tipo === "Resource";
+
   /** La fila de una variable, o null si es como la de cualquier propiedad. */
-  return (objeto, p) => (p.aviso ? filaConAviso(p) : p.lista ? filaDeLista(objeto, p)
+  return (objeto, p) => (enRecurso && (p.nodo || p.lista?.elemento.nodo) ? filaConAviso({ ...p, aviso: "Un recurso no puede guardar nodos" }) : p.aviso ? filaConAviso(p) : p.lista ? filaDeLista(objeto, p)
       : hojaPara(p) ? filaDeElegir(objeto, p) : null);
 }

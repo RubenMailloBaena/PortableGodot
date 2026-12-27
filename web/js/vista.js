@@ -29,12 +29,12 @@ const ORIGEN = "vista";
 const UMBRAL = 8; // Puntos que tiene que moverse el dedo para que no sea un toque.
 const MARGEN_TOQUE = 22; // Un dedo no acierta en algo más pequeño.
 
-// Sin scripts, tampoco hay funciones que reciban señales ni variables que guarden nodos u otras escenas.
-const conEscenas = (valor) => [valor].flat().some((t) => t.tipo === "PackedScene");
+// Sin scripts, tampoco hay funciones que reciban señales ni variables que guarden nodos, otras escenas o recursos propios.
+const deVariable = (valor) => [valor].flat().some((t) => /^(PackedScene|Resource|Script)$/.test(t.tipo));
 const sinScripts = (nodo) => {
   const { node_paths, ...otros } = nodo.otros ?? {};
   return { ...nodo, otros, script: null, conexiones: [], hijos: nodo.hijos.map(sinScripts),
-    props: Object.fromEntries(Object.entries(nodo.props).filter(([, valor]) => !conEscenas(valor))) };
+    props: Object.fromEntries(Object.entries(nodo.props).filter(([, valor]) => !deVariable(valor))) };
 };
 
 const CARPETA = "/tmp/escena/"; // Dentro del visor: "res://" no se puede escribir.

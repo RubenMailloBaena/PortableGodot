@@ -35,7 +35,7 @@ const ORIGEN = "inspector";
  * @param {ReturnType<import("./documento.js").crearDocumento>} doc
  * @param {Record<string, string | Uint8Array>} archivos
  * @param {(clase: string, titulo: string, alElegir: (ruta: string) => void) => void} elegirArchivo
- * @param {Parameters<typeof crearSenales>[2]} guiones
+ * @param {Parameters<typeof crearSenales>[2]} guiones y `propios()`, las hojas de los recursos propios
  * @param {(nodo: object) => void} abrirFotogramas
  * @param {ReturnType<import("./animador.js").crearAnimador>} animador
  * @param {(jugador: object) => void} verAnimaciones
@@ -313,7 +313,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   }
 
   const deGuion = crearFilasDeGuion(doc, archivos, { crearPropiedad: (objeto, p) => crearPropiedad(objeto, p), elegirArchivo,
-    alCrearLista: (objeto) => dentroDe.set(objeto, { sinClave: true }) });
+    alCrearLista: (objeto) => dentroDe.set(objeto, { sinClave: true }), propios: guiones.propios });
 
   const crearPropiedad = (objeto, p) => deGuion(objeto, p) ?? (soloShaders && objeto.tipo !== "ShaderMaterial" && !llevaShader(objeto.props[p.nombre]) ? null
     : objeto.tipo === "ShaderMaterial" ? filaDeMaterial(objeto, p)

@@ -11,7 +11,7 @@ Un juego de Godot es un árbol de **nodos**. Cada nodo hace una cosa: dibujar, c
 El nodo que eliges en una pestaña es el mismo en las demás.
 ### Siempre a mano
 - [Play] guarda, abre el juego y lo ejecuta. [Stop] vuelve a donde estabas.
-- [GuiTabMenuHl|] Buscar, las imágenes, los sonidos, los modelos, las casillas, las acciones, los ajustes del proyecto, los Autoload, la copia y las ayudas.
+- [GuiTabMenuHl|] Buscar, las imágenes, los sonidos, los modelos, las casillas, los recursos, las acciones, los ajustes del proyecto, los Autoload, la copia y las ayudas.
 > Todo se guarda solo, en el móvil, con cada cambio.
 
 ## Play | Tu primer juego en 3D | De cero a algo que se mueve
@@ -138,7 +138,8 @@ enum Estado { QUIETO, PERSIGUE, ATACA }
 - **Un enum tuyo** se elige de una lista.
 - **Una lista** necesita saber de qué es: `Array[int]`. [Add|Añadir] pone uno más, [MoveUp|] lo sube y [Remove|] lo quita.
 - Si cambias de nombre o de sitio un nodo o una escena, la variable lo sigue. Si lo borras, se queda vacía: comprueba `if objetivo:` antes de usarla.
-> Todavía no se editan aquí los diccionarios ni los recursos propios (`extends Resource`).
+- **Un recurso tuyo**, como `@export var arma: Arma`: se elige o se crea ahí mismo. Está en el tema «Recursos».
+> Todavía no se editan aquí los diccionarios.
 ### Ordenar tus variables
 ```Node
 @export_group("Salto")
@@ -459,6 +460,49 @@ Con `var total = 0` en el script del Autoload `Puntos`, en cualquier otro:
 ### Orden
 Se cargan de arriba abajo, antes que la escena. Si uno usa a otro al empezar, ponlo después.
 > No lo pongas también en una escena: habría dos, cada uno con sus datos.
+
+## ResourcePreloader | Recursos | Armas, enemigos y objetos con sus datos
+Un recurso es un archivo con datos. Escribes **un tipo** una vez, por ejemplo `Arma`, y creas todas las armas que quieras sin repetir código.
+### Crear el tipo
+1. En [GuiTabMenuHl|], abre [ResourcePreloader|Recursos] y toca [Crear recurso].
+2. Elige [ScriptCreate|Tipo nuevo] y ponle nombre. Se abre su script.
+3. Escribe sus datos, cada uno con `@export`:
+```Resource
+@export var nombre: String
+@export var dano := 10
+@export var espera := 0.5
+@export var icono: Texture2D
+```
+### Crear los recursos
+1. Vuelve a [ResourcePreloader|Recursos] y toca [Crear recurso].
+2. Elige tu tipo y dale un nombre: `espada`.
+3. Rellena sus datos. Se guardan solos en `espada.tres`.
+Ahí mismo puedes duplicarlo, para hacer otro parecido, cambiarle el nombre o borrarlo.
+### Usarlos
+```Node2D
+@export var arma: Arma
+@export var mochila: Array[Arma]
+
+func atacar(enemigo):
+    enemigo.vida -= arma.dano
+
+func cambiar_de_arma(numero):
+    arma = mochila[numero]
+```
+En el [Inspector], toca la variable y elige. [Edit|] abre el recurso para cambiar sus datos.
+### Un recurso dentro de otro
+Un tipo puede guardar otros: `@export var efectos: Array[Efecto]`. Lo que no puede guardar es un nodo de una escena.
+Dos recursos no se pueden guardar el uno al otro. Guarda la ruta de uno con `@export_file("*.tres")` y usa `load()`.
+### Si cambian mientras juegas
+Un recurso es **el mismo** para todos los que lo usan. Si un enemigo cambia `arma.dano`, cambia para todos. Para que cada uno tenga el suyo, haz una copia al empezar:
+```Node2D
+@export var arma: Arma
+
+func _ready():
+    arma = arma.duplicate()
+```
+Lo que cambie jugando no se guarda en el archivo.
+> Si cambias el nombre de una variable del tipo, escribe otra vez su valor en cada recurso: el de antes no pasa a la nueva.
 
 ## MemberSignal | Señales | Que un nodo avise a otro
 Una señal es un aviso: «me han pulsado», «algo ha entrado en mi zona».

@@ -357,10 +357,11 @@ export function avisarDeNombre(guiones, antes, ahora) {
 
 /** Lo que hay que saber antes de borrar un archivo. */
 export function avisosDeBorrado(archivos, ruta) {
-  const { escenas, casillas, guiones, globales } = proyecto.usosDe(archivos, ruta);
-  const usan = [...escenas, ...casillas];
+  const { escenas, casillas, recursos, guiones, globales } = proyecto.usosDe(archivos, ruta);
+  const usan = [...escenas, ...casillas, ...recursos];
   return [
     usan.length && `Está en uso y se quitará de: ${usan.join(", ")}.`,
+    ruta.endsWith(".gd") && recursos.length && `Es el tipo de ${recursos.join(", ")}: sus datos no se podrán usar.`,
     globales.length && `Es el Autoload ${globales.join(", ")}: se quitará, y fallarán los scripts que lo usen.`,
     guiones.length && `Estos scripts lo nombran y pueden fallar: ${guiones.join(", ")}.`,
     "No se puede deshacer.",

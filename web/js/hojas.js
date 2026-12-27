@@ -27,6 +27,11 @@ export function abrirHoja(titulo, contenido, alCerrar) {
   return cerrar;
 }
 
+/** Cierra todas las hojas, de la de encima a la de debajo. */
+export function cerrarHojas() {
+  for (const hoja of [...document.querySelectorAll("dialog")].reverse()) hoja.close();
+}
+
 /** Tocar un botón no siempre quita el foco al campo que se está editando (en iOS, casi
  *  nunca): se suelta antes, para que guarde su valor y no se pierda. */
 export function soltarAlTocar(contenedor) {

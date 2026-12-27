@@ -8,7 +8,7 @@ import { crearAyudanteDeShader } from "./completar_shader.js";
 import { crearEditor } from "./editor.js";
 import { ejecutar } from "./ejecutor.js";
 import { GDSCRIPT } from "./gdscript.js";
-import { abrirHoja, confirmar, elemento, fila } from "./hojas.js";
+import { abrirHoja, cerrarHojas, confirmar, elemento, fila } from "./hojas.js";
 import { MB_POR_TEXTURA, MAXIMO, SCRIPT_MEMORIA } from "./memoria.js";
 import { crearPanel } from "./panel.js";
 import { pantallaDe } from "./configuracion.js";
@@ -33,6 +33,7 @@ import { avisarDeNombre, avisosDeBorrado, crearVistaEscena, pedirRuta } from "./
 import { crearVistaFotogramas } from "./vista_fotogramas.js";
 import { crearVistaInspector } from "./vista_inspector.js";
 import { crearBotonDeProyecto } from "./vista_proyectos.js";
+import { crearVistaRecursos } from "./vista_recursos.js";
 
 const $ = (id) => document.getElementById(id);
 const panel = crearPanel($("panel"));
@@ -57,6 +58,7 @@ let inspector = null;
 let vista = null; // La pestaña Vista: la escena dibujada, en 2D o en 3D.
 let revisor = null; // Busca errores en el script o el shader abierto.
 let recursos = null; // Las hojas de imágenes y sonidos.
+let propios = null; // Las de los recursos propios.
 
 function mostrarVista(pestana) {
   soltarCampo();
@@ -259,8 +261,9 @@ function iniciar(proyecto, alRecibir, guion) {
   const avisarDe = (texto) => escribir("[app] " + texto, "error");
   const pck = Promise.resolve(guion).then((texto) => empaquetar(proyecto, avisarDe, texto));
   for (const [a, b] of cruzadas(proyecto)) {
-    avisarDe(a === b ? `${a} se guarda a sí misma en una variable, y Godot no puede cargarla así. Usa @export_file("*.tscn") y load().`
-      : `${a} y ${b} se cargan la una a la otra, y Godot no puede: alguna variable quedará vacía o el juego no arrancará. En una de ellas, usa @export_file("*.tscn") y load().`);
+    const usa = `usa @export_file("*${b.match(/\.\w+$/)[0]}") y load().`;
+    avisarDe(a === b ? `${a} se guarda a sí mismo en una variable, y Godot no puede cargarlo así. En su lugar, ${usa}`
+      : `${a} y ${b} se cargan el uno al otro, y Godot no puede: alguna variable quedará vacía o el juego no arrancará. En uno de ellos, ${usa}`);
   }
   juego = ejecutar($("juego"), pck, (tipo, dato) => {
     if (tipo === "error" && esRuidoDeCierre(dato)) return;
@@ -429,6 +432,7 @@ $("menu").addEventListener("click", () => {
       fila("AudioStreamPlayer", "Sonidos", () => { cerrar(); recursos.abrir("AudioStream"); }),
       fila("MeshInstance3D", "Modelos 3D", () => { cerrar(); recursos.abrir("PackedScene"); }),
       fila("TileSet", "Casillas", () => { cerrar(); recursos.abrir("TileSet"); }, "Para pintar niveles 2D"),
+      fila("ResourcePreloader", "Recursos", () => { cerrar(); propios.abrir(); }, "Armas, enemigos… con tus propios datos"),
       fila("InputEventAction", "Acciones", () => { cerrar(); abrirAcciones(archivos, guardarProyecto); }, "Lo que pulsan los botones de la pantalla"),
       fila("Tools", "Ajustes del proyecto", () => { cerrar(); verConfiguracion(); }, "Pantalla, gravedad y capas"),
       fila("AutoPlay", "Autoload", () => { cerrar(); verAutoload(); }, "Scripts y escenas siempre cargados"),
@@ -532,17 +536,24 @@ async function empezar() {
   const animador = crearAnimador(doc); // Antes que las vistas: cuando ellas se dibujen, ya estará al día.
   recursos = crearVistaArchivos(archivos, guardarProyecto, cambiarArchivos, sinVista);
   const abrirFotogramas = crearVistaFotogramas(doc, archivos, recursos);
-  const nuevoInspector = (contenedor, soloPropiedades) => crearVistaInspector(contenedor, doc, archivos, recursos.elegir, {
+  const guiones = {
     abrir: abrirFuncion,
     escribir(ruta, texto) {
       archivos[ruta] = texto;
       guardarProyecto();
     },
     abrirArchivo(ruta) { abrirScript(ruta); mostrarVista("script"); },
-  }, abrirFotogramas, animador, (jugador) => {
+    propios: () => propios,
+  };
+  const nuevoInspector = (contenedor, soloPropiedades) => crearVistaInspector(contenedor, doc, archivos, recursos.elegir, guiones, abrirFotogramas, animador, (jugador) => {
     mostrarVista("vista");
     vista.verAnimaciones(jugador);
   }, soloPropiedades);
+  propios = crearVistaRecursos(archivos, {
+    guardar: guardarProyecto, acciones: recursos.acciones, abrirScript: guiones.abrirArchivo,
+    crearInspector: (contenedor, recurso) => crearVistaInspector(contenedor, recurso, archivos, recursos.elegir,
+      { ...guiones, abrirArchivo(ruta) { cerrarHojas(); guiones.abrirArchivo(ruta); } }, () => {}, { jugador: null, alCambiar() {} }, () => {}, true),
+  });
   inspector = nuevoInspector($("vista-inspector"));
   vista = crearVista($("vista-vista"), doc, archivos, animador, recursos, (contenedor) => nuevoInspector(contenedor, true));
   ajustes = crearAjustes({ barra: $("mandos"), zona: $("ajustes"), panel: $("panel") }, archivos);

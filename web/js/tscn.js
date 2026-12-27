@@ -14,8 +14,9 @@
 // de esa escena y las propiedades y el script que toma de ella. Su tipo también sale de allí.
 //
 // Un recurso que está en su propio archivo de texto (.tres), como unas casillas, también es { tipo, ruta }. Se lee y se
-// escribe aparte, con leerTres y escribirTres. Un shader (.gdshader) es { tipo: "Shader", ruta }, y una escena guardada en
-// una variable @export, { tipo: "PackedScene", ruta }.
+// escribe aparte, con leerTres y escribirTres. Los de un tipo del usuario son { tipo: "Resource", ruta } (ver js/propios.js), y su
+// script, { tipo: "Script", ruta }. Un shader (.gdshader) es { tipo: "Shader", ruta }, y una escena guardada en una variable
+// @export, { tipo: "PackedScene", ruta }.
 //
 // Las señales conectadas de un nodo van en `conexiones`: { senal, hacia: nodo, metodo, otros }. Apuntan al
 // nodo y no a su ruta, así que lo siguen si cambia de nombre o de sitio. Si se quita, no se escriben.
@@ -89,7 +90,7 @@ function secciones(texto) {
 }
 
 /** Los recursos en archivos de texto que puede usar una escena. */
-const EN_TRES = ["TileSet"];
+const EN_TRES = ["TileSet", "Resource"];
 
 /** Los recursos de un archivo, según se van leyendo: los de fuera y los propios. */
 function crearLector() {
@@ -104,6 +105,7 @@ function crearLector() {
     if (archivo?.endsWith(".tres") && EN_TRES.includes(tipos[id])) return { tipo: tipos[id], ruta: archivo };
     if (archivo?.endsWith(".gdshader")) return { tipo: "Shader", ruta: archivo };
     if (archivo?.endsWith(".tscn")) return { tipo: "PackedScene", ruta: archivo };
+    if (archivo?.endsWith(".gd")) return { tipo: "Script", ruta: archivo };
     return archivo && esBinario(archivo) ? { tipo: tipoDe(archivo), ruta: archivo } : undefined;
   };
   const enlazar = (props) => {
@@ -199,14 +201,16 @@ export function leerTscn(texto, original) {
   return raiz;
 }
 
-/** Lee un recurso de un archivo .tres: { tipo, props, uid }. */
+/** Lee un recurso de un archivo .tres: { tipo, props, uid, clase }. `clase` es el class_name de su script, si lo tiene. */
 export function leerTres(texto) {
   const { enlazar, anotar } = crearLector();
   const recurso = { props: {} };
   for (const seccion of secciones(texto)) {
     if (anotar(seccion)) continue;
-    if (seccion.tipo === "gd_resource") Object.assign(recurso, { tipo: sinComillas(seccion.atributos.type), uid: seccion.atributos.uid });
-    else if (seccion.tipo === "resource") recurso.props = enlazar(seccion.props);
+    if (seccion.tipo === "gd_resource") {
+      const { type, script_class: clase, uid } = seccion.atributos;
+      Object.assign(recurso, { tipo: sinComillas(type), uid }, clase && { clase: sinComillas(clase) });
+    } else if (seccion.tipo === "resource") recurso.props = enlazar(seccion.props);
     else throw new Error(`tiene una sección que aún no se admite (${seccion.tipo})`);
   }
   if (!recurso.tipo) throw new Error("Recurso .tres no válido");
@@ -253,10 +257,10 @@ function conNodos(valor, props) {
 
 const conUid = (uid) => (uid ? ` uid=${uid}` : "");
 
-export function escribirTres({ tipo, props, uid }) {
+export function escribirTres({ tipo, props, uid, clase }) {
   const { escribirProps, cabecera } = crearEscritor("res://");
   const propias = escribirProps(props);
-  return `[gd_resource type=${comillas(tipo)} format=3${conUid(uid)}]\n${cabecera()}\n[resource]\n${propias}`;
+  return `[gd_resource type=${comillas(tipo)}${clase ? ` script_class=${comillas(clase)}` : ""} format=3${conUid(uid)}]\n${cabecera()}\n[resource]\n${propias}`;
 }
 
 /** @param {string} carpeta dónde están las demás escenas, los scripts, los shaders y los .tres */

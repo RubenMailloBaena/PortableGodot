@@ -14,6 +14,8 @@ const PROYECTO = "project.godot";
 const rutas = (archivos, extension) => Object.keys(archivos).filter((r) => r.endsWith(extension)).sort();
 export const escenasDe = (archivos) => rutas(archivos, ".tscn");
 export const guionesDe = (archivos) => rutas(archivos, ".gd");
+/** Los recursos propios (ver js/propios.js). */
+export const recursosDe = (archivos) => rutas(archivos, ".tres").filter((r) => archivos[r].startsWith('[gd_resource type="Resource"'));
 
 /** Ruta sin usar: "enemigo.tscn", "enemigo_2.tscn"... */
 export function rutaLibre(archivos, base, extension) {
@@ -63,23 +65,23 @@ export function dependencias(archivos, ruta, raiz = abrirEscena(archivos, ruta),
   return halladas;
 }
 
-/** Escenas que Godot carga al cargar una, con ella misma: las que lleva dentro y las que guarda en sus variables. */
+/** Escenas y recursos propios que Godot carga al cargar uno, con él mismo: los que lleva dentro y los que guarda en sus variables. */
 export function cargadasCon(archivos, ruta, halladas = new Set()) {
   halladas.add(ruta);
-  for (const [, otra] of archivos[ruta].matchAll(/^\[ext_resource .*? path="res:\/\/([^"]+\.tscn)"/gm)) {
+  for (const [, otra] of archivos[ruta].matchAll(/^\[ext_resource .*? path="res:\/\/([^"]+\.(?:tscn|tres))"/gm)) {
     if (otra in archivos && !halladas.has(otra)) cargadasCon(archivos, otra, halladas);
   }
   return halladas;
 }
 
-/** Las escenas que se cargan la una a la otra, por parejas. Godot no sabe hacerlo: una variable queda vacía o el juego no arranca. */
+/** Las escenas y los recursos que se cargan el uno al otro, por parejas. Godot no sabe hacerlo: una variable queda vacía o el juego no arranca. */
 export function cruzadas(archivos) {
-  const cargan = new Map(escenasDe(archivos).map((r) => [r, cargadasCon(archivos, r)]));
+  const cargan = new Map([...escenasDe(archivos), ...recursosDe(archivos)].map((r) => [r, cargadasCon(archivos, r)]));
   const deSiMisma = [...cargan.keys()].filter((r) => archivos[r].includes(` path="res://${r}"`)).map((r) => [r, r]);
   return [...deSiMisma, ...[...cargan].flatMap(([a, suyas]) => [...suyas].filter((b) => a < b && cargan.get(b).has(a)).map((b) => [a, b]))];
 }
 
-/** Quién usa un archivo: escenas y casillas que lo tienen dentro, scripts que lo nombran y los nombres que tiene como Autoload. */
+/** Quién usa un archivo: escenas, casillas y recursos que lo tienen dentro, scripts que lo nombran y los nombres que tiene como Autoload. */
 export function usosDe(archivos, ruta) {
   const clase = ruta.endsWith(".gd") && archivos[ruta].match(/^class_name\s+(\w+)/m)?.[1];
   const nombra = (texto) => texto.includes(`"res://${ruta}"`) || (clase && new RegExp(`\\b${clase}\\b`).test(texto));
@@ -87,6 +89,7 @@ export function usosDe(archivos, ruta) {
   return {
     escenas: escenasDe(archivos).filter(lleva),
     casillas: casillasDe(archivos).filter(lleva),
+    recursos: recursosDe(archivos).filter(lleva),
     guiones: guionesDe(archivos).filter((r) => r !== ruta && nombra(archivos[r])),
     globales: leerAutoload(archivos[PROYECTO]).filter((a) => a.ruta === ruta).map((a) => a.nombre),
   };
@@ -97,7 +100,8 @@ function quitarRecurso(objeto, ruta) {
   if (objeto.tipo === "SpriteFrames") return quitarImagen(objeto, ruta);
   if (objeto.tipo === "TileSet") quitarFuentes(objeto, ruta);
   for (const [clave, valor] of Object.entries(objeto.props)) {
-    if (Array.isArray(valor)) { // Una animación que cambia la imagen: esa clave se queda sin ella.
+    if (Array.isArray(valor) && valor.some((t) => t.tipo === "Script" && t.ruta === ruta)) delete objeto.props[clave]; // Una lista de ese tipo.
+    else if (Array.isArray(valor)) { // Una animación que cambia la imagen: esa clave se queda sin ella.
       objeto.props[clave] = valor.map((t) => (t.ruta === ruta ? "null" : t));
       for (const t of valor) if (t.props) quitarRecurso(t, ruta);
     } else if (typeof valor === "string") {
@@ -108,12 +112,14 @@ function quitarRecurso(objeto, ruta) {
   }
 }
 
-/** Borra un archivo y lo quita de las escenas y las casillas que lo usan. */
+/** Borra un archivo y lo quita de las escenas, las casillas y los recursos que lo usan. */
 export function borrarArchivo(archivos, ruta) {
-  const { escenas, casillas } = usosDe(archivos, ruta);
-  for (const r of casillas) {
-    const recurso = leerTres(archivos[r]);
+  const { escenas, casillas, recursos } = usosDe(archivos, ruta);
+  for (const r of [...casillas, ...recursos]) {
+    let recurso;
+    try { recurso = leerTres(archivos[r]); } catch { continue; } // Uno del PC que la app no sabe leer.
     quitarRecurso(recurso, ruta);
+    if (!recurso.props.script) delete recurso.clase;
     archivos[r] = escribirTres(recurso);
   }
   const abiertas = escenas.map((r) => [r, abrirEscena(archivos, r)]); // Antes de que falte.
@@ -132,10 +138,10 @@ export function borrarArchivo(archivos, ruta) {
   delete archivos[`${ruta}.import`];
 }
 
-/** Cambia el nombre de un archivo que no es un script y lo corrige en las escenas y las casillas que lo usan. */
+/** Cambia el nombre de un archivo que no es un script y lo corrige en las escenas, las casillas y los recursos que lo usan. */
 export function renombrarArchivo(archivos, ruta, nueva) {
-  const { escenas, casillas } = usosDe(archivos, ruta);
-  for (const r of [...escenas, ...casillas]) {
+  const { escenas, casillas, recursos } = usosDe(archivos, ruta);
+  for (const r of [...escenas, ...casillas, ...recursos]) {
     archivos[r] = archivos[r].replaceAll(`"res://${ruta}"`, () => `"res://${nueva}"`);
   }
   if (principalDe(archivos) === ruta) ponerPrincipal(archivos, nueva);
@@ -174,9 +180,9 @@ export function prepararRecuperado(archivos) {
   if (porUid.has(uid)) proyecto[PROYECTO] = proyecto[PROYECTO].replace(`"${uid}"`, () => `"res://${porUid.get(uid)}"`);
   proyecto[PROYECTO] = conRutas(proyecto[PROYECTO], (u) => porUid.get(u));
   if (!proyecto[principalDe(proyecto)]) problemas.push("El proyecto no tiene escena principal.");
-  for (const r of [...escenasDe(proyecto), ...casillasDe(proyecto)]) {
+  for (const r of [...escenasDe(proyecto), ...casillasDe(proyecto), ...recursosDe(proyecto)]) {
     try {
-      if (r.endsWith(".tscn")) abrirEscena(proyecto, r); // Unas casillas que no se sepan leer se conservan igual.
+      if (r.endsWith(".tscn")) abrirEscena(proyecto, r); // Unas casillas o un recurso que no se sepan leer se conservan igual.
       const faltan = [...proyecto[r].matchAll(/^\[ext_resource .*? path="res:\/\/([^"]+)"/gm)].filter(([, usado]) => !(usado in proyecto));
       if (faltan.length) problemas.push(`${r}: usa ${faltan.map(([, usado]) => usado).join(", ")}, que no está o no se admite.`);
     } catch (e) {

@@ -2,6 +2,7 @@
 //
 // Además de lo que tiene cualquier propiedad, una variable puede llevar:
 //   escena    guarda una escena o un modelo: { tipo: "PackedScene", ruta }
+//   datos     guarda un recurso propio, { tipo: "Resource", ruta }: el script de su tipo, o true si vale cualquiera (ver js/propios.js)
 //   nodo      guarda la ruta de un nodo que sea de alguna de estas clases o scripts: [{ clase } | { guion }]
 //   referencia  es el propio nodo y no su ruta: Godot lo anota en `node_paths` (ver `anotarNodo`)
 //   archivos  guarda en un texto la ruta de un archivo que acabe en una de estas extensiones
@@ -34,11 +35,12 @@ const sinNotas = (codigo) => codigo.replace(/("(?:[^"\\\n]|\\.)*")|'((?:[^'\\\n]
 
 // ---------- Tipos del proyecto ----------
 
-const guionDeClase = (archivos, clase) => Object.keys(archivos).find((r) =>
-  r.endsWith(".gd") && archivos[r].match(/^class_name\s+([\p{L}\p{N}_]+)/mu)?.[1] === clase);
+export const nombreDeClase = (codigo) => codigo.match(/^(?:@abstract\s+)?class_name\s+([\p{L}\p{N}_]+)/mu)?.[1];
+
+export const guionDeClase = (archivos, clase) => Object.keys(archivos).find((r) => r.endsWith(".gd") && nombreDeClase(archivos[r]) === clase);
 
 /** La clase de Godot de la que acaba heredando un script. */
-function claseBase(archivos, ruta) {
+export function claseBase(archivos, ruta) {
   const ultimo = [...herencia(archivos, ruta)].at(-1);
   return archivos[ultimo]?.match(/^(?:class_name\s+\S+\s+)?extends\s+(\w+)/m)?.[1] ?? "RefCounted";
 }
@@ -89,7 +91,8 @@ function tipoEscrito(archivos, ruta, texto) {
   if (de) {
     const elemento = tipoEscrito(archivos, ruta, de);
     if (!elemento || elemento.aviso) return { tipo: T.LISTA, pista: 0, texto, aviso: NO_SE_EDITA };
-    return { tipo: T.LISTA, pista: 0, texto, lista: { de: elemento.referencia ? null : NOMBRE_DE[elemento.tipo] ?? de, elemento } };
+    return { tipo: T.LISTA, pista: 0, texto, lista: { elemento,
+      de: elemento.referencia ? null : elemento.datos?.length ? { tipo: "Script", ruta: elemento.datos } : NOMBRE_DE[elemento.tipo] ?? de } };
   }
   if (texto === "Array") return { tipo: T.LISTA, pista: 0, texto, aviso: "Di de qué es para verla aquí: Array[int]" };
   const objeto = { tipo: T.OBJECT, pista: PISTA.RECURSO, texto };
@@ -98,8 +101,11 @@ function tipoEscrito(archivos, ruta, texto) {
   if (/^(Texture2D|AudioStream|Curve|Gradient)$/.test(texto)) return objeto;
   // Los otros de la lista solo se saben elegir en su propiedad de Godot.
   if (!/^(SpriteFrames|TileSet|Resource)$/.test(texto) && recursosPara(texto).length) return objeto;
+  if (texto === "Resource") return { ...objeto, datos: true };
   const guion = guionDeClase(archivos, texto);
-  if (guion && hereda(claseBase(archivos, guion), "Node")) return { ...objeto, referencia: true, nodo: [{ guion }] };
+  const base = guion && claseBase(archivos, guion);
+  if (base === "Resource") return { ...objeto, datos: guion };
+  if (guion && hereda(base, "Node")) return { ...objeto, referencia: true, nodo: [{ guion }] };
   const valores = enumDe(archivos, ruta, texto);
   return valores ? enumerado(valores) : null;
 }
@@ -291,11 +297,12 @@ export function leerLista(valor, { compacta, cuantos, elemento }) {
   return dentro && partir(dentro).map((e) => sinMarcas(e, recursos));
 }
 
-/** Lo contrario. `de` es lo que Godot escribe entre corchetes: los nodos no lo llevan. */
+/** Lo contrario. `de` es lo que Godot escribe entre corchetes: los nodos no lo llevan, y un tipo del usuario es su script. */
 export function escribirLista(elementos, { compacta, cuantos, de }) {
   if (compacta) return `${compacta}(${elementos.map((e) => (cuantos > 1 ? partir(e).join(", ") : e)).join(", ")})`;
-  const { texto, recursos } = conMarcas(elementos.flatMap((e, i) => [i ? ", " : "", e].flat()));
-  return sinMarcas(de ? `Array[${de}]([${texto}])` : `[${texto}]`, recursos);
+  const dentro = elementos.flatMap((e, i) => [i ? ", " : "", e].flat());
+  const { texto, recursos } = conMarcas(de ? ["Array[", de, "]([", ...dentro, "])"] : ["[", ...dentro, "]"]);
+  return sinMarcas(texto, recursos);
 }
 
 /** Lo que vale un elemento recién añadido. */

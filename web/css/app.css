@@ -389,6 +389,12 @@ dialog .titulo button { flex: 0 0 auto; padding: 0 16px; }
 dialog form { display: flex; gap: 8px; }
 dialog form button { flex: 0 0 auto; padding: 0 16px; }
 dialog p { margin: 0; color: var(--tenue); }
+/* La hoja de un recurso propio se desplaza entera, con su nombre siempre a la vista. */
+dialog.con-datos { overflow: auto; }
+.con-datos > * { flex: none; }
+.con-datos .titulo { position: sticky; top: calc(-1 * max(12px, env(safe-area-inset-top))); z-index: 1; margin: calc(-1 * max(12px, env(safe-area-inset-top))) 0 0; padding: max(12px, env(safe-area-inset-top)) 0 6px; background: var(--fondo); }
+.con-datos .lista, .datos .propiedades { overflow: visible; }
+.datos > input[type=search], .datos section:only-child h3 { display: none; }
 .copia { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
 .copia button { flex: none; }
 .copia ol { margin: 0; padding-left: 22px; line-height: 1.5; }

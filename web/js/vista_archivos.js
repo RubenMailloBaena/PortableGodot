@@ -28,14 +28,14 @@ function miniatura(archivos, ruta, className = "miniatura") {
   return img;
 }
 
-/** La primera imagen de unas casillas. */
-const imagenDeCasillas = (texto) => texto?.match(/^\[ext_resource type="Texture2D".*? path="res:\/\/([^"]+)"/m)?.[1];
+/** La primera imagen de unas casillas o de un recurso propio. */
+const primeraImagen = (texto) => texto?.match(/^\[ext_resource type="Texture2D".*? path="res:\/\/([^"]+)"/m)?.[1];
 
 /** Lo que representa a un archivo en una lista: la imagen, o un icono. */
 export function muestra(archivos, ruta) {
   if (ruta.endsWith(".tres")) {
-    const imagen = imagenDeCasillas(archivos[ruta]);
-    return archivos[imagen] ? miniatura(archivos, imagen) : icono("TileSet");
+    const imagen = primeraImagen(archivos[ruta]);
+    return archivos[imagen] ? miniatura(archivos, imagen) : icono(archivos[ruta]?.startsWith('[gd_resource type="TileSet"') ? "TileSet" : "ResourcePreloader");
   }
   return claseDeSonido(ruta) ? icono("AudioStreamPlayer") : esModelo(ruta) ? icono("MeshInstance3D") : miniatura(archivos, ruta);
 }
@@ -305,10 +305,10 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
       ...acciones(ruta, () => cerrar(), alCambiar)]);
   }
 
-  /** Lo que se puede hacer con cualquier archivo. */
-  function acciones(ruta, cerrar, alCambiar) {
+  /** Lo que se puede hacer con cualquier archivo. `extras` son otras filas que van antes. */
+  function acciones(ruta, cerrar, alCambiar, extras = []) {
     return [elemento("p", {}, "En un script: ", elemento("code", { textContent: `load("res://${ruta}")` })),
-      elemento("div", { className: "lista" },
+      elemento("div", { className: "lista" }, ...extras,
         fila("Rename", "Renombrar", renombrar), fila("Remove", "Borrar", borrar))];
 
     async function renombrar() {
@@ -383,7 +383,7 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
   }
 
   return {
-    abrir, elegir, elegirImagenes,
+    abrir, elegir, elegirImagenes, acciones,
     ver: (nombre, ruta, alCambiar) => CLASES[nombre].ver(ruta, alCambiar),
     verModelo: (ruta) => verModelo(ruta, () => {}),
   };
