@@ -1,6 +1,7 @@
 // Pestaña Escena: árbol de nodos y sus acciones.
 import * as proyecto from "./archivos.js";
 import { conRutas } from "./animaciones.js";
+import { ambienteDe, crearCielo } from "./ambiente.js";
 import { CREABLES, HABITUALES, hereda, icono } from "./clases.js";
 import { colisionesPara, ponerColision } from "./colisiones.js";
 import { escenasYModelos, figuras3D } from "./colocar.js";
@@ -163,6 +164,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       doc.cambio();
     };
     const en3D = hereda(padre.tipo, "Node3D");
+    const ambiente = ambienteDe(doc.raiz);
     const colisionar = async (clase) => {
       let seguir = true;
       const cerrar = clase === "igual" ? () => {} : abrirHoja("Calculando la colisión…", [elemento("p", { textContent: "Godot está midiendo la forma. Son unos segundos." })], () => { seguir = false; });
@@ -196,6 +198,9 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
           poner(nodo);
         }]) },
       { titulo: "Figuras 3D", alFinal: !en3D, opciones: nuevos(figuras3D()) },
+      { titulo: "Ambiente 3D", alFinal: !en3D, opciones: [ambiente
+        ? ["WorldEnvironment", `Cielo: ya está en ${ambiente.nombre}`, () => { doc.elegir(ambiente); doc.cambio(); }]
+        : ["WorldEnvironment", "Cielo (WorldEnvironment)", () => poner(crearCielo())]] },
     ]);
   }
 

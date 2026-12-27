@@ -108,7 +108,8 @@ export function ordenar(objeto) {
 export function recursosPara(texto) {
   const pedidas = texto.split(",");
   return Object.keys(PROPIEDADES).filter((c) =>
-    PROPIEDADES[c].crear && [...antepasados(c)].some((a) => pedidas.includes(a)));
+    // Los materiales de cielo solo valen para un cielo, aunque para Godot sean materiales como los demás.
+    PROPIEDADES[c].crear && (!c.endsWith("SkyMaterial") || pedidas.includes(c)) && [...antepasados(c)].some((a) => pedidas.includes(a)));
 }
 
 // ---------- Variables @export de un script ----------

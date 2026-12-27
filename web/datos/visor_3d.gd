@@ -39,6 +39,7 @@ func iniciar(_capa):
     material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     material.vertex_color_use_as_albedo = true
+    material.disable_fog = true
     suelo.material_override = material
     suelo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(suelo)
@@ -66,7 +67,10 @@ func al_cargar():
     if escena is Light3D:
         luces.append(escena)
     luz.visible = not luces.any(func(l): return l.is_visible_in_tree())
-    camara.environment = entorno if luz.visible and escena.find_children("*", "WorldEnvironment", true, false).is_empty() else null
+    var mundos = escena.find_children("*", "WorldEnvironment", true, false)
+    if escena is WorldEnvironment:
+        mundos.append(escena)
+    camara.environment = entorno if luz.visible and not mundos.any(func(m): return m.environment != null) else null
     ventana.conLuzDePrueba = luz.visible
     for esqueleto in escena.find_children("*", "Skeleton3D", true, false):
         esqueleto.force_update_all_bone_transforms() # Si no, lo haría en el fotograma siguiente.

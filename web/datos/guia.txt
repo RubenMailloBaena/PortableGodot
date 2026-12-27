@@ -116,6 +116,44 @@ Las que llevan `@export` salen arriba, y cada nodo puede tener su valor:
 X es rojo, Y es verde y Z es azul. En 3D, Y es hacia arriba y el frente de un nodo es -Z. En 2D, Y es hacia abajo.
 > Si una escena 3D no tiene luz, Vista pone una de prueba. En el juego hace falta añadir una, por ejemplo `DirectionalLight3D`.
 
+## WorldEnvironment | Cielo, luz y niebla | El ambiente de una escena 3D
+Lo lleva todo un solo nodo, el `WorldEnvironment`. Godot hace caso a uno por escena.
+### Poner un cielo
+1. En [Escena], toca [Add|Añadir] y, en «Ambiente 3D», elige [WorldEnvironment|Cielo].
+2. En [Inspector] están sus colores: **Top Color** arriba y **Horizon Color** en el horizonte.
+- El cielo también ilumina: aclara las sombras con su color.
+- El sol lo pone una `DirectionalLight3D`: gírala y el sol se mueve en el cielo.
+> En «Ambiente 3D» el cielo viene ya creado. Si añades el `WorldEnvironment` de la lista de nodos, viene vacío, como en Godot.
+### Otros fondos
+- **Un color liso**: en **Background**, cambia **Mode** a `Custom Color`.
+- **Una foto de 360°**: quita el **Sky Material**, crea un `PanoramaSkyMaterial` y elige la imagen. Tiene que ser el doble de ancha que de alta.
+- **Un cielo realista**: con `PhysicalSkyMaterial`, el color depende de la altura del sol. Sale muy oscuro: sube su **Energy Multiplier** a entre 4 y 8.
+### Luz ambiental
+Es la que llega a todas partes, también a las sombras. En **Ambient Light**, **Source** dice de dónde sale:
+- `Background`: del fondo. Es lo normal.
+- `Color`: del color que elijas. Empieza en negro, que no ilumina nada.
+- `Disabled`: no hay. Las sombras quedan negras.
+Con **Energy** la subes o la bajas.
+### Niebla
+En **Fog**, marca **Enabled**. **Light Color** es su color y **Mode**, cómo crece:
+- `Exponential`: poco a poco, según **Density**. Prueba entre 0,01 y 0,05.
+- `Depth`: empieza a los metros de **Depth Begin** y lo tapa todo en **Depth End**.
+Con **Sky Affect** a 0, la niebla no tapa el cielo.
+### Cambiarlo desde el código
+```Node3D
+func _process(delta):
+    var ambiente = $WorldEnvironment.environment
+    ambiente.fog_density = move_toward(ambiente.fog_density, 0.05, 0.01 * delta)
+```
+También se puede animar: con una animación abierta, toca la llave de la propiedad en [Inspector].
+### Efectos
+- **Tonemap**: cómo se reparten las luces y las sombras. `Filmic` suaviza lo muy brillante.
+- **Glow**: lo que brilla deja un resplandor. Sirve con materiales que tengan **Emission**.
+- **SSAO**: oscurece los rincones.
+- **Adjustments**: brillo, contraste y color de toda la imagen.
+> Glow y SSAO gastan más que lo demás. Si el juego va lento, empieza por quitarlos.
+> La niebla volumétrica, SSR, SSIL y SDFGI no salen en el Inspector: Godot no los tiene en su versión web.
+
 ## CollisionShape3D | Colisiones | Que las cosas choquen
 Para chocar hace falta un **cuerpo** con una **forma** dentro. Lo que se ve y lo que choca son cosas distintas.
 ### Qué cuerpo usar
@@ -330,7 +368,7 @@ func _process(_delta):
 Lo que escribe `print` sale debajo del juego y en [Salida], junto con los errores.
 ### Problemas corrientes
 - **Todo negro o gris en 3D**: falta una `Camera3D`, o no mira hacia la escena.
-- **Todo muy oscuro**: falta una luz.
+- **Todo muy oscuro**: falta una luz o un cielo. Mira [[Cielo, luz y niebla]].
 - **El personaje atraviesa el suelo**: a uno de los dos le falta la colisión.
 - **No se mueve**: su script tiene que llamar a `move_and_slide()`.
 - **No suena**: toca la pantalla del juego.

@@ -25,7 +25,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    Documentación de Godot y Modo IA de Google, en ⋮: hecho.
 8. 3D. El usuario quiere programarlo todo: nada de scripts, mecánicas ni jugadores ya montados. Joystick, botones en pantalla y
    acciones: hecho. Colisiones automáticas para modelos y figuras 3D: hecho. Guía de la app, en ⋮: hecho. Montar niveles más
-   rápido (colocar donde se toca, apoyar en el suelo, paso de la cuadrícula): hecho. SIGUIENTE: cielo, luz ambiental y niebla.
+   rápido (colocar donde se toca, apoyar en el suelo, paso de la cuadrícula): hecho. Cielo, luz ambiental y niebla: hecho.
 9. Tilemaps: aplazados.
 
 ## Cómo funciona
@@ -108,6 +108,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   Se mueve y se gira según los ejes de la escena, y se escala según los del nodo.
 - Colocar y Apoyar (vista 3D): `js/colocar.js` dice qué se puede poner (también a Añadir) y `js/vista.js` lo hace. El nodo se carga en el visor, que
   lo mide y lo pega a la superficie tocada, y se guarda ya en su sitio: un solo paso al deshacer. Las formas de colisión no cuentan como superficie.
+- Ambiente: `js/ambiente.js` crea el `WorldEnvironment` con cielo y dice qué propiedades de un `Environment` se enseñan, con las mismas reglas
+  que el editor y sin lo que el renderizador web no tiene. `PhysicalSkyMaterial` sale casi negro en ese renderizador también en el PC: no es un fallo.
 - Las propiedades se guardan en el orden de Godot (`ordenar`): al cargar, el orden importa.
 - `js/tscn.js` lee y escribe escenas. Guarda el valor de cada propiedad como texto, sin
   interpretarlo; los recursos propios (formas de colisión) son `{ tipo, props }`. Deshacer funciona guardando el texto de la escena entera.

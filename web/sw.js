@@ -30,6 +30,7 @@ const APP = [
   "datos/visor_3d.gd",
   "js/acciones.js",
   "js/almacen.js",
+  "js/ambiente.js",
   "js/animaciones.js",
   "js/animador.js",
   "js/app.js",

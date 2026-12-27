@@ -1,6 +1,7 @@
 // Pestaña Inspector: las propiedades y las señales del nodo elegido.
 import { enSegundos } from "./animador.js";
 import { accionesDe, DE_GODOT } from "./acciones.js";
+import { MANDAN, sirve } from "./ambiente.js";
 import { crearCampo, unidadDe } from "./campos.js";
 import { hereda, icono } from "./clases.js";
 import * as control from "./control.js";
@@ -29,7 +30,8 @@ const ORIGEN = "inspector";
  */
 export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, guiones, abrirFotogramas, animador, verAnimaciones) {
   // Grupos desplegados. Se recuerdan al cambiar de nodo.
-  const abiertos = new Set(["Node2D/Transform", "Node3D/Transform", "BaseMaterial3D/Albedo", "Control/Layout", "Control/Layout / Transform"]);
+  const abiertos = new Set(["Node2D/Transform", "Node3D/Transform", "BaseMaterial3D/Albedo", "Control/Layout", "Control/Layout / Transform",
+    "Environment/Background", "Environment/Sky", "Environment/Fog", "ProceduralSkyMaterial/Sky"]);
   let filas = []; // Para refrescar los valores sin volver a dibujar (y sin cerrar el teclado).
 
   const cabecera = elemento("div", { className: "cabecera" });
@@ -228,7 +230,19 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     return crearFila(nodo, { ...p, texto: nombres.join(",") }, acceso);
   }
 
-  const crearPropiedad = (objeto, p) => (p.tipo === T.OBJECT ? filaRecurso(objeto, p)
+  /** En un Environment solo se ve lo que sirve de algo con lo que hay elegido, como en Godot. */
+  function filaDeAmbiente(entorno, p) {
+    if (!sirve(entorno, p.nombre)) return null;
+    if (p.tipo === T.OBJECT) return filaRecurso(entorno, p);
+    const acceso = accesoNormal(entorno, p);
+    if (!MANDAN.test(p.nombre)) return crearFila(entorno, p, acceso);
+    return crearFila(entorno, { ...p, texto: p.texto.replace(",Camera Feed", "") }, { ...acceso,
+      poner: (texto) => { acceso.poner(texto); setTimeout(pintar); },
+      quitar: () => { acceso.quitar(); setTimeout(pintar); } });
+  }
+
+  const crearPropiedad = (objeto, p) => (objeto.tipo === "Environment" ? filaDeAmbiente(objeto, p)
+    : p.tipo === T.OBJECT ? filaRecurso(objeto, p)
     : p.nombre === "animation" && /^AnimatedSprite/.test(objeto.tipo) ? filaAnimacion(objeto, p)
       : crearFila(objeto, p, accesoNormal(objeto, p)));
 
