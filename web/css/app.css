@@ -99,6 +99,11 @@ main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; 
 .nodo.elegido { background: var(--elegido); }
 
 #acciones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.nodo.marcado .nombre::after { content: "✓"; margin-left: auto; color: var(--acento); font-weight: 700; }
+#acciones:not(.marcando) > .de-varios, #acciones.marcando > button { display: none; }
+.de-varios { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.de-varios p { grid-column: 1 / -1; margin: 0; padding: 4px 6px; color: var(--tenue); }
+#acciones .de-varios button { padding: 0 18px; min-height: 48px; font-size: 16px; }
 #acciones button {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   min-height: 56px; font-size: 13px;
@@ -147,7 +152,7 @@ main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; 
 .modos { display: flex; border-radius: 10px; overflow: hidden; }
 .modos button { min-height: 42px; border-radius: 0; color: var(--tenue); }
 .modos button[aria-pressed=true] { background: var(--elegido); color: var(--acento); }
-.propiedades { flex: 1; min-height: 0; overflow: auto; border-radius: 10px; background: var(--hueco); }
+.propiedades { flex: 1; min-height: 0; overflow: auto; padding-bottom: 56px; border-radius: 10px; background: var(--hueco); }
 .propiedades h3 {
   position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 12px;
   display: flex; align-items: center; gap: 8px; font-size: 14px; background: var(--boton);
@@ -170,6 +175,24 @@ button.restaurar { flex: 0 0 44px; min-height: 40px; background: none; }
 .numero input { flex: 1; width: 0; }
 .numero input:not(:only-child) { border-radius: 10px 0 0 10px; }
 .numero button { flex: 0 0 38px; min-height: 44px; border-radius: 0 10px 10px 0; }
+.numero input { touch-action: pan-y; scroll-margin: 48px 0 64px; } /* Arrastrar a los lados cambia el número. */
+.numero input.arrastrando { background: var(--elegido); color: var(--acento); }
+/* Los signos para hacer cuentas, encima del teclado. */
+.calculo {
+  position: fixed; z-index: 5; left: 0; right: 0; top: calc(var(--alto, 100%) - 56px); height: 56px; margin: 0 auto; max-width: 560px;
+  display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--boton); box-shadow: 0 -4px 12px rgb(0 0 0 / .4);
+}
+.calculo button { flex: 1; min-height: 46px; padding: 0; font-size: 20px; background: var(--linea); }
+.calculo output { flex: 0 0 28%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-weight: 600; color: var(--acento); }
+.constante { flex: none; min-height: 40px; padding: 0 10px; background: none; color: var(--acento); font: 600 14px var(--mono); }
+.tocable { cursor: pointer; text-decoration: underline dotted var(--tenue) 1px; text-underline-offset: 5px; }
+.tocable small { display: inline-block; margin-left: 4px; text-decoration: none; }
+.filtro { display: flex; flex: none; gap: 6px; }
+.filtro input { flex: 1; min-width: 0; }
+.filtro button { flex: none; padding: 0 12px; font-size: 14px; }
+.filtro button[aria-pressed=true] { background: var(--acento); color: var(--sobre-color); }
+.explicada { white-space: pre-line; line-height: 1.45; color: var(--texto) !important; overflow-wrap: anywhere; }
+dialog code { font: 14px var(--mono); color: var(--acento); }
 .partes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 .partes > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .partes .numero { flex: 1; width: auto; }
@@ -405,7 +428,7 @@ body.con-barra #estado { flex: 1; min-width: 0; padding: 0 4px; font-size: 12px;
 #mando.apagado:not(.sin-mando) > * { opacity: .45; }
 #mando.sin-mando > :not(p) { display: none; }
 /* En una hoja, que mide lo que su contenido, el «flex: 1» de .propiedades vale 0 de alto en Safari. */
-dialog > .propiedades { flex: 0 1 auto; overscroll-behavior: contain; }
+dialog > .propiedades { flex: 0 1 auto; padding-bottom: 0; overscroll-behavior: contain; }
 .mando-y-mensajes select { flex: 0 0 60%; }
 .mando-y-mensajes .propiedad:has(.cuadrado) select { flex-basis: calc(60% - 52px); }
 .mando-y-mensajes .cuadrado { flex: 0 0 44px; min-height: 44px; }
@@ -531,7 +554,7 @@ dialog.con-datos { overflow: auto; }
 .con-datos > * { flex: none; }
 .con-datos .titulo { position: sticky; top: calc(-1 * max(12px, env(safe-area-inset-top))); z-index: 1; margin: calc(-1 * max(12px, env(safe-area-inset-top))) 0 0; padding: max(12px, env(safe-area-inset-top)) 0 6px; background: var(--fondo); }
 .con-datos .lista, .datos .propiedades { overflow: visible; }
-.datos > input[type=search], .datos section:only-child h3 { display: none; }
+.datos > .filtro, .datos section:only-child h3 { display: none; }
 .copia { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
 .copia button { flex: none; }
 .copia ol { margin: 0; padding-left: 22px; line-height: 1.5; }

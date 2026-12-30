@@ -13,7 +13,7 @@ export const PISTA = {
 
 const padreDe = (clase) => clases[clase]?.[0] ?? PROPIEDADES[clase]?.padre;
 
-function* antepasados(clase) {
+export function* antepasados(clase) {
   for (let c = clase; PROPIEDADES[c]; c = padreDe(c)) yield c;
 }
 
@@ -38,6 +38,9 @@ export function porDefecto(clase, nombre) {
   }
   return undefined;
 }
+
+/** De qué clase es un dato del aspecto de un nodo. */
+export const claseDelTema = (clase, grupo, dato) => [...antepasados(clase)].find((c) => PROPIEDADES[c].tema?.[grupo]?.[dato] !== undefined);
 
 /** Valor de una propiedad que no está guardada: en una copia, el de su escena original. */
 export const heredado = (objeto, nombre) => objeto.base?.[nombre] ?? porDefecto(objeto.tipo, nombre);

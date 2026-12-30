@@ -31,6 +31,7 @@ import { filaDeShader, llevaShader, tipoPara, uniformesDelMaterial } from "./vis
 import { botonesDe, crearDibujo, editar, esDibujo } from "./vista_curvas.js";
 import { crearFilasDeGuion } from "./vista_exportadas.js";
 import { crearGrupos } from "./vista_grupos.js";
+import { abrirPropiedad } from "./vista_propiedad.js";
 import { crearSenales } from "./vista_senales.js";
 
 const ORIGEN = "inspector";
@@ -52,6 +53,9 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     "GPUParticles2D/Process Material", "GPUParticles3D/Process Material", "Environment/Background", "Environment/Sky", "Environment/Fog", "ProceduralSkyMaterial/Sky"]);
   if (soloPropiedades) abiertos.add("Theme Overrides/Styles"); // En Vista, el sitio donde se cambia el aspecto.
   let solo = ""; // Lo único que se enseña: "aspecto", el de un nodo de interfaz, o "shader", los materiales con uno, y desplegados.
+  let varios = null; // Los nodos marcados, si se están cambiando varios a la vez.
+  let soloCambiado = false;
+  const datosDe = new WeakMap(); // Fila → { objeto, p, acceso, cambiada() }
   let filas = []; // Para refrescar los valores sin volver a dibujar (y sin cerrar el teclado).
 
   const cabecera = elemento("div", { className: "cabecera" });
@@ -62,8 +66,12 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   const filtro = elemento("input", { type: "search", autocomplete: "off", spellcheck: false });
   filtro.setAttribute("autocapitalize", "off");
   filtro.setAttribute("autocorrect", "off");
+  const bCambiado = elemento("button", { textContent: "Cambiado", onclick: () => { soloCambiado = !soloCambiado; filtrar(); } });
+  bCambiado.setAttribute("aria-label", "Ver solo lo cambiado");
+  const barra = elemento("div", { className: "filtro" }, filtro, bCambiado);
+  const nada = elemento("p", { className: "explicacion" });
   const lista = elemento("div", { className: "propiedades" });
-  contenedor.replaceChildren(...(soloPropiedades ? [] : [cabecera, modos]), filtro, lista);
+  contenedor.replaceChildren(...(soloPropiedades ? [] : [cabecera, modos]), barra, lista);
 
   soltarAlTocar(contenedor);
 
@@ -81,7 +89,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
 
   /** Botón que pone una clave de una propiedad, si hay una animación abierta. */
   function botonClave(objeto, p, leer) {
-    if (!animador.jugador || SIN_CLAVE.test(p.nombre) || p.todas || dentroDe.get(objeto)?.sinClave) return null;
+    if (!animador.jugador || varios || SIN_CLAVE.test(p.nombre) || p.todas || dentroDe.get(objeto)?.sinClave) return null;
     const { nodo, camino } = dentroDe.get(objeto) ?? { nodo: doc.elegido, camino: "" };
     const propiedad = camino + p.nombre;
     const boton = botonIcono("Key", `Poner clave de ${p.etiqueta}`, () => {
@@ -111,13 +119,15 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
 
   /** `acceso` = { leer(), poner(texto), quitar(), cambiada() } sobre un valor de `objeto`. */
   function crearFila(objeto, p, acceso) {
+    if (alApuntar) return alApuntar({ objeto, p, acceso });
+    const original = p;
     if (p.pista === PISTA.ACCION) { // Se elige de la lista, aunque la que tenga ya no exista.
       const nombres = new Set(["", ...accionesDe(archivos), ...DE_GODOT, leerValor(p.tipo, acceso.leer()) ?? ""]);
       p = { ...p, pista: PISTA.OPCIONES, texto: [...nombres].join(",") };
     }
     if (PISTA.CAPAS.includes(p.pista)) p = { ...p, nombres: nombresDeCapas(archivos, p.pista) };
-    const guardar = (texto) => {
-      acceso.poner(texto);
+    const guardar = (texto, suyo) => {
+      acceso.poner(texto, suyo);
       ordenar(objeto);
       doc.cambio(ORIGEN);
     };
@@ -135,19 +145,55 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     if (campo) {
       f.classList.toggle("ancha", Boolean(campo.ancho));
       const clave = leerValor(p.tipo, acceso.leer()) === undefined ? null : botonClave(objeto, p, acceso.leer);
-      f.append(...(clave ? [clave] : []), restaurar, campo.elemento);
+      f.append(...[clave, campo.extra].filter(Boolean), restaurar, campo.elemento);
     } else {
       f.classList.add("sin-campo");
       f.append(elemento("small", { textContent: enVista(objeto, p) ? "Se cambian en Vista, con Puntos" : "Todavía no se edita aquí" }));
     }
     const refrescar = () => {
-      campo?.mostrar(acceso.leer());
+      campo?.mostrar(acceso.leer(), acceso.todos?.());
       restaurar.hidden = !acceso.cambiada();
     };
     refrescar();
     filas.push(refrescar);
+    apuntar(f, { objeto, p: original, cambiada: acceso.cambiada, acceso: { leer: acceso.leer, poner(texto) { guardar(texto); pintar(); } } });
     return f;
   }
+
+  /** Lo que hay que saber de una fila al tocar su nombre o al ver solo lo cambiado. */
+  function apuntar(f, datos) {
+    datosDe.set(f, datos);
+    const nombre = f.querySelector(":scope > .etiqueta");
+    if (!nombre || (f.classList.contains("sin-campo") && !datos.p.nombre)) return;
+    nombre.classList.add("tocable");
+    nombre.setAttribute("role", "button");
+  }
+
+  /** Lo mismo, de una fila que no es de crearFila: un archivo, un recurso, una lista. */
+  function apuntarOtra(f, objeto, p) {
+    if (!f || datosDe.has(f)) return f;
+    const suelto = objeto.tipo === ""; // Un elemento de una lista: cuenta con ella.
+    apuntar(f, { objeto, p, cambiada: suelto ? null : () => p.nombre in objeto.props, acceso: {
+      leer: () => objeto.props[p.nombre] ?? objeto.base?.[p.nombre] ?? p.defecto,
+      poner(valor) {
+        for (const o of objeto === varios?.[0] ? varios : [objeto]) {
+          if (p.texto === "TileSet" && valor.ruta) ponerCasillas(o, valor.ruta);
+          else o.props[p.nombre] = structuredClone(valor);
+          ordenar(o);
+        }
+        doc.cambio();
+      },
+    } });
+    return f;
+  }
+
+  lista.addEventListener("click", (e) => {
+    const nombre = e.target.closest(".etiqueta.tocable");
+    const datos = datosDe.get(nombre?.parentElement);
+    if (!datos) return;
+    document.activeElement?.blur(); // Guarda lo que se estaba escribiendo.
+    abrirPropiedad(archivos, doc.ruta, datos.objeto, datos.p, datos.acceso);
+  });
 
   /** Acceso a una propiedad normal: si queda igual que por defecto, no se guarda. */
   const accesoNormal = (objeto, p) => {
@@ -164,11 +210,12 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   };
 
   /** Una imagen, un sonido o unas casillas del proyecto. */
-  function filaArchivo(objeto, p) {
-    const propia = objeto.props[p.nombre]?.ruta;
-    const ruta = propia ?? objeto.base?.[p.nombre]?.ruta;
+  function filaArchivo(objeto, p, objetos = [objeto]) {
+    const propia = objetos.some((o) => o.props[p.nombre]?.ruta);
+    const rutas = new Set(objetos.map((o) => o.props[p.nombre]?.ruta ?? o.base?.[p.nombre]?.ruta));
+    const [ruta] = rutas;
     const quitar = botonIcono(objeto.base?.[p.nombre] ? "ReloadSmall" : "Remove", `Quitar ${p.etiqueta}`, () => {
-      delete objeto.props[p.nombre];
+      for (const o of objetos) delete o.props[p.nombre];
       doc.cambio();
     }, "restaurar");
     quitar.hidden = !propia;
@@ -178,12 +225,14 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       elemento("button", {
         className: "archivo",
         onclick: () => elegirArchivo(p.texto.match(/^\w+/)[0], p.etiqueta, (elegida) => {
-          if (p.texto === "TileSet") ponerCasillas(objeto, elegida);
-          else objeto.props[p.nombre] = { tipo: tipoDe(elegida), ruta: elegida };
-          ordenar(objeto);
+          for (const o of objetos) {
+            if (p.texto === "TileSet") ponerCasillas(o, elegida);
+            else o.props[p.nombre] = { tipo: tipoDe(elegida), ruta: elegida };
+            ordenar(o);
+          }
           doc.cambio();
         }),
-      }, ...(ruta ? [muestra(archivos, ruta), elemento("span", { textContent: ruta })] : ["Vacío: tocar para elegir"])));
+      }, ...(rutas.size > 1 ? ["Varios: tocar para poner el mismo"] : ruta ? [muestra(archivos, ruta), elemento("span", { textContent: ruta })] : ["Vacío: tocar para elegir"])));
     f.dataset.busqueda = `${p.nombre} ${p.etiqueta}`.toLowerCase();
     return f;
   }
@@ -459,7 +508,8 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     },
     crearRecurso, propios: guiones.propios });
 
-  const crearPropiedad = (objeto, p) => deGuion(objeto, p) ?? (solo === "shader" && objeto.tipo !== "ShaderMaterial" && !llevaShader(objeto.props[p.nombre]) ? null
+  const crearPropiedad = (objeto, p) => apuntarOtra(filaDe(objeto, p), objeto, p);
+  const filaDe = (objeto, p) => deGuion(objeto, p) ?? (solo === "shader" && objeto.tipo !== "ShaderMaterial" && !llevaShader(objeto.props[p.nombre]) ? null
     : objeto.tipo === "ShaderMaterial" ? filaDeMaterial(objeto, p)
     : objeto.tipo === "Environment" ? filaSiSirve(objeto, p, ambiente)
     : navegacion.esDeNavegacion(objeto.tipo) ? filaSiSirve(objeto, p, navegacion)
@@ -522,18 +572,59 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     });
   }
 
+  // ---------- Varios nodos a la vez ----------
+
+  const deQue = (nodo) => (hereda(nodo.tipo, "Control") ? filaDeControl : hereda(nodo.tipo, "Node3D") ? filaDe3D : crearPropiedad);
+
+  let alApuntar = null; // Mientras tiene algo, crearFila no dibuja: solo dice qué fila haría.
+  function queFila(nodo, p) {
+    let hecha = null;
+    alApuntar = (fila) => { hecha = fila; return null; };
+    try { deQue(nodo)(nodo, p); } finally { alApuntar = null; }
+    return hecha;
+  }
+
+  const esArchivo = (p) => p.tipo === T.OBJECT && /^(Texture2D|AudioStream)\b/.test(p.texto);
+  /** Los recursos, las listas y los nodos se cambian de uno en uno. */
+  const valeParaVarios = (p) => !p.lista && !p.diccionario && !p.nodo && !p.datos && !p.escena && !p.archivos && !p.aviso && (p.tipo !== T.OBJECT || esArchivo(p));
+  const mismo = (a, b) => a && b && a.tipo === b.tipo && a.pista === b.pista && a.texto === b.texto;
+
+  /** Una sola fila para la misma propiedad de todos. Si no coinciden, el campo sale vacío. */
+  function filaDeVarios(p) {
+    if (esArchivo(p)) return varios.some((n) => (n.props[p.nombre] ?? n.base?.[p.nombre])?.props) ? null : apuntarOtra(filaArchivo(varios[0], p, varios), varios[0], p);
+    const suyas = varios.map((n) => queFila(n, p));
+    if (!suyas.every((s) => mismo(s?.p, suyas[0]?.p))) return null; // En alguno no se puede cambiar.
+    const accesos = suyas.map((s) => s.acceso);
+    const todos = () => accesos.map((a) => a.leer());
+    return crearFila(varios[0], suyas[0].p, {
+      todos,
+      leer() { const [uno, ...mas] = todos(); return mas.every((v) => sonIguales(p.tipo, v, uno)) ? uno : ""; },
+      poner(texto, suyo) {
+        accesos.forEach((a, i) => { a.poner(suyo ? suyo(a.leer()) : texto); ordenar(varios[i]); });
+      },
+      quitar() { for (const a of accesos) a.quitar(); },
+      cambiada: () => accesos.some((a) => a.cambiada()),
+    });
+  }
+
+  /** Las propiedades que tienen todos los marcados. */
+  function pintarVarios() {
+    const [suyas, ...otras] = varios.map((n) => [...deSuGuion(n), ...conLoSuyo(n, seccionesDe(n.tipo))]);
+    const porNombre = otras.map((secciones) => new Map(secciones.flatMap((s) => s.props).map((p) => [p.nombre, p])));
+    return [elemento("p", { className: "explicacion", textContent: "Lo que cambies aquí cambia en todos. Los recursos, las listas y los nodos, de uno en uno." }),
+      ...suyas.map((s) => ({ ...s, props: s.props.filter((p) => valeParaVarios(p) && porNombre.every((m) => mismo(m.get(p.nombre), p))) }))
+        .filter((s) => s.props.length).map((s) => pintarSeccion(s, filaDeVarios)).filter((s) => s.children.length > 1)];
+  }
+
   // ---------- Dibujo ----------
 
-  function pintarSeccion(nodo, seccion) {
-    const crear = hereda(nodo.tipo, "Control") ? filaDeControl : hereda(nodo.tipo, "Node3D") ? filaDe3D : crearPropiedad;
-    return ponerFilas(elemento("section", {}, elemento("h3", {}, icono(seccion.icono), seccion.titulo)),
-      seccion, (p) => crear(nodo, p));
-  }
+  const pintarSeccion = (seccion, crear) =>
+    ponerFilas(elemento("section", {}, elemento("h3", {}, icono(seccion.icono), seccion.titulo)), seccion, crear);
 
   /** Que siga abierto, o cerrado, al volver a dibujar. */
   function recordar(detalles, clave) {
     detalles.ontoggle = () => {
-      if (filtro.value || solo === "shader") return; // Al filtrar se abren solos.
+      if (filtro.value || solo === "shader" || soloCambiado) return; // Al filtrar se abren solos.
       if (detalles.open) abiertos.add(clave);
       else abiertos.delete(clave);
     };
@@ -562,6 +653,14 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     return seccion;
   }
 
+  /** Lo de dentro de una lista cuenta con ella. */
+  function cambiada(f) {
+    const datos = datosDe.get(f);
+    if (datos?.cambiada) return datos.cambiada();
+    const fuera = f.parentElement.closest(".propiedad");
+    return fuera ? cambiada(fuera) : true;
+  }
+
   function filtrar() {
     const busqueda = filtro.value.trim().toLowerCase();
     const todas = [...lista.querySelectorAll(".propiedad")];
@@ -572,10 +671,19 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       for (const dentro of f.querySelectorAll(".propiedad")) visibles.add(dentro);
       for (let m = f; m; m = m.parentElement.closest(".propiedad")) visibles.add(m);
     }
+    const filtrado = soloCambiado && !solo && lista.dataset.modo === "Propiedades";
+    bCambiado.setAttribute("aria-pressed", soloCambiado);
+    if (filtrado) {
+      const quedan = new Set();
+      for (const f of todas) if (cambiada(f)) for (let m = f; m; m = m.parentElement.closest(".propiedad")) quedan.add(m);
+      for (const f of visibles) if (!quedan.has(f)) visibles.delete(f);
+    }
+    nada.hidden = !filtrado || visibles.size > 0;
+    nada.textContent = busqueda ? "Nada de lo cambiado coincide." : "Aquí no has cambiado nada todavía.";
     for (const f of todas) f.hidden = !visibles.has(f);
     for (const d of lista.querySelectorAll("details")) {
       d.hidden = !d.matches(".recurso") && !d.querySelector(".propiedad:not([hidden])");
-      d.open = busqueda ? [...d.querySelectorAll(".propiedad")].some((f) => halladas.has(f)) : solo === "shader" || abiertos.has(d.dataset.clave);
+      d.open = filtrado ? !d.hidden : busqueda ? [...d.querySelectorAll(".propiedad")].some((f) => halladas.has(f)) : solo === "shader" || abiertos.has(d.dataset.clave);
     }
     for (const s of lista.querySelectorAll("section")) {
       s.hidden = !s.querySelector(":scope > .propiedad:not([hidden]), :scope > details:not([hidden])");
@@ -589,19 +697,30 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   function pintar() {
     if (contenedor.hidden) return;
     const nodo = doc.elegido;
-    const ahora = modo + doc.ruta + nodo.nombre + nodo.tipo;
+    varios = !soloPropiedades && doc.marcados.length > 1 ? doc.marcados : null;
+    if (varios) modo = "Propiedades";
+    modos.hidden = Boolean(varios);
+    bCambiado.hidden = modo !== "Propiedades";
+    lista.dataset.modo = modo;
+    const ahora = modo + doc.ruta + nodo.nombre + nodo.tipo + varios?.length;
     const altura = pintado === ahora ? lista.scrollTop : 0;
     pintado = ahora;
     filas = [];
-    nombreNodo.replaceChildren(icono(nodo.tipo),
-      elemento("span", {}, nodo.nombre, elemento("small", { textContent: nodo.instancia ?? nodo.tipo })));
+    nombreNodo.replaceChildren(icono(nodo.tipo), varios
+      ? elemento("span", {}, `${varios.length} nodos`, elemento("small", { textContent: varios.map((n) => n.nombre).join(", ") }))
+      : elemento("span", {}, nodo.nombre, elemento("small", { textContent: nodo.instancia ?? nodo.tipo })));
     for (const b of modos.children) b.setAttribute("aria-pressed", b.textContent === modo);
     filtro.placeholder = `Filtrar ${modo.toLowerCase()}`;
     filtro.setAttribute("aria-label", filtro.placeholder);
-    lista.replaceChildren(...apartados[modo](nodo));
+    lista.replaceChildren(...(varios ? pintarVarios() : apartados[modo](nodo)), nada);
     filtrar();
     lista.scrollTop = altura;
     pintarHistorial();
+  }
+
+  function deSuGuion(nodo) {
+    const guion = nodo.script ?? nodo.guion;
+    return guion ? seccionesDeGuion(archivos, guion) : [];
   }
 
   function pintarPropiedades(nodo) {
@@ -613,11 +732,8 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
       }
     }
     if (solo === "aspecto") secciones = secciones.map((s) => ({ ...s, props: s.props.filter(estilos.esAspectoDe) })).filter((s) => s.props.length);
-    const guion = nodo.script ?? nodo.guion;
-    if (guion && !solo) {
-      secciones.unshift(...seccionesDeGuion(archivos, guion));
-    }
-    const dibujadas = secciones.map((s) => pintarSeccion(nodo, s));
+    if (!solo) secciones.unshift(...deSuGuion(nodo));
+    const dibujadas = secciones.map((s) => pintarSeccion(s, (p) => deQue(nodo)(nodo, p)));
     if (nodo.tipo === "AnimationPlayer" && !nodo.instancia && !nodo.dentro) {
       const boton = elemento("button", { className: "archivo", onclick: () => verAnimaciones(nodo) }, icono("Animation"),
         elemento("span", { textContent: animacionesDe(nodo).map((a) => a.nombre).join(", ") || "Vacío: tocar para crear" }));
@@ -650,7 +766,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     /** Enseña solo el aspecto del nodo ("aspecto"), sus materiales con shader ("shader") o todo (""). */
     ver(que) {
       solo = que;
-      filtro.hidden = Boolean(que);
+      barra.hidden = Boolean(que);
       if (que) filtro.value = "";
       pintar();
     },

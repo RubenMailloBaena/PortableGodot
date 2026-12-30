@@ -13,7 +13,7 @@ import { hereda } from "./clases.js";
 import { etiquetar, PISTA, recursosPara } from "./propiedades.js";
 import { herencia } from "./senales.js";
 import { comillas, saltar, sinComillas } from "./tscn.js";
-import { conMarcas, COMPUESTOS, escribirPares, leerPares, leerValor, partir, sinMarcas, sonIguales, T } from "./valores.js";
+import { conMarcas, COMPUESTOS, CONSTANTES, escribirPares, escribirValor, leerPares, leerValor, partir, sinMarcas, sonIguales, T } from "./valores.js";
 
 const TIPOS = { bool: T.BOOL, int: T.INT, float: T.FLOAT, String: T.STRING, StringName: T.STRING_NAME, NodePath: T.NODE_PATH,
   ...Object.fromEntries(Object.entries(COMPUESTOS).map(([tipo, [nombre]]) => [nombre, Number(tipo)])) };
@@ -147,6 +147,8 @@ function valorInicial(archivos, ruta, p, texto) {
     if (n !== undefined && n !== false) return String(n);
   }
   if (p.tipo === T.OBJECT) return undefined;
+  const [, tipo, nombre] = texto.match(/^(Vector\di?)\.([A-Z]+)$/) ?? []; // Vector2.RIGHT
+  if (tipo && TIPOS[tipo] === p.tipo && CONSTANTES[p.tipo]?.[nombre]) return escribirValor(p.tipo, CONSTANTES[p.tipo][nombre]);
   let igual = texto;
   if (p.tipo === T.STRING_NAME && igual.startsWith('"')) igual = `&${igual}`;
   if (p.tipo === T.NODE_PATH) igual = igual.replace(/^\^?(".*")$/, "NodePath($1)");
@@ -264,6 +266,18 @@ function describir(archivos, ruta, { nombre, tipo, valor }, variante, datos) {
   return { nombre, ...p, defecto, nota };
 }
 
+/** El comentario ## que explica una variable, como los lee Godot: encima de ella, o detrás en su línea. */
+export function comentarioDe(codigo, nombre) {
+  const lineas = codigo.split("\n");
+  const donde = lineas.findIndex((l) => new RegExp(`^(@.*\\s)?(static\\s+)?var\\s+${nombre}(?![\\p{L}\\p{N}_])`, "u").test(l));
+  if (donde < 0) return "";
+  let i = donde - 1;
+  while (/^@(?!.*\bvar\s)/.test(lineas[i] ?? "")) i--; // Una anotación en su propia línea.
+  const encima = [];
+  for (; lineas[i]?.startsWith("##"); i--) encima.unshift(lineas[i].slice(2).trim());
+  return encima.join("\n") || (lineas[donde].match(/\s##\s*([^"']*)$/)?.[1].trim() ?? "");
+}
+
 /** Las variables @export de un script y de los que hereda, como las secciones de `seccionesDe` (js/propiedades.js). */
 export function seccionesDeGuion(archivos, ruta) {
   const secciones = [];
@@ -292,6 +306,7 @@ export function seccionesDeGuion(archivos, ruta) {
       const prefijo = subgrupo?.prefijo || grupo?.prefijo || "";
       seccion.props.push({
         ...describir(archivos, r, variable, exportada.variante, exportada.datos),
+        escritaEn: r,
         etiqueta: etiquetar(nombre.slice(prefijo.length) || nombre),
         grupo: [grupo?.titulo, subgrupo?.titulo].filter(Boolean).join(" / ") || null,
       });

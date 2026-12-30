@@ -20,6 +20,11 @@ export const COMPUESTOS = {
   [T.COLOR]: ["Color", ["r", "g", "b", "a"]],
 };
 
+/** Las constantes de los vectores que se usan como dirección o como valor de partida. En 2D, la Y crece hacia abajo. */
+const EN_2D = { ZERO: [0, 0], ONE: [1, 1], LEFT: [-1, 0], RIGHT: [1, 0], UP: [0, -1], DOWN: [0, 1] };
+const EN_3D = { ZERO: [0, 0, 0], ONE: [1, 1, 1], LEFT: [-1, 0, 0], RIGHT: [1, 0, 0], UP: [0, 1, 0], DOWN: [0, -1, 0], FORWARD: [0, 0, -1], BACK: [0, 0, 1] };
+export const CONSTANTES = { [T.VECTOR2]: EN_2D, [T.VECTOR2I]: EN_2D, [T.VECTOR3]: EN_3D, [T.VECTOR3I]: EN_3D };
+
 /** Tipo de un valor ya escrito, o undefined si no es de los que se editan. */
 export function tipoDeTexto(texto) {
   if (typeof texto !== "string") return undefined;

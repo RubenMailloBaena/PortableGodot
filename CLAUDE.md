@@ -25,6 +25,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    Ir a la definición y volver, errores de Salida que llevan a su línea, lista de funciones y pestañas: hecho.
    Renombrar en todas partes, botones de línea, buscar y reemplazar en el archivo, avisos en amarillo y plegar funciones: hecho.
    Documentación de Godot y Modo IA de Google, en ⋮: hecho.
+   Inspector: arrastrar números, cuentas, explicaciones, ver solo lo cambiado, copiar y pegar, `.RIGHT` y varios nodos a la vez: hecho.
 8. 3D. El usuario quiere programarlo todo: nada de scripts, mecánicas ni jugadores ya montados. Joystick, botones en pantalla y
    acciones: hecho. Colisiones automáticas para modelos y figuras 3D: hecho. Guía de la app, en ⋮: hecho. Montar niveles más
    rápido (colocar donde se toca, apoyar en el suelo, paso de la cuadrícula): hecho. Cielo, luz ambiental y niebla: hecho.
@@ -96,6 +97,14 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Un cambio de archivos que afecte a escenas pasa por `cambiarArchivos` (`js/app.js`).
 - Inspector: `js/vista_inspector.js` dibuja, `js/propiedades.js` dice qué propiedades hay, `js/campos.js` crea el campo de cada tipo, `js/valores.js` convierte
   valores y texto, y `js/control.js` traduce posición y anclas de los Control a `offset_*`.
+- Números del Inspector: `js/numeros.js` hace las cuentas (`calcular`, sin `eval`), el arrastre a los lados y la franja de signos, porque el teclado de números
+  del iPhone no los tiene. Lo arrastrado se guarda al soltar: un solo paso al deshacer. `CONSTANTES` (`js/valores.js`) son `.ZERO`, `.RIGHT`…
+- Tocar el nombre de una propiedad abre `js/vista_propiedad.js`: explicación, copiar y pegar (`paraPegar` decide si lo copiado vale). Las explicaciones salen del
+  editor, ya en español, con `herramientas/generar_explicaciones.py`; las de un `@export`, de su comentario `##` (`comentarioDe`, en `js/exportadas.js`).
+- `datosDe` (`js/vista_inspector.js`) guarda de cada fila su propiedad, cómo se lee y se pone, y si está cambiada (el botón Cambiado).
+- Varios nodos a la vez: `marcados`, en `js/documento.js`; se marcan en Escena. `filaDeVarios` pide a cada nodo la fila que haría, sin dibujarla (`queFila`), y junta sus
+  accesos en uno. Los campos avisan con `alCambiar(texto, suyo)`: `suyo` cambia solo la parte tocada, para que cada nodo conserve, por ejemplo, su `y`. Solo valores,
+  imágenes y sonidos. El Inspector que sale en Vista y en las hojas sigue siendo de un nodo.
 - Variables `@export`: `js/exportadas.js` las lee del texto del script y de los que hereda, y las describe como propiedades; `js/vista_exportadas.js` son
   las filas de escenas, nodos, archivos, listas y diccionarios. Un nodo se guarda como `NodePath` y su nombre va en `node_paths` (`otros`). `conRutas`
   (`js/animaciones.js`) corrige todos los `NodePath` al renombrar, mover o borrar nodos. Dos escenas que se cargan la una a la otra fallan
@@ -200,6 +209,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - `datos/clases.json`, `propiedades.json` y `senales.json` salen del motor: `herramientas/generar_clases.html`
   (con el servidor en marcha, abrir `/__clases.html`). No se editan a mano.
   `shaders.json` sale del código de Godot con `herramientas/generar_shaders.py`.
+  `explicaciones.json` sale del editor con `herramientas/generar_explicaciones.py`.
   `autocompletado.json` sale del editor (`--dump-extension-api`) con `herramientas/generar_autocompletado.py`, e
   `iconos.json`, del repositorio de Godot con `herramientas/generar_iconos.py`.
 - `js/ejecutor.js` crea un iframe con `juego.html` por cada Play y lo destruye en Stop,

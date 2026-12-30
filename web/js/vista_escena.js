@@ -46,10 +46,11 @@ const sinTildes = (t) => t.normalize("NFD").replace(/\p{M}/gu, "");
  *   guardar: () => void,
  *   abrirScript: (ruta: string) => void,
  *   verModelo: (ruta: string) => void,
+ *   verInspector: () => void,
  *   plegados: { leer: () => Record<string, string[][]>, guardar: () => void },
  * }} opciones
  */
-export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guardar, abrirScript, verModelo, plegados }) {
+export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guardar, abrirScript, verModelo, verInspector, plegados }) {
   // ---------- Escenas del proyecto ----------
 
   const selector = elemento("select", { onchange: () => doc.abrir(selector.value) });
@@ -69,7 +70,8 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     const cerrar = abrirHoja(doc.ruta, [elemento("div", { className: "lista" },
       accion("Add", "Escena nueva", nuevaEscena), principal,
       accion("Rename", "Renombrar", renombrarEscena),
-      accion("Duplicate", "Duplicar", duplicarEscena), borrado)]);
+      accion("Duplicate", "Duplicar", duplicarEscena), borrado,
+      fila("Tools", "Marcar varios nodos", () => { cerrar(); marcar(true); }, "Para cambiarlos a la vez. También, dejando el dedo en uno"))]);
   }
 
   async function nuevaEscena() {
@@ -348,6 +350,29 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     lista.append(...otros.map((s) => fila("Script", s, () => asignar(s))));
   }
 
+  // ---------- Varios a la vez ----------
+
+  let marcando = false; // Tocar un nodo lo marca o lo desmarca, en vez de elegirlo.
+
+  function marcar(si) {
+    marcando = si;
+    if (si) pintar(false);
+    else doc.elegir(doc.elegido);
+  }
+
+  /** Dejar el dedo quieto en un nodo empieza a marcar, por él. */
+  function alMantener(boton, nodo) {
+    let espera, x, y;
+    const olvidar = () => clearTimeout(espera);
+    boton.addEventListener("pointerdown", (e) => {
+      if (marcando || e.button) return;
+      [x, y] = [e.clientX, e.clientY];
+      espera = setTimeout(() => { marcando = true; doc.elegir(nodo); }, 500);
+    });
+    boton.addEventListener("pointermove", (e) => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) olvidar(); });
+    for (const fin of ["pointerup", "pointercancel", "pointerleave"]) boton.addEventListener(fin, olvidar);
+  }
+
   // ---------- Plegar ----------
   // No cambia la escena: es solo cómo se ve aquí. Se guarda aparte, de cada escena, con las rutas de los nodos.
 
@@ -355,9 +380,10 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   let vista = null; // La raíz que se dibujó la última vez: al deshacer o cambiar de escena, los nodos son otros.
 
   function plegar(nodo) {
+    if (marcando && escena.contiene(nodo, doc.elegido) && nodo !== doc.elegido) return; // Elegir otro quitaría las marcas.
     if (!cerrados.delete(nodo)) cerrados.add(nodo);
     // Lo elegido siempre está a la vista: como en Godot, pasa a ser el que se pliega.
-    if (cerrados.has(nodo) && escena.contiene(nodo, doc.elegido)) doc.elegir(nodo);
+    if (cerrados.has(nodo) && nodo !== doc.elegido && escena.contiene(nodo, doc.elegido)) doc.elegir(nodo);
     else pintar(false);
   }
 
@@ -399,18 +425,28 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   const noEnRaiz = [boton("Mover", "Reparent", mover), boton("Duplicar", "Duplicate", duplicar), boton("Borrar", "Remove", borrar)];
   const bDeshacer = boton("Deshacer", "UndoRedo", doc.deshacer);
   const bRehacer = boton("Rehacer", "UndoRedo", doc.rehacer, "rehacer");
+  const cuantos = elemento("p");
+  const bEditar = elemento("button", { className: "principal", textContent: "Cambiarlos en el Inspector", onclick: verInspector });
+  acciones.append(elemento("div", { className: "de-varios" }, cuantos, bEditar, elemento("button", { textContent: "Listo", onclick: () => marcar(false) })));
 
   function pintar(irAlElegido = true) {
     pintarEscenas();
+    if (doc.raiz !== vista && doc.marcados.length === 1) marcando = false; // Es otra escena.
     repasarPlegados();
+    const marcados = doc.marcados;
+    acciones.classList.toggle("marcando", marcando);
+    cuantos.textContent = marcados.length === 1 ? "Toca los nodos que quieras cambiar a la vez." : `${marcados.length} nodos marcados`;
+    bEditar.disabled = marcados.length < 2;
     const { scrollTop } = arbol;
     arbol.replaceChildren(...[...aLaVista(doc.raiz)].map(({ nodo, nivel }) => {
       const nombre = elemento("button", {
         className: "nombre",
-        onclick: () => doc.elegir(nodo),
+        onclick: () => (marcando ? doc.marcar(nodo) : doc.elegir(nodo)),
       }, icono(nodo.tipo), elemento("span", { textContent: nodo.nombre }));
-      nombre.setAttribute("aria-pressed", nodo === doc.elegido);
-      const linea = elemento("div", { className: `nodo${nodo === doc.elegido ? " elegido" : ""}${nodo.dentro ? " dentro" : ""}` }, nombre);
+      const elegido = marcados.includes(nodo);
+      nombre.setAttribute("aria-pressed", elegido);
+      alMantener(nombre, nodo);
+      const linea = elemento("div", { className: `nodo${elegido ? " elegido" : ""}${marcando && elegido ? " marcado" : ""}${nodo.dentro ? " dentro" : ""}` }, nombre);
       linea.style.setProperty("--nivel", nivel);
       if (nodo.hijos.length) {
         const cerrado = cerrados.has(nodo);

@@ -37,7 +37,7 @@ export function cerrarHojas() {
 export function soltarAlTocar(contenedor) {
   contenedor.addEventListener("click", (e) => {
     const campo = document.activeElement;
-    if (!contenedor.contains(campo) || campo.contains(e.target)) return;
+    if (!contenedor.contains(campo) || campo.contains(e.target) || e.target.closest(".calculo")) return;
     const esSuSigno = e.target.closest(".numero")?.contains(campo);
     if (!esSuSigno && e.target.closest("button, select, summary, input, canvas")) campo.blur();
   }, true);

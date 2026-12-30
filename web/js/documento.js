@@ -1,7 +1,7 @@
 // La escena abierta: el árbol, el nodo elegido y el historial para deshacer.
 // Las pestañas Escena, Vista e Inspector trabajan sobre el mismo documento. Un recurso propio, mientras se ve su hoja, es otro.
 import { abrirEscena } from "./archivos.js";
-import { buscarRuta, rutaDe } from "./escena.js";
+import { buscarRuta, contiene, rutaDe } from "./escena.js";
 import { escribirTscn } from "./tscn.js";
 
 const MAX_HISTORIAL = 100;
@@ -13,6 +13,7 @@ const ESCENA = { abrir: abrirEscena, escribir: (_, raiz) => escribirTscn(raiz) }
  *  @param {typeof ESCENA} [formato] cómo se lee y se escribe, si no es una escena */
 export function crearDocumento(archivos, inicial, alGuardar, formato = ESCENA) {
   let ruta, raiz, elegido;
+  let otros = []; // Los demás nodos marcados, para cambiarlos a la vez en el Inspector.
   let pasado, futuro; // Textos de la escena.
   let conocido; // El que corresponde a `raiz`.
   const aparcadas = new Map(); // Escena → { pasado, futuro, elegido } al dejar de verla.
@@ -30,6 +31,7 @@ export function crearDocumento(archivos, inicial, alGuardar, formato = ESCENA) {
     conocido = archivos[ruta];
     ({ pasado, futuro } = aparcadas.get(ruta) ?? { pasado: [], futuro: [] });
     elegido = buscarRuta(raiz, aparcadas.get(ruta)?.elegido ?? []) ?? raiz;
+    otros = [];
   }
 
   function viajar(desde, hacia) {
@@ -37,17 +39,23 @@ export function crearDocumento(archivos, inicial, alGuardar, formato = ESCENA) {
     hacia.push(archivos[ruta]);
     const texto = desde.pop();
     const donde = rutaDe(raiz, elegido);
+    const suyos = marcados().slice(1).map((n) => rutaDe(raiz, n));
     raiz = formato.abrir(archivos, ruta, texto);
     elegido = buscarRuta(raiz, donde) ?? raiz;
+    otros = suyos.map((r) => buscarRuta(raiz, r)).filter((n) => n && n !== elegido);
     guardar(texto);
     avisar();
   }
+
+  const marcados = () => [elegido, ...otros.filter((n) => n !== elegido && contiene(raiz, n))];
 
   cargar(inicial);
   return {
     get ruta() { return ruta; },
     get raiz() { return raiz; },
     get elegido() { return elegido; },
+    /** El elegido y los demás marcados. */
+    get marcados() { return marcados(); },
     get puedeDeshacer() { return pasado.length > 0; },
     get puedeRehacer() { return futuro.length > 0; },
     /** f(origen) se llama tras cada cambio; origen dice quién lo hizo. */
@@ -70,7 +78,14 @@ export function crearDocumento(archivos, inicial, alGuardar, formato = ESCENA) {
       if (archivos[ruta] === conocido) avisar();
       else if (ruta in archivos) this.reabrir();
     },
-    elegir(nodo) { elegido = nodo; avisar(); },
+    elegir(nodo) { elegido = nodo; otros = []; avisar(); },
+    /** Marca otro nodo, o lo desmarca. Siempre queda uno. */
+    marcar(nodo) {
+      const todos = marcados();
+      const quedan = todos.includes(nodo) ? todos.filter((n) => n !== nodo) : [...todos, nodo];
+      if (quedan.length) [elegido, ...otros] = quedan;
+      avisar();
+    },
     /** Hay que llamarla después de modificar el árbol o sus propiedades. */
     cambio(origen) {
       const texto = formato.escribir(archivos, raiz);

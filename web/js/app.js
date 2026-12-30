@@ -682,6 +682,7 @@ async function empezar() {
       mostrarVista("script");
     },
     verModelo: recursos.verModelo,
+    verInspector: () => mostrarVista("inspector"),
     // Si no se pudiera guardar, solo se perdería cómo se ve el árbol.
     plegados: { leer: () => (plegados[idAbierto()] ??= {}), guardar: () => { guardar("plegados", plegados).catch(() => {}); } },
   });

@@ -68,4 +68,5 @@ python herramientas/servidor.py 8060
 ## Licencias
 
 - Godot Engine y los iconos de su editor: licencia MIT, en `web/licencias/`.
+- Explicaciones de las propiedades (`web/datos/explicaciones.json`): de la documentación de Godot, © Juan Linietsky, Ariel Manzur y colaboradores de Godot, CC BY 3.0.
 - Logo de Godot: © 2017 Andrea Calabró, CC BY 4.0, en `web/licencias/`.

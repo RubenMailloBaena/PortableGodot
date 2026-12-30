@@ -120,6 +120,31 @@ Elige la escena `bala` en el Inspector del nodo que lleva este script.
 - [ReloadSmall|] aparece en lo que has cambiado y lo devuelve a su valor normal.
 - El buscador filtra por nombre, en inglés, como en Godot.
 - «Vacío: tocar para crear» crea un recurso dentro del nodo: una malla, una forma, un material.
+### Cambiar un número
+- Arrastra el dedo **a los lados** sobre él. Cuanto más grande es el número, más rápido cambia.
+- O tócalo y escribe una cuenta: `64*3`, `(10+2)/4`. Los signos salen encima del teclado, con el resultado.
+### Qué hace cada propiedad
+Toca su **nombre**. Sale la explicación de Godot y cómo se llama en un script. Algunas Godot aún no las tiene en español.
+En tus variables sale el comentario que escribas encima, con `##`:
+```Node3D
+## Metros por segundo.
+@export var velocidad := 5.0
+```
+### Copiar y pegar un valor
+1. Toca el nombre de la propiedad y luego [Duplicate|Copiar el valor].
+2. Ve a otra propiedad, de ese nodo o de otro, toca su nombre y elige [Add|Pegar].
+También valen los recursos, como un material: cada nodo se queda con su copia. Las rutas a otros nodos no se copian.
+### Ver solo lo que has cambiado
+Toca [Cambiado], junto al filtro. Tócalo otra vez para verlo todo.
+### Direcciones sin escribir números
+Los `Vector2` y `Vector3` llevan un botón junto al nombre: tócalo para elegir `.ZERO`, `.RIGHT`, `.UP`… Si el valor ya es uno de ellos, lo dice.
+> En 2D la Y crece hacia abajo, así que `.UP` es `(0, -1)`.
+### Cambiar varios nodos a la vez
+1. En [Escena], deja el dedo en un nodo hasta que salga la marca, y toca los demás.
+2. Toca [Cambiarlos en el Inspector]. Salen las propiedades que tienen todos.
+3. Lo que cambies cambia en todos. Si un campo sale vacío, es que no tienen el mismo valor.
+4. Para acabar, en [Escena], toca [Listo].
+Los recursos, las listas y los nodos se cambian de uno en uno.
 ### Tus variables en el Inspector
 Las que llevan `@export` salen arriba, y cada nodo puede tener su valor:
 ```Node
