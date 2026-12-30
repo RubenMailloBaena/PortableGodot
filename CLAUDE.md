@@ -30,7 +30,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    rápido (colocar donde se toca, apoyar en el suelo, paso de la cuadrícula): hecho. Cielo, luz ambiental y niebla: hecho.
 9. Tilemaps. Crear casillas con una imagen, pintar niveles en la vista 2D, colisiones por casilla, y girar o voltear al pintar: hecho. Fuera: terrenos, casillas animadas, isométricas y hexagonales (se conservan, pero no se editan).
 10. Practicar mecánicas más rápido. Varios proyectos: hecho. Durante el juego, pausa, paso a paso, cámara lenta, ver colisiones y
-    ajustar los `@export`: hecho. Mando táctil debajo del juego y mensajes en pantalla: hecho.
+    ajustar los `@export`: hecho. Mando táctil debajo del juego, con hasta seis botones, joystick y colocación
+    a gusto, y mensajes en pantalla: hecho.
 11. Organizar proyectos. Grupos, Autoload y buscar en todos los scripts: hecho. Ajustes del proyecto (pantalla, gravedad y nombres
     de las capas de física) y jugar en horizontal: hecho. iOS no deja que una web fije la orientación.
 12. Efectos. Partículas, con su material, curvas y degradados, y verlas en marcha en Vista: hecho. Shaders (archivos `.gdshader` en la
@@ -209,7 +210,9 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Debajo del juego: `js/vista_mando.js` lleva las pestañas Controles y Salida, que miden lo mismo para que el juego no cambie de tamaño, y la hoja para elegir
   las acciones (clave `mandos`, por proyecto). `js/mando.js` son los dedos: lo que se ve pulsado y lo que recibe el juego salen de la misma lista (`repasar`), y
   todo lo que lo interrumpa pasa por `soltar`. Llega al juego con `pulsar` (`datos/ajustes.gd`), un `InputEventAction` por `parse_input_event`: las acciones de
-  la app no tienen teclas. Tocarlo no puede quitarle el foco al iframe, porque Godot soltaría las acciones. Girado, `#mando` se reparte a los lados del juego.
+  la app no tienen teclas. El joystick va por `action_press`, porque ese evento no lleva la fuerza. Tocarlo no puede quitarle el foco al iframe: Godot soltaría
+  las acciones. `js/distribucion.js` calcula dónde va cada pieza, sola o colocada a mano, y aparte con el móvil derecho y girado; `js/colocador.js` es el modo
+  para colocarlas. Girado, `#mando` ocupa también el sitio del juego, que se toca a través, y las columnas de los lados miden lo que ocupen las piezas.
 - Mensajes en pantalla: `js/mensajes.js`. HTML sobre el iframe, sin toques, y se dibuja como mucho 10 veces por segundo. Lo que escribe el motor antes de `empieza`
   (`_init` de `ajustes.gd`) no sale. En Salida, los errores aguantan aunque un `print` en cada fotograma llene el máximo de líneas.
 - `js/memoria.js`: cada textura espera a que su número esté guardado en IndexedDB.

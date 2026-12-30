@@ -419,7 +419,7 @@ func _unhandled_input(event):
         print("ha tocado en ", event.position)
 ```
 
-## TouchScreenButton | Mando de la app | Cruceta, A y B debajo del juego
+## TouchScreenButton | Mando de la app | Cruceta, joystick y botones debajo del juego
 Sirve para probar sin poner nada en tu escena. No forma parte del juego: en el PC no estará.
 ### Usarlo
 Pulsa Play y abre **Controles**, debajo del juego. Al deslizar el dedo por la cruceta, cambia de dirección. Puedes andar y pulsar A a la vez.
@@ -435,6 +435,18 @@ func _physics_process(_delta):
         velocity.y = -400
     move_and_slide()
 ```
+### Más botones y joystick
+En la misma hoja:
+- [Add|Añadir un botón]: hasta seis (A, B, X, Y, L y R). [Remove|] quita uno.
+- **Cruceta** puede ser de cuatro direcciones, con diagonales o un joystick.
+Con el joystick, cuanto más lo inclinas, más fuerte: `Input.get_axis` y `Input.get_vector` dan valores intermedios.
+> Para moverte por los menús del juego, usa la cruceta: el joystick no cambia de botón.
+### Colocar las piezas
+1. En la misma hoja, toca [ToolMove|Colocar el mando].
+2. Arrastra cada pieza a su sitio. Toca una y usa − y + para cambiarle el tamaño.
+3. Gira el móvil para colocar las del móvil girado: van aparte.
+4. Toca **Hecho**. **Volver a lo normal** deshace solo la postura que ves.
+Una pieza no se puede quedar encima de otra. Girado, el juego ocupa lo que le dejes en medio.
 ### Apagarlo
 En la misma hoja se apagan el mando y los mensajes, cada uno por su lado.
 > Si pausas, cambias de pestaña o sales de la app, el mando lo suelta todo. Vuelve a tocar para seguir.

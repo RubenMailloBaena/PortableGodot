@@ -653,12 +653,17 @@ async function empezar() {
   inspector = nuevoInspector($("vista-inspector"));
   vista = crearVista($("vista-vista"), doc, archivos, animador, recursos, (contenedor) => nuevoInspector(contenedor, true), temas);
   ajustes = crearAjustes({ barra: $("mandos"), zona: $("ajustes") }, archivos, { alAjustar: (si) => zona.ajustar(si), alPausar: () => zona.soltar() });
-  zona = crearZonaDeJuego({ pestanas: $("pestanas-juego"), mando: $("mando"), panel: $("panel"), mensajes: $("mensajes") }, {
+  zona = crearZonaDeJuego({ pestanas: $("pestanas-juego"), mando: $("mando"), panel: $("panel"), mensajes: $("mensajes"), colocador: $("colocador") }, {
     archivos: () => archivos,
     leer: () => (mandos[idAbierto()] ??= {}),
     guardar() { guardar("mandos", mandos).catch(() => {}); }, // Si no se pudiera, volverían los normales.
     pulsar: ajustes.pulsar,
     dejarDeAjustar: ajustes.dejarDeAjustar,
+    simular(si) { // Para colocar el mando sin jugar: la pantalla de Play, sin juego.
+      if (si) cerrarMotores();
+      mostrarJuego(si);
+      if (!si) mostrarVista(vistaActual);
+    },
   });
   crearVistaEscena(doc, {
     barra: $("escenas"),

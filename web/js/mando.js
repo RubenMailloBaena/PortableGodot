@@ -1,91 +1,136 @@
-// El mando que hay debajo del juego: una cruceta y dos botones que pulsan acciones. Aquí, los dedos; lo demás, en vista_mando.js.
+// El mando que hay debajo del juego: una cruceta, o un joystick, y hasta seis botones que pulsan acciones. Aquí, dibujarlo y los dedos; lo
+// demás, en vista_mando.js.
 //
-// `dedos` dice qué botón tiene debajo cada dedo, y todo sale de ahí (`repasar`): lo que se ve hundido es siempre lo que el juego
-// tiene pulsado. No se usan teclas, porque las acciones que se crean en la app no tienen ninguna.
+// `dedos` dice qué pulsa cada dedo, y todo sale de ahí (`repasar`): lo que se ve hundido es siempre lo que el juego tiene pulsado. No se usan
+// teclas, porque las acciones que se crean en la app no tienen ninguna.
+import { lados, LETRAS, repartir } from "./distribucion.js";
 import { elemento } from "./hojas.js";
 
-/** Los botones: clave → cómo se llama. */
-export const BOTONES = { arriba: "Arriba", izquierda: "Izquierda", derecha: "Derecha", abajo: "Abajo", a: "A", b: "B" };
-const HACIA = { arriba: [0, -1], izquierda: [-1, 0], derecha: [1, 0], abajo: [0, 1] };
+export const DIRECCIONES = { arriba: "Arriba", izquierda: "Izquierda", derecha: "Derecha", abajo: "Abajo" };
+/** Las formas de la cruceta. */
+export const FORMAS = { cuatro: "Cuatro direcciones", diagonales: "Con diagonales", joystick: "Joystick" };
+const VUELTA = [["derecha"], ["derecha", "abajo"], ["abajo"], ["abajo", "izquierda"], ["izquierda"], ["izquierda", "arriba"], ["arriba"], ["arriba", "derecha"]];
 const CENTRO = 0.1; // Parte del ancho de la cruceta que no es ninguna dirección.
-const AGUANTE = 1.25; // Cuánto hay que pasarse de la diagonal para cambiar de dirección: si no, bailaría entre las dos.
-
-/** Hacia dónde cae un punto de la cruceta, o null si está en el centro. */
-function direccionEn(caja, e, actual) {
-  const x = e.clientX - (caja.left + caja.width / 2);
-  const y = e.clientY - (caja.top + caja.height / 2);
-  if (Math.hypot(x, y) < caja.width * CENTRO) return null;
-  if (actual) {
-    const [a, b] = HACIA[actual];
-    if ((x * a + y * b) * AGUANTE >= Math.abs(x * b + y * a)) return actual;
-  }
-  if (Math.abs(x) > Math.abs(y)) return x < 0 ? "izquierda" : "derecha";
-  return y < 0 ? "arriba" : "abajo";
-}
+const AGUANTE = 6; // Grados que hay que pasarse para cambiar de dirección: si no, bailaría entre las dos.
+const RECORRIDO = 0.32; // Cuánto se separa la palanca del centro, en partes del ancho.
+const MINIMO = 0.15; // Lo que se inclina menos no cuenta: así se puede andar recto.
+const CERCA = 10; // Píxeles que se perdonan alrededor de un botón.
+/** Con el móvil girado. Igual que en app.css. */
+export const GIRADO = matchMedia("(orientation: landscape) and (max-height: 500px)");
 
 /**
  * @param {HTMLElement} lugar
- * @param {{ accionDe: (boton: string) => string, pulsar: (accion: string, si: boolean) => boolean, alLevantar: () => void }} juego
- *   `pulsar` dice si ha llegado; `alLevantar`, que se ha levantado un dedo
+ * @param {{ accionDe: (boton: string) => string, pulsar: (accion: string, si: boolean, fuerza?: number) => boolean, alLevantar: () => void }} juego
+ *   `pulsar` dice si ha llegado, y lleva `fuerza` solo con el joystick; `alLevantar`, que se ha levantado un dedo
  */
 export function crearMando(lugar, { accionDe, pulsar, alLevantar }) {
-  const dedos = new Map(); // pointerId → botón, o null en el centro de la cruceta
-  const pulsados = new Map(); // botón → la acción que pulsó
+  const dedos = new Map(); // pointerId → { pieza, fuerzas: { botón: de 0 a 1 }, rumbo }
+  const enviadas = new Map(); // acción → { fuerza, suave } que tiene el juego
   let encendido = false;
+  let forma = "cuatro";
+  let letras = [];
+  let guardados = {}; // postura → lo colocado a mano
+  let sitios = {}; // pieza → { x, y, t }
 
-  const boton = (clave) => {
-    const b = elemento("div", { className: `boton-mando ${clave}` }, elemento("span", { textContent: HACIA[clave] ? "" : BOTONES[clave] }));
+  const boton = (clave, dentro, nombre) => {
+    const b = elemento("div", { className: `boton-mando ${clave}` }, dentro);
     b.setAttribute("role", "button");
-    b.setAttribute("aria-label", BOTONES[clave]);
+    b.setAttribute("aria-label", nombre);
     return b;
   };
-  const botones = Object.fromEntries(Object.keys(BOTONES).map((clave) => [clave, boton(clave)]));
-  const cruceta = elemento("div", { className: "cruceta" }, ...Object.keys(HACIA).map((clave) => botones[clave]));
-  const letras = elemento("div", { className: "letras" }, botones.b, botones.a);
-  lugar.append(cruceta, letras);
+  const flechas = Object.keys(DIRECCIONES).map((clave) => boton(clave, elemento("span"), DIRECCIONES[clave]));
+  const palanca = elemento("div", { className: "boton-mando palanca" });
+  const piezas = { // Lo que se coloca.
+    cruceta: elemento("div", { className: "pieza cruceta" }, ...flechas, palanca),
+    ...Object.fromEntries(LETRAS.map((clave) => [clave, boton(`pieza ${clave}`, clave.toUpperCase(), clave.toUpperCase())])),
+  };
+  const botones = { ...Object.fromEntries(Object.keys(DIRECCIONES).map((clave, i) => [clave, flechas[i]])), ...piezas };
+  delete botones.cruceta;
+  lugar.append(...Object.values(piezas));
+
+  // ---------- Pulsar ----------
 
   function repasar() {
-    const debajo = new Set(dedos.values());
-    for (const [clave, accion] of [...pulsados]) {
-      if (debajo.has(clave)) continue;
-      pulsados.delete(clave);
-      botones[clave].classList.remove("pulsado");
-      if (![...pulsados.values()].includes(accion)) pulsar(accion, false); // Dos botones pueden pulsar la misma.
+    const pulsados = new Map(); // botón → fuerza
+    for (const { fuerzas } of dedos.values()) for (const [clave, f] of Object.entries(fuerzas)) pulsados.set(clave, Math.max(f, pulsados.get(clave) ?? 0));
+    const acciones = new Map(); // Dos botones pueden pulsar la misma: manda el que más.
+    for (const [clave, fuerza] of pulsados) {
+      const [accion, suave] = [accionDe(clave), forma === "joystick" && clave in DIRECCIONES];
+      const otra = acciones.get(accion);
+      if (!otra || (otra.suave && (!suave || fuerza > otra.fuerza))) acciones.set(accion, { fuerza, suave });
     }
-    for (const clave of debajo) {
-      if (!clave || pulsados.has(clave)) continue;
-      const accion = accionDe(clave);
-      if (![...pulsados.values()].includes(accion) && !pulsar(accion, true)) continue;
-      pulsados.set(clave, accion);
-      botones[clave].classList.add("pulsado");
+    const soltarla = (accion) => {
+      if (enviadas.get(accion).suave) pulsar(accion, false, 0);
+      else pulsar(accion, false);
+      enviadas.delete(accion);
+    };
+    for (const accion of [...enviadas.keys()]) if (!acciones.has(accion)) soltarla(accion);
+    for (const [accion, nueva] of acciones) {
+      const antes = enviadas.get(accion);
+      if (antes?.suave === nueva.suave && antes.fuerza === nueva.fuerza) continue;
+      if (antes && antes.suave !== nueva.suave) soltarla(accion);
+      if (nueva.suave ? pulsar(accion, true, nueva.fuerza) : pulsar(accion, true)) enviadas.set(accion, nueva);
+      else enviadas.delete(accion);
     }
+    for (const [clave, b] of Object.entries(botones)) b.classList.toggle("pulsado", pulsados.has(clave) && enviadas.has(accionDe(clave)));
+    palanca.classList.toggle("pulsado", Object.keys(DIRECCIONES).some((clave) => botones[clave].classList.contains("pulsado")));
   }
 
+  const centrar = () => { palanca.style.translate = ""; };
   function soltar() {
     dedos.clear();
+    centrar();
     repasar();
   }
 
-  const debajoDe = (e, actual) => {
-    if (cruceta.contains(e.target)) return direccionEn(cruceta.getBoundingClientRect(), e, actual);
-    return ["a", "b"].find((clave) => botones[clave].contains(e.target));
-  };
+  /** Lo que pulsa un dedo en un punto de la cruceta. `rumbo` es el que llevaba. */
+  function enCruceta(e, rumbo) {
+    const caja = piezas.cruceta.getBoundingClientRect();
+    const [x, y] = [e.clientX - (caja.left + caja.width / 2), e.clientY - (caja.top + caja.height / 2)];
+    const largo = Math.hypot(x, y);
+    if (forma === "joystick") {
+      const [tope, minimo] = [caja.width * RECORRIDO, caja.width * CENTRO * 0.5];
+      const quita = largo > tope ? tope / largo : 1;
+      palanca.style.translate = `${x * quita}px ${y * quita}px`;
+      const fuerza = Math.min(1, Math.max(0, (largo - minimo) / (tope - minimo)));
+      const eje = (n) => { const f = Math.round((n / (largo || 1)) * fuerza * 100) / 100; return Math.abs(f) < MINIMO ? 0 : f; };
+      const [h, v] = [eje(x), eje(y)];
+      return { fuerzas: { ...(h ? { [h < 0 ? "izquierda" : "derecha"]: Math.abs(h) } : {}), ...(v ? { [v < 0 ? "arriba" : "abajo"]: Math.abs(v) } : {}) } };
+    }
+    if (largo < caja.width * CENTRO) return { fuerzas: {} };
+    const paso = forma === "diagonales" ? 45 : 90;
+    const grados = (Math.atan2(y, x) * 180) / Math.PI;
+    const desvio = rumbo === undefined ? 360 : Math.abs(((grados - rumbo + 540) % 360) - 180);
+    if (desvio > paso / 2 + AGUANTE) rumbo = (Math.round(grados / paso) * paso + 360) % 360;
+    return { rumbo, fuerzas: Object.fromEntries(VUELTA[rumbo / 45].map((clave) => [clave, 1])) };
+  }
+
+  /** La pieza que hay debajo de un dedo, o casi: los botones pequeños no se ven con el dedo encima. */
+  function piezaEn(e) {
+    if (piezas.cruceta.contains(e.target)) return "cruceta";
+    const caja = lugar.getBoundingClientRect();
+    const [x, y] = [e.clientX - caja.left, e.clientY - caja.top];
+    const lejos = (clave) => Math.hypot(sitios[clave].x - x, sitios[clave].y - y) - sitios[clave].t / 2;
+    const cercana = [...letras].sort((a, b) => lejos(a) - lejos(b))[0];
+    return cercana && lejos(cercana) < CERCA ? cercana : undefined;
+  }
+
   lugar.addEventListener("pointerdown", (e) => {
-    const donde = debajoDe(e);
-    if (!encendido || donde === undefined || e.button) return;
-    dedos.set(e.pointerId, donde);
+    const pieza = encendido && !e.button ? piezaEn(e) : undefined;
+    if (!pieza) return;
+    dedos.set(e.pointerId, { pieza, ...(pieza === "cruceta" ? enCruceta(e) : { fuerzas: { [pieza]: 1 } }) });
     repasar();
     try { e.target.setPointerCapture(e.pointerId); } catch { /* Ya se ha levantado. */ }
   });
   lugar.addEventListener("pointermove", (e) => {
-    if (!dedos.has(e.pointerId) || !cruceta.contains(e.target)) return;
-    const [antes, ahora] = [dedos.get(e.pointerId), debajoDe(e, dedos.get(e.pointerId))];
-    if (antes === ahora) return;
-    dedos.set(e.pointerId, ahora);
+    const dedo = dedos.get(e.pointerId);
+    if (dedo?.pieza !== "cruceta") return;
+    Object.assign(dedo, { rumbo: undefined }, enCruceta(e, dedo.rumbo));
     repasar();
   });
   for (const fin of ["pointerup", "pointercancel", "lostpointercapture"]) {
     lugar.addEventListener(fin, (e) => {
+      if (dedos.get(e.pointerId)?.pieza === "cruceta") centrar();
       if (dedos.delete(e.pointerId)) repasar();
       if (fin === "pointerup") alLevantar();
     });
@@ -100,8 +145,36 @@ export function crearMando(lugar, { accionDe, pulsar, alLevantar }) {
   // Al tocar el juego, el foco pasa a su iframe y la app sigue delante: entonces no se suelta.
   addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus()) soltar(); }));
 
+  // ---------- Dibujar ----------
+
+  function medir() {
+    return { ancho: lugar.clientWidth, alto: lugar.clientHeight, girado: GIRADO.matches };
+  }
+  function dibujar(clave, { x, y, t }) {
+    Object.assign(piezas[clave].style, { left: `${x - t / 2}px`, top: `${y - t / 2}px`, width: `${t}px`, height: `${t}px`, fontSize: `${t * 0.34}px` });
+  }
+  function colocar() {
+    const hueco = medir();
+    if (!hueco.ancho || !hueco.alto) return; // Escondido.
+    sitios = repartir(hueco, letras, guardados[hueco.girado ? "girado" : "derecho"]);
+    for (const [clave, p] of Object.entries(sitios)) dibujar(clave, p);
+    const [izquierda, derecha] = hueco.girado ? lados(sitios, hueco) : [0, 0];
+    document.body.style.setProperty("--mando-izquierda", `${izquierda}px`);
+    document.body.style.setProperty("--mando-derecha", `${derecha}px`);
+  }
+  new ResizeObserver(() => { soltar(); colocar(); }).observe(lugar);
+
   return {
-    soltar,
+    soltar, piezas, medir, dibujar,
+    get sitios() { return sitios; },
+    /** Qué lleva y dónde. Hay que llamarlo cada vez que se enseña. */
+    vestir(nuevo) {
+      soltar();
+      ({ forma, letras, guardados } = nuevo);
+      piezas.cruceta.classList.toggle("joystick", forma === "joystick");
+      for (const clave of LETRAS) piezas[clave].hidden = !letras.includes(clave);
+      colocar();
+    },
     /** Solo sirve con el juego en marcha. */
     encender(si) {
       if (!si) soltar();

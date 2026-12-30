@@ -39,10 +39,17 @@ func responder(dato):
     ventana.respuesta = JSON.stringify(dato)
 
 
-# [acción, si se pulsa]. Con parse_input_event llega también a _input y a la interfaz, y un toque entero entre dos fotogramas no se pierde.
+# [acción, si se pulsa y, solo del joystick, con cuánta fuerza]. Con parse_input_event llega también a _input y a la interfaz, y un toque entero entre dos fotogramas no se pierde.
 func pulsar(a):
     if not InputMap.has_action(a[0]): # Borrada, o creada con el juego en marcha.
         InputMap.add_action(a[0])
+    if a.size() > 2: # Un InputEventAction no lleva la fuerza. Es lo mismo que hace un VirtualJoystick.
+        Input.flush_buffered_events() # Lo de antes, primero.
+        if a[1]:
+            Input.action_press(a[0], a[2])
+        else:
+            Input.action_release(a[0])
+        return
     var evento = InputEventAction.new()
     evento.action = a[0]
     evento.pressed = a[1]

@@ -215,9 +215,9 @@ export function crearAjustes({ barra, zona }, archivos, { alAjustar, alPausar })
     listo() { for (const b of botones) b.disabled = false; },
     dejarDeAjustar() { estado.ajustar = false; marcar(); },
     /** Pulsa o suelta una acción del juego. Devuelve si ha llegado. */
-    pulsar(accion, si) {
+    pulsar(...datos) {
       try {
-        juego.ventana.pulsar(accion, si);
+        juego.ventana.pulsar(...datos);
         return true;
       } catch { // Se ha cerrado, o aún no está listo.
         return false;
