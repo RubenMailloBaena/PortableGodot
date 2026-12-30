@@ -154,7 +154,7 @@ func tocar(a):
     var rayo = camara.project_ray_normal(toque)
     var hallados = []
     for n in nodos(escena):
-        if n == escena:
+        if n == escena or bloqueado(n):
             continue
         var lugar = null
         var encima = false # Los iconos se dibujan por encima de todo, y lo pequeño es difícil de tocar.

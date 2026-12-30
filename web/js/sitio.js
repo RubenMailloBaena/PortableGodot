@@ -2,7 +2,7 @@
 //
 // Una transformación es { m, p }: la matriz, por filas (2 × 2 o 3 × 3), y la posición.
 import { hereda } from "./clases.js";
-import { escribirRect, leerRect, tienePosicion } from "./control.js";
+import { anclas, escribirRect, leerRect, tienePosicion } from "./control.js";
 import { padreDe } from "./escena.js";
 import { matrizDe, ponerMatriz } from "./espacio.js";
 import { heredado, ordenar } from "./propiedades.js";
@@ -42,21 +42,23 @@ function de2D(nodo) {
   return { m: [[Math.cos(giro) * x, -Math.sin(torcido) * y], [Math.sin(giro) * x, Math.cos(torcido) * y]], p: leer(nodo, "position", T.VECTOR2) };
 }
 
-function deControl(nodo, padre) {
-  if (!tienePosicion(nodo) || (padre && hereda(padre.tipo, "Container"))) return null; // Depende del tamaño de su padre.
+/** @param {boolean} esquina basta con saber dónde está su esquina, porque no se va a mover él */
+function deControl(nodo, padre, esquina) {
+  const seSabe = tienePosicion(nodo) || (esquina && !anclas(nodo)[0] && !anclas(nodo)[1]);
+  if (!seSabe || (padre && hereda(padre.tipo, "Container"))) return null; // Depende del tamaño de su padre.
   const p = leerValor(T.VECTOR2, leerRect(nodo, "position"));
   const giro = leer(nodo, "rotation", T.FLOAT);
   const [x, y] = leer(nodo, "scale", T.VECTOR2);
   if (!giro && x === 1 && y === 1) return { ...identidad(2), p };
-  if (leer(nodo, "pivot_offset_ratio", T.VECTOR2)?.some(Boolean)) return null;
+  if (!tienePosicion(nodo) || leer(nodo, "pivot_offset_ratio", T.VECTOR2)?.some(Boolean)) return null;
   const eje = leer(nodo, "pivot_offset", T.VECTOR2);
   const m = [[Math.cos(giro) * x, -Math.sin(giro) * y], [Math.sin(giro) * x, Math.cos(giro) * y]];
   return { m, p: aplicar({ m, p: eje.map((v, i) => v + p[i]) }, eje.map((v) => -v)) };
 }
 
 /** La transformación de un nodo respecto a su padre, o null si no se puede saber. */
-const suya = (raiz, nodo) => (LOS_LLEVA_OTRO.includes(nodo.tipo) ? null
-  : hereda(nodo.tipo, "Node3D") ? matrizDe(nodo) : hereda(nodo.tipo, "Node2D") ? de2D(nodo) : deControl(nodo, padreDe(raiz, nodo)));
+const suya = (raiz, nodo, esquina) => (LOS_LLEVA_OTRO.includes(nodo.tipo) ? null
+  : hereda(nodo.tipo, "Node3D") ? matrizDe(nodo) : hereda(nodo.tipo, "Node2D") ? de2D(nodo) : deControl(nodo, padreDe(raiz, nodo), esquina));
 
 const familiaDe = ({ tipo }) => ["CanvasItem", "Node3D"].find((c) => hereda(tipo, c));
 
@@ -91,12 +93,32 @@ function poner2D(nodo, { m, p }, soloLugar) {
   guardar(nodo, "skew", T.FLOAT, limpio(Math.acos(Math.max(-1, Math.min(1, coseno))) - Math.PI / 2, 6));
 }
 
+/** Lleva un nodo sin girar ni escalar al centro de los que tiene dentro, sin que ellos se muevan: así se gira y se escala desde ahí. */
+export function centrar(grupo) {
+  const en3D = hereda(grupo.tipo, "Node3D");
+  const suyos = grupo.hijos.filter((n) => hereda(n.tipo, en3D ? "Node3D" : "Node2D") && !aparte(n) && !LOS_LLEVA_OTRO.includes(n.tipo));
+  // Si uno no se puede mover, el grupo tampoco.
+  if (!suyos.length || suyos.length < grupo.hijos.filter(familiaDe).length) return;
+  const tipo = en3D ? T.VECTOR3 : T.VECTOR2;
+  if (en3D && suyos.some((n) => !matrizDe(n))) return;
+  const lugares = suyos.map((n) => (en3D ? matrizDe(n).p : leer(n, "position", tipo)));
+  const centro = lugares[0].map((_, i) => Number((lugares.reduce((s, p) => s + p[i], 0) / suyos.length).toFixed(en3D ? 2 : 0)) || 0);
+  const poner = (n, p) => {
+    const valor = p.map((v) => Number(v.toFixed(en3D ? 5 : 3)) || 0);
+    if (en3D) ponerMatriz(n, { m: matrizDe(n).m, p: valor });
+    else guardar(n, "position", tipo, valor);
+    ordenar(n);
+  };
+  poner(grupo, centro);
+  suyos.forEach((n, i) => poner(n, lugares[i].map((v, j) => v - centro[j])));
+}
+
 /** Hace un cambio en el árbol que mueve unos nodos de padre, y los deja donde estaban. Los que no se puede, conservan sus números. */
 export function conSuSitio(raiz, nodos, cambiar) {
   const antes = nodos.map((n) => {
     if (!familiaDe(n)) return null;
     const cadena = queLoMueven(raiz, n);
-    return { cadena, cada: new Map(cadena.map((m) => [m, suya(raiz, m)])), local: suya(raiz, n) };
+    return { cadena, cada: new Map(cadena.map((m) => [m, suya(raiz, m, true)])), local: suya(raiz, n) };
   });
   cambiar();
   for (const [i, nodo] of nodos.entries()) {
@@ -106,7 +128,7 @@ export function conSuSitio(raiz, nodos, cambiar) {
     // Lo que sigue teniendo por encima no cuenta, y así tampoco importa si no se sabe dónde está.
     while (cadena.length && cadena.at(-1) === ahora.at(-1)) { cadena.pop(); ahora.pop(); }
     const total = (lista, de) => lista.reduceRight((t, n) => { const l = t && de(n); return l && juntar(t, l); }, identidad(local.p.length));
-    const [viejo, nuevo] = [total(cadena, (n) => cada.get(n)), total(ahora, (n) => suya(raiz, n))];
+    const [viejo, nuevo] = [total(cadena, (n) => cada.get(n)), total(ahora, (n) => suya(raiz, n, true))];
     const vuelta = nuevo && invertir(nuevo);
     if (!viejo || !vuelta) continue;
     const paso = juntar(vuelta, viejo);

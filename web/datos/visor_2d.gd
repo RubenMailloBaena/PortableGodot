@@ -53,7 +53,7 @@ func tocar(a):
     for n in dibujables():
         i += 1
         var t = encuadre * a_escena(n)
-        if n == escena or not n.is_visible_in_tree() or is_zero_approx(t.determinant()):
+        if n == escena or not n.is_visible_in_tree() or is_zero_approx(t.determinant()) or bloqueado(n):
             continue
         var r = medida(n)
         var local = t.affine_inverse() * toque

@@ -9,7 +9,7 @@ import { pantallaDe } from "./configuracion.js";
 import { elegirQueColocar } from "./colocar.js";
 import { ponerCasillas } from "./casillas.js";
 import { ejecutar } from "./ejecutor.js";
-import { buscarRuta, recorrer, rutaDe } from "./escena.js";
+import { bloqueadoPor, buscarRuta, conCandado, ponerCandado, recorrer, rutaDe } from "./escena.js";
 import { abrirHoja, botonIcono, elemento, fila } from "./hojas.js";
 import { esRegion, guardarZona } from "./navegacion.js";
 import { esEmisor } from "./particulas.js";
@@ -20,6 +20,7 @@ import { escribirTscn } from "./tscn.js";
 import { escribirValor, leerValor, T, tipoDeTexto } from "./valores.js";
 import { borrarVarios, duplicarVarios, sueltos } from "./varios.js";
 import { crearLineaDeTiempo } from "./vista_animacion.js";
+import { agrupar } from "./vista_escena.js";
 import { crearSucesos } from "./vista_sucesos.js";
 import { crearPintor } from "./vista_casillas.js";
 import { crearTrazador } from "./vista_puntos.js";
@@ -30,6 +31,7 @@ import { llevaShader } from "./vista_shader.js";
 
 const ORIGEN = "vista";
 const UMBRAL = 8; // Puntos que tiene que moverse el dedo para que no sea un toque.
+const CERRADO = "Aquí ya no se toca, ni lo que lleva dentro. El candado se quita en Escena";
 const MARGEN_TOQUE = 22; // Un dedo no acierta en algo más pequeño.
 
 // Sin scripts, tampoco hay funciones que reciban señales ni variables que guarden nodos, otras escenas o recursos propios.
@@ -444,14 +446,32 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     doc.elegir(borrarVarios(doc.raiz, sueltos(doc.raiz, doc.marcados)));
     doc.marcando = false;
     doc.cambio();
+    nota.textContent = "";
   });
-  edicion.append(bMarcar, bDuplicar, bBorrar);
+  const bCandado = botonIcono("Lock", "Bloquear", () => {
+    const suyos = doc.marcados.filter((n) => n !== doc.raiz);
+    const poner = !suyos.every(conCandado);
+    ponerCandado(suyos, poner);
+    doc.cambio();
+    nota.textContent = poner ? CERRADO : "";
+  });
+  const bAgrupar = botonIcono("Group", "Agrupar", async () => {
+    await agrupar(doc);
+    if (!doc.marcando) nota.textContent = "";
+  });
+  edicion.append(bMarcar, bDuplicar, bBorrar, bCandado, bAgrupar);
 
   function pintarEdicion() {
     edicion.hidden = pintor.activo || trazador.activo || Boolean(animador.jugador);
     bMarcar.setAttribute("aria-pressed", doc.marcando);
     bMarcar.lastChild.data = doc.marcando ? "Listo" : "Marcar";
     bDuplicar.hidden = bBorrar.hidden = !sueltos(doc.raiz, doc.marcados).length;
+    const suyos = doc.marcados.filter((n) => n !== doc.raiz);
+    const cerrado = suyos.length > 0 && suyos.every(conCandado);
+    bCandado.hidden = !suyos.length;
+    bCandado.setAttribute("aria-pressed", cerrado);
+    bCandado.setAttribute("aria-label", cerrado ? "Quitar el candado" : "Bloquear");
+    bAgrupar.hidden = doc.marcados.length < 2 || !sueltos(doc.raiz, doc.marcados).length;
   }
 
   function pintarCabecera() {
@@ -649,7 +669,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     bPintar.hidden = en3D || doc.elegido.tipo !== "TileMapLayer";
     bPintar.lastChild.data = pintor.activo ? "Terminar" : "Pintar";
     bPintar.setAttribute("aria-pressed", pintor.activo);
-    bApoyar.disabled = doc.elegido === doc.raiz || !hereda(doc.elegido.tipo, "Node3D");
+    bApoyar.disabled = doc.elegido === doc.raiz || !hereda(doc.elegido.tipo, "Node3D") || Boolean(bloqueadoPor(doc.raiz, doc.elegido));
     bColocar.lastChild.data = colocando ? "Terminar" : "Colocar";
     bColocar.setAttribute("aria-pressed", Boolean(colocando));
   }
@@ -756,6 +776,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
   }
 
   function tocar(aqui) {
+    if (nota.textContent === CERRADO) nota.textContent = "";
     const rutas = pedir("tocar", ...enPixeles(aqui), MARGEN_TOQUE * comun.densidad);
     if (doc.marcando) {
       const nodo = rutas.length && buscarRuta(doc.raiz, rutas[0].split("/"));

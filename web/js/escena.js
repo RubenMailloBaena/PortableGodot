@@ -24,6 +24,23 @@ export function rutaDe(raiz, nodo) {
 export const buscarRuta = (raiz, ruta) =>
   ruta.reduce((n, nombre) => n?.hijos.find((h) => h.nombre === nombre), raiz) ?? null;
 
+// Un nodo con el candado del editor de Godot: en la vista no se elige ni se mueve tocándolo.
+export const CANDADO = "metadata/_edit_lock_";
+export const conCandado = (nodo) => (nodo.props[CANDADO] ?? nodo.base?.[CANDADO]) === "true";
+
+export function ponerCandado(nodos, si) {
+  for (const n of nodos) {
+    delete n.props[CANDADO];
+    if (conCandado(n) !== si) n.props[CANDADO] = String(si);
+  }
+}
+
+/** El que lo bloquea en Vista, él mismo u otro que lo contiene, o null. El de la raíz solo cuenta para ella. */
+export function bloqueadoPor(raiz, nodo) {
+  for (let n = nodo; n && n !== raiz; n = padreDe(raiz, n)) if (conCandado(n)) return n;
+  return null;
+}
+
 /** Quita los caracteres que Godot no permite en el nombre de un nodo. */
 export const limpiarNombre = (nombre) => nombre.replace(/[.:@/"%\n]/g, "").trim();
 

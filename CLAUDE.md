@@ -47,7 +47,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
     cambiar de padre sin moverse de sitio): hecho. Pistas de `AnimationPlayer` que llaman a funciones y que suenan: hecho. Buses de audio con efectos,
     partidas guardadas y archivos `.json`: hecho. Fuera: girar o escalar varios a la vez, y los `.csv`.
 17. Tener muchas cosas ordenadas. Explorador de archivos, con carpetas, buscador y últimas escenas: hecho. Dentro de una escena (buscar un nodo, ojo, candado y
-    agrupar): pendiente de que el usuario dé el visto bueno.
+    agrupar): hecho.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -62,6 +62,11 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   operaciones de `js/escena.js`) e Inspector. `js/hojas.js`, los diálogos.
 - Plegar nodos en Escena (`repasarPlegados`, en `js/vista_escena.js`): no toca la escena. Se guarda aparte, en la clave `plegados`, por proyecto y escena. El nodo
   elegido siempre está a la vista: elegir uno escondido despliega lo que lo contiene. La flecha pliega; abrir un modelo por dentro es el lápiz.
+- Buscar un nodo (`hallados`, en `js/vista_escena.js`): si pasa a estar elegido otro, la búsqueda se cierra y se enseña en su sitio.
+- El ojo es la propiedad `visible`, y el candado, el del editor (`metadata/_edit_lock_`, en `js/escena.js`). Aquí el candado vale también para lo que hay dentro
+  (`bloqueadoPor`, y `bloqueado` en `datos/visor.gd`); en Godot, solo para ese nodo. El de la raíz solo cuenta para ella.
+- Agrupar (`agrupar`, en `js/varios.js`): el grupo es Node2D o Node3D, en el centro de los suyos; con algún Control, un Control que mide lo que su padre y deja pasar los
+  toques, o un contenedor si ya estaban en uno. Un Control con las anclas en otro lado solo se mueve bien si no cambia de padre: sin motor no se sabe cuánto miden.
 - `js/archivos.js`: escena principal, usos y borrar. Un nodo que es copia de otra
   escena lleva `{ instancia, base, guion }`; lo que no guarda sale de `base` (`heredado`).
 - Mover y renombrar archivos: `moverArchivos` (`js/carpetas.js`) cambia varias rutas a la vez y las corrige en todo lo que las nombra; en `dudosos` devuelve las

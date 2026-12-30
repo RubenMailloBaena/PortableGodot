@@ -2,13 +2,13 @@
 import { conRutas, destinosEn } from "./animaciones.js";
 import { abrirEscena, cargadasCon, original } from "./archivos.js";
 import { hereda } from "./clases.js";
-import { escribirRect, tienePosicion } from "./control.js";
-import { anadir, buscarRuta, contiene, crearNodo, duplicar, padreDe, quitar, recorrer, rutaDe } from "./escena.js";
+import { aplicarAjuste, escribirRect, tienePosicion } from "./control.js";
+import { anadir, buscarRuta, CANDADO, contiene, crearNodo, duplicar, padreDe, quitar, recorrer, rutaDe } from "./escena.js";
 import { escribirParte, seEntiende } from "./espacio.js";
 import { esModelo } from "./modelos.js";
 import { esFijo } from "./por_dentro.js";
 import { heredado, ordenar } from "./propiedades.js";
-import { conSuSitio } from "./sitio.js";
+import { centrar, conSuSitio } from "./sitio.js";
 import { escribirTscn } from "./tscn.js";
 
 /** De unos nodos, los que se pueden cambiar de sitio, en el orden del árbol. Los que están dentro de otro de ellos ya van con él. */
@@ -30,6 +30,38 @@ export function meter(raiz, nodos, destino) {
       anadir(destino, n);
     }
   }));
+}
+
+/** Los mete en un nodo nuevo, que ocupa el sitio del primero, y lo devuelve. En la escena se quedan donde estaban. */
+export function agrupar(raiz, nodos, nombre) {
+  const [primero] = nodos;
+  let padre = padreDe(raiz, primero);
+  while (!nodos.every((n) => contiene(padre, n))) padre = padreDe(raiz, padre);
+  const hay = (clase) => nodos.some((n) => hereda(n.tipo, clase));
+  // Un Node cortaría la cadena: solo si no hay nada que colocar, o si hay cosas de 2D y de 3D.
+  const grupo = crearNodo(hay("CanvasItem") === hay("Node3D") ? "Node" : hay("Node3D") ? "Node3D" : "Node2D", nombre);
+  const sitio = Math.max(padre.hijos.findIndex((h) => contiene(h, primero)), padre.hijos.filter((h) => h.dentro).length); // Los de un modelo van delante.
+  anadir(padre, grupo, sitio);
+  meter(raiz, nodos, grupo);
+  if (grupo.tipo === "Node2D" && hay("Control")) {
+    if (hereda(padre.tipo, "Container")) {
+      // Los colocaba su contenedor: uno igual, si es de los que ordenan, o uno que solo les da su sitio.
+      grupo.tipo = /^([HV]?Box|Grid|[HV]?Flow)Container$/.test(padre.tipo) ? padre.tipo : "MarginContainer";
+      if (grupo.tipo === padre.tipo) {
+        for (const [clave, valor] of Object.entries({ ...padre.base, ...padre.props })) {
+          if (/^(columns|vertical|alignment|theme_override_constants\/.*)$/.test(clave)) grupo.props[clave] = valor;
+        }
+      }
+    } else {
+      // Mide lo mismo que su padre, para que las anclas de los de dentro sigan valiendo, y deja pasar los toques.
+      grupo.tipo = "Control";
+      aplicarAjuste(grupo, "15", hereda(padre.tipo, "Control"));
+      grupo.props.mouse_filter = "2";
+    }
+  } else if (grupo.tipo !== "Node") centrar(grupo);
+  if (hereda(grupo.tipo, "CanvasItem") && (padre.props.y_sort_enabled ?? padre.base?.y_sort_enabled) === "true") grupo.props.y_sort_enabled = "true";
+  ordenar(grupo);
+  return grupo;
 }
 
 /** Los duplica y devuelve las copias, que van detrás del último de cada padre. */
@@ -134,6 +166,7 @@ export function guardarComoEscena(archivos, raiz, nodo, ruta) {
     if (n !== nodo && n.props.unique_name_in_owner === "true") avisos.push(`%${n.nombre} ya solo se puede usar en los scripts de ${ruta}.`);
   }
   pasar("unique_name_in_owner");
+  pasar(CANDADO);
   const { unique_id, node_paths } = nodo.otros ?? {};
   copia.otros = { ...(unique_id && { unique_id }), ...(node_paths && { node_paths }) };
   if (unique_id) delete nodo.otros.unique_id;

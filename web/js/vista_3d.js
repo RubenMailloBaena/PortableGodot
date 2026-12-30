@@ -1,7 +1,7 @@
 // La vista 3D de la pestaña Vista: la cámara, que gira alrededor de un punto, y los arrastres. Con datos/visor_3d.gd.
 import { hereda, svgDe } from "./clases.js";
 import { escribirParte, leerParte, seEntiende } from "./espacio.js";
-import { recorrer } from "./escena.js";
+import { bloqueadoPor, recorrer } from "./escena.js";
 import { ordenar } from "./propiedades.js";
 import { escribirValor, leerValor, T } from "./valores.js";
 
@@ -69,6 +69,8 @@ export function crearVista3D(vista) {
   }
 
   function porQueNo(nodo) {
+    const candado = bloqueadoPor(doc.raiz, nodo);
+    if (candado) return candado === nodo ? "Está bloqueado" : `Bloqueado con ${candado.nombre}`;
     if (vista.varios && vista.herramienta !== "mover") return "De uno en uno";
     if (vista.varios && nodo === doc.raiz) return "Es la raíz";
     if (hereda(nodo.tipo, "CanvasItem")) return "Se ve en 2D";

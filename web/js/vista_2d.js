@@ -2,7 +2,7 @@
 import { pantallaDe } from "./configuracion.js";
 import { hereda } from "./clases.js";
 import * as control from "./control.js";
-import { padreDe } from "./escena.js";
+import { bloqueadoPor, padreDe } from "./escena.js";
 import { heredado, ordenar } from "./propiedades.js";
 import { escribirValor, leerValor, sonIguales, T } from "./valores.js";
 
@@ -17,6 +17,8 @@ export function crearVista2D(vista) {
 
   /** Por qué no se puede usar la herramienta actual con un nodo, o null si se puede. */
   function porQueNo(nodo) {
+    const candado = bloqueadoPor(doc.raiz, nodo);
+    if (candado) return candado === nodo ? "Está bloqueado" : `Bloqueado con ${candado.nombre}`;
     if (vista.varios && vista.herramienta !== "mover") return "De uno en uno";
     if (nodo === doc.raiz) return "Es la raíz";
     if (hereda(nodo.tipo, "Node3D")) return "Se ve en 3D";

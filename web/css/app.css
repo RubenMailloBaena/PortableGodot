@@ -97,6 +97,11 @@ main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; 
 .nodo .plegar + .nombre { padding-left: 2px; }
 .nodo .nombre span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nodo .abrir { flex: 0 0 46px; }
+.nodo .ojo { flex-basis: 42px; }
+.nodo.oculto :is(.nombre, .ojo) { opacity: .45; }
+.nodo .nombre small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--tenue); }
+#arbol > p { margin: 0; padding: 14px 12px; color: var(--tenue); }
+#vista-escena input[type=search] { flex: 1; min-width: 0; }
 .nodo .por-dentro[aria-pressed="false"] { opacity: .5; }
 .nodo.dentro .nombre { color: var(--tenue); }
 .nodo.elegido { background: var(--elegido); }
@@ -104,10 +109,10 @@ main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; 
 #acciones { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .nodo.marcado .nombre::after { content: "✓"; margin-left: auto; color: var(--acento); font-weight: 700; }
 #acciones:not(.marcando) > .de-varios, #acciones.marcando > button { display: none; }
-.de-varios { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.de-varios { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .de-varios p { grid-column: 1 / -1; margin: 0; padding: 4px 6px; color: var(--tenue); }
 #acciones .de-varios :is(.principal, .listo) { min-height: 48px; font-size: 16px; }
-.de-varios .principal { grid-column: 1 / 5; }
+.de-varios .principal { grid-column: 1 / 4; }
 #acciones button {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   min-width: 0; min-height: 56px; padding: 0; font-size: 13px;

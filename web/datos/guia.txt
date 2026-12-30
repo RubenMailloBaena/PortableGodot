@@ -87,9 +87,26 @@ En esa lista también están las figuras 2D y 3D, tus otras escenas, tus modelos
 Para llevarlo a otra escena del proyecto, ábrela antes de pegar. Si apuntaba a un nodo que allí no está, esa variable o esa señal se quedan vacías, y la app te avisa.
 ### Varios a la vez
 1. Deja el dedo en un nodo hasta que salga la marca, y toca los demás.
-2. Toca [Reparent|Mover], [Duplicate|Duplicar], [ActionCopy|Copiar], [ActionCut|Cortar] o [Remove|Borrar].
+2. Toca lo que quieras hacer con todos: [Reparent|Mover], [Duplicate|Duplicar], [Group|Agrupar], [Lock|Bloquear]…
 3. Para acabar, toca [Listo].
 [UndoRedo|Deshacer] lo devuelve todo de una vez.
+### Encontrar un nodo
+Toca [Search|] arriba y escribe parte de su nombre o de su tipo: `polygon` enseña todos los `Polygon2D`. Al tocar uno, se elige y sale en su sitio.
+> Mientras buscas también puedes marcar varios: deja el dedo en uno y toca los demás.
+### Esconder
+El ojo [GuiVisibilityVisible|] esconde un nodo y todo lo que lleva dentro, y vuelve a enseñarlo.
+> También se esconde en el juego, como en Godot: es su propiedad **Visible**. Desde el código, `show()` y `hide()`.
+### Bloquear
+Con [Lock|Bloquear], un nodo y lo que lleva dentro ya no se eligen ni se mueven al tocar en Vista. Va muy bien para el fondo y el suelo.
+- Para ponerlo, marca el nodo en [Escena] o elígelo en [Vista].
+- Para quitarlo, toca su candado en [Escena].
+En el juego no cambia nada, y en [Escena] y en el Inspector lo puedes seguir cambiando.
+### Agrupar
+1. Marca los nodos y toca [Group|Agrupar].
+2. Ponle un nombre al grupo.
+Quedan dentro de un nodo nuevo, sin moverse de donde estaban. Así los mueves, los giras, los escondes o los bloqueas todos a la vez.
+> Si un script los usaba, cambia su ruta: `$Arbol` pasa a ser `$Bosque/Arbol`.
+> Un botón anclado a un lado de su panel puede moverse si lo agrupas con algo de fuera de ese panel.
 ### Plegar
 Toca la flecha [GuiTreeArrowDown|] de un nodo para esconder lo que lleva dentro, y [GuiTreeArrowRight|] para volver a verlo. Solo cambia la lista: en el juego todo sigue igual. Se recuerda al cerrar la app.
 ### Llegar a un nodo desde el código
@@ -264,6 +281,7 @@ func entrar():
 2. Con [ToolMove|Mover], arrastra uno, o sus flechas en 3D, y van todos juntos.
 3. Para acabar, toca [ListSelect|Listo].
 - [Duplicate|] los duplica: las copias quedan encima, listas para arrastrarlas. [Remove|] los borra. También valen con uno solo.
+- [Group|] los mete en un nodo nuevo, y [Lock|] los bloquea para no tocarlos sin querer.
 - Girar y escalar se hace de uno en uno.
 ### Montar un nivel deprisa, en 3D
 1. Elige un paso en [SnapGrid|Cuadrícula]: con cubos de 1 metro, `1 m`.

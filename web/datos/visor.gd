@@ -124,6 +124,16 @@ func repetir():
     repetir()
 
 
+# Con el candado puesto, en él o en uno que lo contiene, no se toca. El de la raíz solo cuenta para ella.
+func bloqueado(n):
+    n = propio(n)
+    while n and n != escena:
+        if n.get_meta("_edit_lock_", false):
+            return true
+        n = n.get_parent()
+    return false
+
+
 # Lo de dentro de una copia de otra escena no se toca aquí: cuenta como la copia.
 func propio(n):
     while n != escena and n.owner != escena:

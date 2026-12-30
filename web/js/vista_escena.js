@@ -12,7 +12,7 @@ import * as escena from "./escena.js";
 import { abrirHoja, botonIcono, confirmar, elemento, fila, pedirTexto } from "./hojas.js";
 import { convertirModelos, esModelo } from "./modelos.js";
 import * as porDentro from "./por_dentro.js";
-import { ordenar } from "./propiedades.js";
+import { heredado, ordenar } from "./propiedades.js";
 import { plantillaScript } from "./proyecto.js";
 import { comillas, escribirTscn } from "./tscn.js";
 import { elegirAccion } from "./vista_acciones.js";
@@ -58,7 +58,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   // ---------- Escenas del proyecto ----------
 
   const selector = elemento("button", { className: "elegir-archivo", onclick: () => verArchivos() });
-  barra.replaceChildren(selector, botonIcono("GuiTabMenuHl", "Acciones de la escena", menuDeEscena));
+  barra.replaceChildren(selector, botonIcono("Search", "Buscar un nodo", () => buscar()), botonIcono("GuiTabMenuHl", "Acciones de la escena", menuDeEscena));
 
   /** Lo nuevo se propone en la carpeta de la escena abierta, como en Godot. */
   const alLado = (nombre) => unir(carpetaDe(doc.ruta), nombre);
@@ -407,10 +407,53 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     boton.addEventListener("pointerdown", (e) => {
       if (doc.marcando || e.button) return;
       [x, y] = [e.clientX, e.clientY];
-      espera = setTimeout(() => { doc.elegir(nodo); doc.marcando = true; }, 500);
+      espera = setTimeout(() => { doc.marcando = true; doc.elegir(nodo); }, 500);
     });
     boton.addEventListener("pointermove", (e) => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) olvidar(); });
     for (const fin of ["pointerup", "pointercancel", "pointerleave"]) boton.addEventListener(fin, olvidar);
+  }
+
+  // ---------- Ojo y candado ----------
+
+  let quieta = false; // Para que la lista no se mueva: lo que se toca puede no ser el elegido.
+  function sinMoverLaLista(cambiar) {
+    cambiar();
+    quieta = true;
+    doc.cambio();
+    quieta = false;
+  }
+  const ponerVisibles = (nodos, si) => sinMoverLaLista(() => {
+    for (const n of nodos) {
+      delete n.props.visible;
+      if (seVe(n) !== si) n.props.visible = String(si);
+      ordenar(n);
+    }
+  });
+  const ponerCandado = (nodos, si) => sinMoverLaLista(() => escena.ponerCandado(nodos, si));
+
+  const conOjo = () => doc.marcados.filter(tieneOjo);
+  const conPosibleCandado = () => doc.marcados.filter((n) => n !== doc.raiz);
+
+  // ---------- Buscar ----------
+
+  const buscado = elemento("input", { type: "search", placeholder: "Buscar un nodo, por nombre o tipo", autocomplete: "off", spellcheck: false, enterKeyHint: "done",
+    oninput: () => { pintar(false); arbol.scrollTop = 0; }, onkeydown: (e) => { if (e.key === "Enter") buscado.blur(); } });
+  buscado.setAttribute("autocapitalize", "off");
+  buscado.setAttribute("autocorrect", "off");
+  buscado.setAttribute("aria-label", buscado.placeholder);
+  const buscador = elemento("div", { className: "fila", hidden: true }, buscado, botonIcono("Close", "Dejar de buscar", () => { dejarDeBuscar(); pintar(); }));
+  arbol.before(buscador);
+  let ultimo = null; // El que estaba elegido al dibujar la última vez.
+
+  function buscar() {
+    if (!buscador.hidden) { dejarDeBuscar(); return pintar(); }
+    buscador.hidden = false;
+    buscado.focus();
+  }
+
+  function dejarDeBuscar() {
+    buscador.hidden = true;
+    buscado.value = "";
   }
 
   // ---------- Plegar ----------
@@ -446,9 +489,19 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     plegados.guardar();
   }
 
-  function* aLaVista(nodo, nivel = 0) {
-    yield { nodo, nivel };
-    if (!cerrados.has(nodo)) for (const hijo of nodo.hijos) yield* aLaVista(hijo, nivel + 1);
+  /** Las filas del árbol. `oculto`: no se ve, porque lo esconde su ojo o el de uno que lo contiene. */
+  function* aLaVista(nodo, todos, nivel = 0, dentroDeOculto = false) {
+    const oculto = tieneOjo(nodo) && (dentroDeOculto || !seVe(nodo));
+    yield { nodo, nivel, oculto };
+    if (todos || !cerrados.has(nodo)) for (const hijo of nodo.hijos) yield* aLaVista(hijo, todos, nivel + 1, oculto);
+  }
+
+  /** Los que tienen todas las palabras, en su nombre o en su tipo. */
+  function hallados(palabras) {
+    return [...aLaVista(doc.raiz, true)].filter(({ nodo }) => {
+      const suyo = sinTildes(`${nodo.nombre} ${nodo.tipo}`).toLowerCase();
+      return palabras.every((p) => suyo.includes(p));
+    });
   }
 
   // ---------- Dibujo ----------
@@ -470,7 +523,12 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   // Con varios marcados.
   const cuantos = elemento("p");
   const deVarios = [["Mover", "Reparent", mover], ["Duplicar", "Duplicate", duplicar], ["Copiar", "ActionCopy", copiar],
-    ["Cortar", "ActionCut", cortar], ["Borrar", "Remove", borrar]].map(([texto, nombreIcono, onclick]) => elemento("button", { onclick }, icono(nombreIcono), texto));
+    ["Cortar", "ActionCut", cortar], ["Borrar", "Remove", borrar], ["Agrupar", "Group", () => agrupar(doc)],
+    ["Ocultar", "GuiVisibilityHidden", () => ponerVisibles(conOjo(), !conOjo().some(seVe))],
+    ["Bloquear", "Lock", () => ponerCandado(conPosibleCandado(), !conPosibleCandado().every(escena.conCandado))],
+  ].map(([texto, nombreIcono, onclick]) => elemento("button", { onclick }, icono(nombreIcono), texto));
+  const [bOcultar, bBloquear] = deVarios.slice(-2);
+  const cambiarBoton = (b, nombreIcono, texto) => b.replaceChildren(icono(nombreIcono), texto);
   const bEditar = elemento("button", { className: "principal", textContent: "Cambiarlos en el Inspector", onclick: verInspector });
   acciones.append(elemento("div", { className: "de-varios" }, cuantos, ...deVarios, bEditar,
     elemento("button", { className: "listo", textContent: "Listo", onclick: () => { doc.marcando = false; } })));
@@ -482,18 +540,31 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     acciones.classList.toggle("marcando", marcando);
     cuantos.textContent = marcados.length === 1 ? "Toca los demás nodos que quieras." : `${marcados.length} nodos marcados`;
     bEditar.disabled = marcados.length < 2;
+    // Si pasa a estar elegido otro, porque es nuevo o porque se ha abierto otra escena, se enseña en su sitio.
+    if (doc.elegido !== ultimo && !marcando) dejarDeBuscar();
+    ultimo = doc.elegido;
+    const palabras = sinTildes(buscado.value).toLowerCase().split(/\s+/).filter(Boolean);
+    const buscando = palabras.length > 0;
     const { scrollTop } = arbol;
-    arbol.replaceChildren(...[...aLaVista(doc.raiz)].map(({ nodo, nivel }) => {
+    const filas = (buscando ? hallados(palabras) : [...aLaVista(doc.raiz)]).map(({ nodo, nivel, oculto }) => {
       const nombre = elemento("button", {
         className: "nombre",
-        onclick: () => (marcando ? doc.marcar(nodo) : doc.elegir(nodo)),
-      }, icono(nodo.tipo), elemento("span", { textContent: nodo.nombre }));
+        onclick: () => {
+          if (marcando) return doc.marcar(nodo);
+          dejarDeBuscar();
+          doc.elegir(nodo);
+        },
+      }, icono(nodo.tipo), elemento("span", {}, nodo.nombre));
+      if (buscando && nodo !== doc.raiz) {
+        const lugar = [doc.raiz.nombre, ...escena.rutaDe(doc.raiz, nodo).slice(0, -1)].slice(-3).join(" / ");
+        nombre.lastChild.append(elemento("small", { textContent: `En ${lugar}` }));
+      }
       const elegido = marcados.includes(nodo);
       nombre.setAttribute("aria-pressed", elegido);
       alMantener(nombre, nodo);
-      const linea = elemento("div", { className: `nodo${elegido ? " elegido" : ""}${marcando && elegido ? " marcado" : ""}${nodo.dentro ? " dentro" : ""}` }, nombre);
-      linea.style.setProperty("--nivel", nivel);
-      if (nodo.hijos.length) {
+      const linea = elemento("div", { className: `nodo${elegido ? " elegido" : ""}${marcando && elegido ? " marcado" : ""}${nodo.dentro ? " dentro" : ""}${oculto ? " oculto" : ""}` }, nombre);
+      linea.style.setProperty("--nivel", buscando ? 0 : nivel);
+      if (nodo.hijos.length && !buscando) {
         const cerrado = cerrados.has(nodo);
         const flecha = botonIcono(cerrado ? "GuiTreeArrowRight" : "GuiTreeArrowDown", `${cerrado ? "Desplegar" : "Plegar"} ${nodo.nombre}`, () => plegar(nodo), "plegar");
         flecha.setAttribute("aria-expanded", !cerrado);
@@ -501,6 +572,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       }
       const abrir = (nombreIcono, ruta, accion) => linea.append(
         botonIcono(nombreIcono, `Abrir ${ruta}`, () => accion(ruta), "abrir"));
+      if (escena.conCandado(nodo) && nodo !== doc.raiz) linea.append(botonIcono("Lock", `Quitar el candado de ${nodo.nombre}`, () => ponerCandado([nodo], false), "abrir"));
       if (nodo.instancia && esModelo(nodo.instancia) && nodo !== doc.raiz) {
         const dentro = botonIcono("Edit", `${nodo.abierto ? "Cerrar" : "Abrir"} ${nodo.nombre} por dentro`, () => porDentroDe(nodo), "abrir por-dentro");
         dentro.setAttribute("aria-pressed", Boolean(nodo.abierto));
@@ -508,21 +580,53 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       }
       if (nodo.instancia) abrir("PackedScene", nodo.instancia, esModelo(nodo.instancia) ? verModelo : doc.abrir);
       if (nodo.script ?? nodo.guion) abrir("Script", nodo.script ?? nodo.guion, abrirScript);
+      if (tieneOjo(nodo)) {
+        const ve = seVe(nodo);
+        linea.append(botonIcono(ve ? "GuiVisibilityVisible" : "GuiVisibilityHidden", `${ve ? "Ocultar" : "Mostrar"} ${nodo.nombre}`, () => ponerVisibles([nodo], !ve), "abrir ojo"));
+      }
       return linea;
-    }));
+    });
+    arbol.replaceChildren(...filas);
+    if (!filas.length) arbol.append(elemento("p", { textContent: "Ningún nodo se llama así ni es de ese tipo." }));
     arbol.scrollTop = scrollTop;
-    if (irAlElegido) arbol.querySelector(".elegido").scrollIntoView({ block: "nearest" });
+    if (irAlElegido) arbol.querySelector(".elegido")?.scrollIntoView({ block: "nearest" });
     const [seMueven, seCopian] = [movibles().length > 0, copiables().length > 0];
     for (const b of [...noEnRaiz, ...deVarios]) b.disabled = !seMueven;
     bCopiar.disabled = deVarios[2].disabled = !seCopian;
+    if (marcando) {
+      const algunoSeVe = conOjo().some(seVe);
+      cambiarBoton(bOcultar, algunoSeVe || !conOjo().length ? "GuiVisibilityHidden" : "GuiVisibilityVisible", algunoSeVe || !conOjo().length ? "Ocultar" : "Mostrar");
+      bOcultar.disabled = !conOjo().length;
+      const suyos = conPosibleCandado();
+      const todosConCandado = suyos.length > 0 && suyos.every(escena.conCandado);
+      cambiarBoton(bBloquear, todosConCandado ? "Unlock" : "Lock", todosConCandado ? "Desbloquear" : "Bloquear");
+      bBloquear.disabled = !suyos.length;
+    }
     bPegar.disabled = !varios.hayCopiado();
     bRenombrar.disabled = porDentro.esFijo(doc.elegido);
     bDeshacer.disabled = !doc.puedeDeshacer;
     bRehacer.disabled = !doc.puedeRehacer;
   }
 
-  doc.alCambiar(() => pintar());
+  doc.alCambiar(() => pintar(!quieta));
   pintar();
+}
+
+/** Los que se pueden esconder. */
+export const tieneOjo = ({ tipo }) => ["CanvasItem", "Node3D", "CanvasLayer", "Window"].some((c) => hereda(tipo, c));
+const seVe = (nodo) => (nodo.props.visible ?? heredado(nodo, "visible")) !== "false";
+
+/** Pide un nombre y mete los nodos marcados, o el elegido, en uno nuevo. */
+export async function agrupar(doc) {
+  const { raiz } = doc;
+  const nodos = varios.sueltos(raiz, doc.marcados);
+  const titulo = nodos.length === 1 ? `Meter ${nodos[0].nombre} en un nodo nuevo` : `Meter ${nodos.length} nodos en uno nuevo`;
+  const nombre = escena.limpiarNombre(await pedirTexto(titulo, "Grupo", "Agrupar") ?? "");
+  if (!nombre || doc.raiz !== raiz) return;
+  const grupo = varios.agrupar(raiz, nodos, nombre);
+  doc.marcando = false;
+  doc.elegir(grupo);
+  doc.cambio();
 }
 
 /** Pide el nombre de un archivo y, si hay carpetas, en cuál va. Devuelve una ruta sin usar, o null si se cierra o es la que ya tenía.
