@@ -4,7 +4,9 @@
 // Aquí una animación es { duracion, repeticion, paso, pistas } y una pista
 //   { tipo, ruta, interpolacion, modo, claves: [{ tiempo, transicion, valor }], campos }
 // La ruta es la del nodo y su propiedad ("Nave:position"). `campos` es la pista tal como estaba escrita. Las que
-// aquí no se editan (sonidos, llamadas a funciones, curvas de Bézier) tienen `claves: null` y se conservan.
+// aquí no se editan (curvas de Bézier, otras animaciones) tienen `claves: null` y se conservan.
+// En las que llaman a funciones ("method") y en las que suenan ("audio"), la ruta es solo la del nodo, y el valor de cada
+// clave lo leen `leerLlamada` y `leerClip`.
 
 import { contiene, padreDe, recorrer, rutaDe } from "./escena.js";
 import { comillas, sinComillas } from "./tscn.js";
@@ -18,6 +20,10 @@ const ACELERA_Y_FRENA = -2;
 
 /** Pistas de un nodo 3D, más compactas: propiedad que cambian y números de cada clave. */
 const EN_3D = { position_3d: ["position", "Vector3", 3], rotation_3d: ["rotation", "Quaternion", 4], scale_3d: ["scale", "Vector3", 3] };
+
+/** Las pistas en las que pasa algo en un momento: dónde guarda cada una lo de sus claves. */
+const EN_SUCESOS = { method: "values", audio: "clips" };
+export const esSuceso = (pista) => pista.tipo in EN_SUCESOS;
 
 // Como Godot, que solo calcula lo de en medio en estos tipos.
 const INTERPOLABLES = [T.FLOAT, T.VECTOR2, T.RECT2, T.VECTOR3, T.VECTOR4, T.COLOR];
@@ -77,6 +83,12 @@ function leerPista(campos) {
     const valores = partir(values);
     pista.modo = Number(update);
     pista.claves = numeros(times).map((tiempo, i) => ({ tiempo, transicion: transiciones[i], valor: sinMarcas(valores[i], recursos) }));
+  } else if (EN_SUCESOS[tipo]) {
+    const { texto, recursos } = conMarcas(campos.keys);
+    const suyo = partirDiccionario(texto);
+    const transiciones = suyo.transitions ? numeros(suyo.transitions) : [];
+    const valores = partir(suyo[EN_SUCESOS[tipo]]);
+    pista.claves = numeros(suyo.times).map((tiempo, i) => ({ tiempo, transicion: transiciones[i] ?? 1, valor: sinMarcas(valores[i], recursos) }));
   } else if (EN_3D[tipo] && !campos.compressed_track) {
     const [, clase, cuantos] = EN_3D[tipo];
     const todos = numeros(campos.keys);
@@ -94,7 +106,11 @@ function escribirClaves({ tipo, modo, claves }) {
   const recursos = [];
   const valores = claves.map(({ valor }) => (typeof valor === "string" ? valor
     : [valor].flat().map((t) => (typeof t === "string" ? t : `\u0001${recursos.push(t) - 1}\u0001`)).join("")));
-  return sinMarcas(`{\n"times": ${lista(claves.map((c) => c.tiempo))},\n"transitions": ${lista(claves.map((c) => c.transicion))},\n`
+  const tiempos = `"times": ${lista(claves.map((c) => c.tiempo))}`;
+  if (tipo === "audio") return sinMarcas(`{\n"clips": [${valores.join(", ")}],\n${tiempos}\n}`, recursos);
+  const transiciones = `"transitions": ${lista(claves.map((c) => c.transicion))}`;
+  if (tipo === "method") return sinMarcas(`{\n${tiempos},\n${transiciones},\n"values": [${valores.join(", ")}]\n}`, recursos);
+  return sinMarcas(`{\n${tiempos},\n${transiciones},\n`
     + `"update": ${modo},\n"values": [${valores.join(", ")}]\n}`, recursos);
 }
 
@@ -188,6 +204,45 @@ export function ponerClave(animacion, ruta, propiedad, tipo, valor, tiempo, inic
   if (actual) actual.valor = valor;
   else pista.claves.push({ tiempo, transicion: pista.claves.length && estiloDe(pista) === "suave" ? ACELERA_Y_FRENA : 1, valor });
   pista.claves.sort((a, b) => a.tiempo - b.tiempo);
+}
+
+// ---------- Funciones y sonidos ----------
+
+/** Lo que hay en una clave de una pista de funciones: { metodo, datos: valores ya escritos }. */
+export function leerLlamada(valor) {
+  const { texto, recursos } = conMarcas(valor);
+  const { method, args } = partirDiccionario(texto);
+  return { metodo: leerValor(T.STRING_NAME, method) ?? "", datos: partir(args ?? "[]").map((d) => sinMarcas(d, recursos)) };
+}
+
+export function escribirLlamada({ metodo, datos }) {
+  const { texto, recursos } = conMarcas(datos.flatMap((d, i) => [i ? ", " : "", d].flat()));
+  return sinMarcas(`{\n"args": [${texto}],\n"method": &${comillas(metodo)}\n}`, recursos);
+}
+
+/** Lo que hay en una clave de una pista de sonido: { sonido: recurso o null, inicio, fin }. Los segundos que se quitan de cada lado. */
+export function leerClip(valor) {
+  const { texto, recursos } = conMarcas(valor);
+  const { stream, start_offset: inicio, end_offset: fin } = partirDiccionario(texto);
+  const sonido = sinMarcas(stream ?? "null", recursos);
+  return { sonido: sonido === "null" ? null : sonido, inicio: Number(inicio ?? 0), fin: Number(fin ?? 0) };
+}
+
+export const escribirClip = ({ sonido, inicio, fin }) =>
+  [`{\n"end_offset": ${escribirFloat(fin)},\n"start_offset": ${escribirFloat(inicio)},\n"stream": `, sonido ?? "null", "\n}"];
+
+/** Pone una clave en la pista de funciones o de sonido de un nodo, y devuelve el número de la pista. Si ahí ya hay otra clave, va en una
+ *  pista más: así pueden pasar dos cosas a la vez. */
+export function ponerSuceso({ pistas }, tipo, ruta, valor, tiempo) {
+  let pista = pistas.find((p) => p.tipo === tipo && p.ruta === ruta && !claveEn(p, tiempo));
+  if (!pista) {
+    pista = { tipo, ruta, interpolacion: LINEAL, modo: CONTINUO, claves: [],
+      campos: { type: `"${tipo}"`, imported: "false", enabled: "true", path: "", interp: "", loop_wrap: "true", keys: "", ...(tipo === "audio" && { use_blend: "true" }) } };
+    pistas.push(pista);
+  }
+  pista.claves.push({ tiempo, transicion: 1, valor });
+  pista.claves.sort((a, b) => a.tiempo - b.tiempo);
+  return pistas.indexOf(pista);
 }
 
 /** Cambia una clave de sitio. Si ya había otra, la sustituye. */

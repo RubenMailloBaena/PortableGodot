@@ -661,6 +661,13 @@ audio { width: 100%; }
 .carril small { display: block; padding: 11px var(--borde); color: var(--tenue); }
 .carril i { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px; transform: rotate(45deg); border-radius: 2px; background: var(--texto); }
 .carril i.elegida { background: var(--acento); box-shadow: 0 0 0 3px #70bafa66; }
+.carril i.mala { background: var(--error); }
+.carril b { position: absolute; top: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; pointer-events: none; }
+.carril b.mala { color: var(--error); }
+.nuevos { display: flex; gap: 6px; padding: 6px; border-top: 1px solid var(--linea); }
+.nuevos button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; font-size: 14px; background: var(--linea); }
+.escrito { display: flex; flex-direction: column; gap: 4px; }
+.escrito small.error { color: var(--error); }
 .pistas { height: 123px; overflow: auto; }
 .pistas p { margin: 0; padding: 10px 12px; font-size: 14px; color: var(--tenue); }
 .cursor {

@@ -732,6 +732,23 @@ Con la animación abierta, en [Inspector] sale una llave [Key|] junto a cada pro
 ### Cambiar una clave
 - Arrástrala para cambiarla de momento.
 - Tócala dos veces para ver su valor, copiarla o borrarla.
+### Llamar a una función
+Para que pase algo en un momento justo: hacer daño, disparar, borrar un nodo.
+1. Toca la regla en ese momento. Al final de la lista de pistas, toca [MemberMethod|Función].
+2. Elige el nodo y escribe el nombre de la función. Si no existe, se crea en su script.
+3. Si pide datos, rellénalos. A los que no tienen tipo se les escribe el valor: `3`, `"hola"`, `Vector2(1, 2)`.
+```Node2D
+func golpe(fuerza: int):
+    for cuerpo in $Espada.get_overlapping_bodies():
+        cuerpo.herir(fuerza)
+```
+También valen las de Godot, como `queue_free` o `play`: escribe parte del nombre para buscarlas.
+> Una clave en rojo es que esa función ya no existe o pide otros datos. Tócala dos veces para arreglarla.
+### Hacer sonar algo
+1. Elige el momento y toca [AudioStreamPlayer|Sonido].
+2. Elige el sonido. Suena por un `AudioStreamPlayer`: si no hay ninguno, la app lo añade.
+En [Vista] no suena nada ni se llama a ninguna función: solo pasa al jugar.
+> En la web, el sonido de una animación va entero y a su volumen normal, aunque la pares. Si necesitas bajarlo o recortarlo, pon **Playback Type** en `Stream`, en su `AudioStreamPlayer`. A cambio, puede llegar un poco tarde o crujir.
 ### Ajustes
 En [GuiTabMenuHl|] están la duración, la repetición y «Arranca sola».
 ### Desde el código

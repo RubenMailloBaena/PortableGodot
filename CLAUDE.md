@@ -43,7 +43,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 14. Aspecto de la interfaz. Estilos (`StyleBox`), fuentes y `LabelSettings` en cada nodo, también desde Vista: hecho. Temas (`Theme`), de un nodo o de todo el proyecto: hecho.
 15. Abrir un `.glb` por dentro, para colgar algo de un hueso o cambiar sus nodos: hecho. Fuera: abrir por dentro una copia de otra escena.
 16. Tres entregas aprobadas. Editar escenas más rápido (varios nodos a la vez en Escena y en Vista, copiar y pegar entre escenas, guardar un nodo como escena,
-    cambiar de padre sin moverse de sitio): hecho. Faltan: pistas de `AnimationPlayer` que llamen a funciones y que suenen; y buses de audio con efectos, partidas
+    cambiar de padre sin moverse de sitio): hecho. Pistas de `AnimationPlayer` que llaman a funciones y que suenan: hecho. Faltan: buses de audio con efectos, partidas
     guardadas y archivos `.json`. Fuera: girar o escalar varios a la vez.
 
 ## Cómo funciona
@@ -185,7 +185,10 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   (`conRutas`), como el editor. `js/animador.js` es la animación abierta y su momento, que comparten la línea de tiempo
   (`js/vista_animacion.js`) y las llaves del Inspector. Con una abierta, un arrastre en Vista pone claves y no
   toca la escena; el visor recuerda la postura normal (`reposo`) para devolverla al cerrar. Las pistas de
-  Bézier, sonido y llamadas a funciones se conservan, pero no se editan.
+  Bézier y las que ponen en marcha otras animaciones se conservan, pero no se editan.
+- Funciones y sonidos en una animación: `js/vista_sucesos.js` (elegirlos y sus hojas) y `js/llamadas.js` (qué pide cada función y si una llamada encaja). Son pistas
+  `method` y `audio`: la ruta es solo la del nodo, y el valor de una clave se lee con `leerLlamada` y `leerClip` (`js/animaciones.js`). Dos en el mismo momento van en dos
+  pistas. El visor no llama ni suena: solo avanza con `update_only`. En la web, por defecto (Sample), Godot ignora en estas pistas el volumen, los recortes y el parar.
 - Pestaña Vista: `js/vista.js` abre un segundo motor en un iframe, que dibuja la escena sin scripts ni
   física, y atiende los gestos. Lo propio de cada vista está en `js/vista_2d.js` y `js/vista_3d.js`, con
   `datos/visor_2d.gd` y `datos/visor_3d.gd`, que heredan de `datos/visor.gd`. El visor calcula y aplica cada

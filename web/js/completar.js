@@ -83,6 +83,9 @@ function delMotor(clase, propia) {
   return lista;
 }
 
+/** Las funciones de Godot que tiene una clase: [{ nombre, datos: "de: int, a: int = 1" }], o null si aún no se han cargado (`cargarDatos`). */
+export const funcionesDeGodot = (clase) => G && delMotor(clase).filter((m) => m.clase === "funcion" && !m.nombre.startsWith("_"));
+
 const VARIABLE = new RegExp(`^(?:@\\w+(?:\\([^)]*\\))?\\s+)*(static\\s+)?(var|const)\\s+(${NOMBRE})\\s*(.*)$`, "u");
 const CABECERA = new RegExp(`^(?:@\\w+(?:\\([^)]*\\))?\\s+)*(static\\s+)?func\\s+(${NOMBRE})\\s*\\((.*)\\)\\s*(?:->\\s*([\\w.\\[\\], ]+?))?\\s*:`, "u");
 

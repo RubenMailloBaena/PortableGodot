@@ -20,6 +20,7 @@ import { escribirTscn } from "./tscn.js";
 import { escribirValor, leerValor, T, tipoDeTexto } from "./valores.js";
 import { borrarVarios, duplicarVarios, sueltos } from "./varios.js";
 import { crearLineaDeTiempo } from "./vista_animacion.js";
+import { crearSucesos } from "./vista_sucesos.js";
 import { crearPintor } from "./vista_casillas.js";
 import { crearTrazador } from "./vista_puntos.js";
 import { delProyecto, propiosDe, propsDe as leerTema, temasQueLlegan, tipoEn } from "./temas.js";
@@ -54,8 +55,9 @@ const DE_FORMA = ["size", "radius", "height", "length", "distance", "a", "b"].ma
  * @param {ReturnType<import("./vista_archivos.js").crearVistaArchivos>} recursos
  * @param {(contenedor: HTMLElement) => { pintar(): void, ver(que: string): void }} crearInspector
  * @param {ReturnType<import("./vista_temas.js").crearVistaTemas>} temas
+ * @param {{ abrir(ruta: string, funcion: string): void, escribir(ruta: string, texto: string): void }} guiones
  */
-export function crearVista(contenedor, doc, archivos, animador, recursos, crearInspector, temas) {
+export function crearVista(contenedor, doc, archivos, animador, recursos, crearInspector, temas, guiones) {
   let motor = null; // El iframe, mientras la pestaña está a la vista.
   let lista = false; // Ya se le pueden pedir cosas al visor.
   let cargada = null; // Lo que está dibujando: la escena y las que lleva dentro.
@@ -126,7 +128,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
       elemento("p", { textContent: `Al mover y al colocar, todo va de este paso en este paso. Además, los giros van de 15° en 15° y la escala, de 0,1 en 0,1.` }),
       elemento("div", { className: "lista" }, ...[0, ...PASOS[cual]].map(opcion))]);
   }
-  const linea = crearLineaDeTiempo(doc, animador, { dibujar: animar, ponerClave });
+  const linea = crearLineaDeTiempo(doc, animador, { dibujar: animar, ponerClave }, crearSucesos(doc, archivos, animador, recursos, guiones));
   marcas.push(boton("Animar", "Animation", () => Boolean(animador.jugador), () => (animador.jugador ? animador.cerrar() : linea.abrir())));
   const marcarBarra = () => { for (const marcar of marcas) marcar(); };
 
@@ -210,6 +212,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
   let turno = 0; // Para no abrir si se ha cambiado de pestaña mientras se descargaba.
 
   async function abrir() {
+    linea.repasar();
     if (motor) return;
     const mio = ++turno;
     const cual = vistaDe();

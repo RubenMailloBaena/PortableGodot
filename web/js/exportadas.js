@@ -31,7 +31,7 @@ const COMPACTAS = { PackedStringArray: ["String"], PackedInt32Array: ["int", 1],
 
 const NOMBRE = "[\\p{L}_][\\p{L}\\p{N}_]*";
 /** Un script sin comentarios y con todos los textos entre comillas dobles. */
-const sinNotas = (codigo) => codigo.replace(/("(?:[^"\\\n]|\\.)*")|'((?:[^'\\\n]|\\.)*)'|#.*$/gm, (_, dobles, simples) =>
+export const sinNotas = (codigo) => codigo.replace(/("(?:[^"\\\n]|\\.)*")|'((?:[^'\\\n]|\\.)*)'|#.*$/gm, (_, dobles, simples) =>
   dobles ?? (simples === undefined ? "" : `"${simples.replace(/\\'/g, "'").replace(/(?<!\\)"/g, '\\"')}"`));
 
 // ---------- Tipos del proyecto ----------
@@ -171,6 +171,12 @@ function tipoDeValor(archivos, ruta, texto) {
   const corte = texto.lastIndexOf(".");
   const valores = corte > 0 && enumDe(archivos, ruta, texto.slice(0, corte));
   return valores ? enumerado(valores) : null;
+}
+
+/** Lo que pide una función, escrito como en ella ("fuerza: int = 3"), descrito igual que una variable. `opcional`: tiene ya un valor. */
+export function describirDato(archivos, ruta, texto) {
+  const [, nombre, tipo = "", valor = ""] = texto.match(new RegExp(`^(${NOMBRE})\\s*(?::\\s*([^=]*?))?\\s*(?:=\\s*(.*))?$`, "su")) ?? [];
+  return nombre ? { ...describir(archivos, ruta, { nombre, tipo, valor }), opcional: Boolean(valor) } : null;
 }
 
 // ---------- Anotaciones ----------

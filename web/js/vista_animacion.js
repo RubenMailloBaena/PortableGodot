@@ -1,6 +1,6 @@
 // La línea de tiempo de la pestaña Vista: elegir una animación, recorrerla, verla en marcha y cambiar sus claves.
 import {
-  animacionesDe, animacionNueva, claveEn, destinoDe, ESTILOS, estiloDe, guardarAnimaciones, moverClave, ponerEstilo, propiedadDe,
+  animacionesDe, animacionNueva, claveEn, destinoDe, esSuceso, ESTILOS, estiloDe, guardarAnimaciones, moverClave, ponerEstilo, ponerSuceso, propiedadDe,
   seInterpola,
 } from "./animaciones.js";
 import { enSegundos } from "./animador.js";
@@ -15,6 +15,7 @@ const BORDE = 12; // Puntos a cada lado de una pista, para que quepan enteras la
 const CERCA = 18; // Lo que puede fallar el dedo al tocar una clave.
 const UMBRAL = 6; // Lo que tiene que moverse para que no sea un toque.
 const REPETICIONES = "No se repite:0,En bucle:1,Ida y vuelta:2";
+const DE_SUCESOS = { method: "Funciones", audio: "Sonidos" };
 const NUEVA = "\n"; // Valor de "Nueva animación…" en el selector: ninguna puede llamarse así.
 
 /**
@@ -22,8 +23,9 @@ const NUEVA = "\n"; // Valor de "Nueva animación…" en el selector: ninguna pu
  * @param {ReturnType<import("./animador.js").crearAnimador>} animador
  * @param {{ dibujar: () => void, ponerClave: () => void }} vista dibujar() pone la escena en el momento
  *    actual; ponerClave() guarda ahí cómo está el nodo elegido
+ * @param {ReturnType<import("./vista_sucesos.js").crearSucesos>} sucesos las funciones y los sonidos
  */
-export function crearLineaDeTiempo(doc, animador, vista) {
+export function crearLineaDeTiempo(doc, animador, vista, sucesos) {
   let animacion = null; // La abierta, leída.
   let elegida = null; // { pista: número, tiempo } de la clave tocada.
   let reloj = 0; // El de la reproducción, o 0 si está parada.
@@ -126,11 +128,30 @@ export function crearLineaDeTiempo(doc, animador, vista) {
     selector.value = animador.nombre;
     pintarRegla();
     const filas = animacion.pistas.map(filaDe);
-    pistas.replaceChildren(...(filas.length ? filas : [elemento("p", {
-      textContent: "Toca la regla para elegir un momento y mueve un nodo: se guardará ahí una clave.",
-    })]));
+    if (!filas.length) filas.push(elemento("p", { textContent: "Toca la regla para elegir un momento y mueve un nodo: se guardará ahí una clave." }));
+    const nuevo = (icono_, texto, poner) => {
+      const b = elemento("button", { onclick: () => { parar(); poner(alPoner); } }, icono(icono_), texto);
+      b.setAttribute("aria-label", `Añadir ${texto.toLowerCase()} en este momento`);
+      return b;
+    };
+    pistas.replaceChildren(...filas, elemento("div", { className: "nuevos" },
+      nuevo("MemberMethod", "Función", sucesos.nuevaFuncion), nuevo("AudioStreamPlayer", "Sonido", sucesos.nuevoSonido)));
+    // Para saber si falta una función hay que conocer las de Godot.
+    if (!sucesos.listo() && animacion.pistas.some((p) => p.tipo === "method")) sucesos.cargarDatos().then(repasar);
     elegir(elegida);
     marcarMomento();
+  }
+
+  /** Al volver a la pestaña: los scripts pueden haber cambiado. */
+  function repasar() {
+    if (animador.jugador && !reloj && !gesto) pintar();
+  }
+
+  /** Enseña la función o el sonido que se acaba de añadir. */
+  function alPoner(pista, conHoja) {
+    elegir({ pista, tiempo: animador.tiempo });
+    pistas.children[pista]?.scrollIntoView({ block: "nearest" });
+    if (conHoja) verClave();
   }
 
   function pintarRegla() {
@@ -155,18 +176,34 @@ export function crearLineaDeTiempo(doc, animador, vista) {
     const nodo = pista.ruta.split(":")[0];
     const nombre = elemento("button", { onclick: () => { parar(); verPista(i); } },
       destino && !destino.resto ? destino.nodo.nombre : nodo,
-      elemento("small", { textContent: destino || /^[/%]/.test(nodo) ? abreviar(propiedadDe(pista)) || pista.tipo : "No se encuentra" }));
+      elemento("small", { textContent: destino || /^[/%]/.test(nodo) ? abreviar(propiedadDe(pista)) || DE_SUCESOS[pista.tipo] || pista.tipo : "No se encuentra" }));
     const carril = elemento("div", { className: "carril" });
     carril.dataset.pista = i;
-    for (const { tiempo } of pista.claves ?? []) {
+    for (const [n, { tiempo, valor }] of (pista.claves ?? []).entries()) {
       const clave = elemento("i");
       clave.style.left = enCarril(tiempo);
       clave.dataset.tiempo = tiempo;
       carril.append(clave);
+      if (!esSuceso(pista)) continue;
+      // Su nombre, en el hueco que hay hasta la siguiente. Si está sola y al final, delante.
+      const rotulo = elemento("b", { textContent: sucesos.nombreDe(pista, valor) });
+      const delante = pista.claves.length === 1 && tiempo > total() * 0.6;
+      const siguiente = pista.claves[n + 1]?.tiempo;
+      rotulo.style.left = delante ? "4px" : `calc(${enCarril(tiempo)} + 11px)`;
+      rotulo.style.right = delante ? `calc(100% - ${enCarril(tiempo)} + 11px)` : siguiente === undefined ? "2px" : `calc(100% - ${enCarril(siguiente)} + 9px)`;
+      rotulo.style.textAlign = delante ? "right" : "";
+      if (sucesos.problemaDe(pista, valor)) clave.className = rotulo.className = "mala";
+      carril.append(rotulo);
     }
     if (!pista.claves) carril.append(elemento("small", { textContent: "No se edita aquí" }));
     return elemento("div", { className: destino || /^[/%]/.test(nodo) ? "pista" : "pista rota" }, nombre, carril);
   }
+
+  /** El nodo de una pista, para un título. */
+  const nombreDe = (pista) => {
+    const destino = destinoDe(doc.raiz, animador.jugador, pista.ruta);
+    return destino && !destino.resto ? destino.nodo.nombre : pista.ruta;
+  };
 
   function elegir(cual) {
     elegida = cual;
@@ -208,6 +245,7 @@ export function crearLineaDeTiempo(doc, animador, vista) {
     if (!gesto.clave) return irA(tiempoEn(e.clientX));
     gesto.movida ||= Math.abs(e.clientX - gesto.desde) > UMBRAL;
     if (!gesto.movida) return;
+    if (gesto.clave.nextSibling?.nodeName === "B") gesto.clave.nextSibling.hidden = true;
     gesto.tiempo = tiempoEn(e.clientX);
     gesto.clave.style.left = enCarril(gesto.tiempo);
     momento.textContent = enSegundos(gesto.tiempo);
@@ -268,9 +306,13 @@ export function crearLineaDeTiempo(doc, animador, vista) {
       const nuevo = Number(texto);
       cambiar((p, c) => { moverClave(p, c, nuevo); elegida = { pista: i, tiempo: nuevo }; animador.tiempo = nuevo; });
     }), "Segundos", escribirValor(T.FLOAT, tiempo))];
-    const p = campoDe(pista, clave.valor);
+    const suceso = esSuceso(pista);
+    const p = !suceso && campoDe(pista, clave.valor);
     const campo = p && crearCampo(p, (texto) => cambiar((_, c) => { c.valor = texto; }));
-    if (campo) filas.push(conEtiqueta(campo, "Valor", clave.valor));
+    if (suceso) {
+      filas.push(...sucesos.filasDe(pista, clave.valor, { cambiar: (valor) => cambiar((_, c) => { c.valor = valor; }),
+        cerrar: () => cerrar(), rehacer: () => { cerrar(); verClave(); } }));
+    } else if (campo) filas.push(conEtiqueta(campo, "Valor", clave.valor));
     else filas.push(elemento("p", { textContent: "Este valor no se edita aquí." }));
     const contenido = elemento("div", { className: "desplazable" }, ...filas, elemento("div", { className: "lista" },
       fila("Duplicate", "Copiarla en otro momento", async () => {
@@ -282,13 +324,17 @@ export function crearLineaDeTiempo(doc, animador, vista) {
         elegida = { pista: i, tiempo: segundo };
         animador.tiempo = segundo;
         animador.editar(({ pistas: todas }) => {
+          if (suceso) { // Si ahí ya hay otra, en otra pista: pasan las dos.
+            elegida.pista = ponerSuceso({ pistas: todas }, pista.tipo, pista.ruta, origen.valor, segundo);
+            return;
+          }
           const copia = { ...origen };
           todas[i].claves.push(copia);
           moverClave(todas[i], copia, segundo);
         });
       }),
       fila("Remove", "Borrar", () => { cerrar(); borrarClave(); })));
-    const cerrar = abrirHoja(`${pista.ruta.split(":")[0]}, ${propiedadDe(pista)}`, [contenido]);
+    const cerrar = abrirHoja(suceso ? `${nombreDe(pista)}, ${pista.tipo === "method" ? "función" : "sonido"}` : `${pista.ruta.split(":")[0]}, ${propiedadDe(pista)}`, [contenido]);
     soltarAlTocar(contenido.closest("dialog"));
   }
 
@@ -298,6 +344,9 @@ export function crearLineaDeTiempo(doc, animador, vista) {
     const contenido = [];
     if (!pista.claves) {
       contenido.push(elemento("p", { textContent: "Esta clase de pista se conserva, pero solo se edita en el PC." }));
+    } else if (esSuceso(pista)) {
+      contenido.push(elemento("p", { textContent: pista.tipo === "method" ? "Llama a funciones de este nodo. En Vista no se ejecutan: solo al jugar."
+        : "Hace sonar este nodo. En Vista no se oye: solo al jugar." }));
     } else {
       const intermedios = pista.claves.every((c) => seInterpola(tipoDeTexto(c.valor)) || c.valor.startsWith?.("Quaternion"));
       contenido.push(elemento("p", { textContent: intermedios ? "Cómo pasa de una clave a la siguiente:"
@@ -319,7 +368,7 @@ export function crearLineaDeTiempo(doc, animador, vista) {
       elegida = null;
       animador.editar(({ pistas: todas }) => todas.splice(i, 1));
     })));
-    const cerrar = abrirHoja(pista.ruta, contenido);
+    const cerrar = abrirHoja(esSuceso(pista) ? nombreDe(pista) : pista.ruta, contenido);
   }
 
   // ---------- Animaciones ----------
@@ -417,5 +466,5 @@ export function crearLineaDeTiempo(doc, animador, vista) {
     pistas.children[i]?.scrollIntoView({ block: "nearest" });
   }
 
-  return { panel, abrir, parar, mostrar };
+  return { panel, abrir, parar, mostrar, repasar };
 }

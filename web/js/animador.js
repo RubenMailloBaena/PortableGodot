@@ -1,7 +1,7 @@
 // La animación abierta: cuál es y en qué momento está. La comparten la pestaña Vista, que la dibuja y tiene la
 // línea de tiempo (js/vista_animacion.js), y el Inspector, que pone claves de cualquier propiedad.
 import {
-  animacionesDe, baseDe, claveAntes, claveEn, escribirAnimacion, leerAnimacion, pistaDe, ponerClave, rutaEntre,
+  animacionesDe, baseDe, claveAntes, claveEn, escribirAnimacion, leerAnimacion, pistaDe, ponerClave, ponerSuceso, rutaEntre,
 } from "./animaciones.js";
 import { buscarRuta, contiene, rutaDe } from "./escena.js";
 
@@ -67,6 +67,13 @@ export function crearAnimador(doc) {
       this.editar((animacion) => {
         for (const { propiedad, tipo, valor, inicial } of claves) ponerClave(animacion, ruta, propiedad, tipo, valor, abierta.tiempo, inicial);
       });
+    },
+    /** Una función o un sonido, en este momento. Devuelve el número de su pista. */
+    ponerSuceso(tipo, nodo, valor) {
+      const ruta = rutaHasta(nodo);
+      let pista;
+      if (ruta) this.editar((animacion) => { pista = ponerSuceso(animacion, tipo, ruta, valor, abierta.tiempo); });
+      return pista;
     },
     /** Lo que hay de una propiedad en este momento: { exacta: ¿hay una clave?, valor de la última que ha pasado }. */
     mirar(nodo, propiedad) {

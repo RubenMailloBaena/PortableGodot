@@ -1,6 +1,6 @@
 // Cambiar el nombre de una función, una variable, una señal, una clase… en todo el proyecto: en los scripts y en lo que guardan de ella
 // las escenas y los recursos (conexiones, valores y animaciones). Qué es cada nombre lo dice js/completar.js. No sabe nada de la interfaz.
-import { cambiarPistas } from "./animaciones.js";
+import { cambiarPistas, escribirLlamada, leerLlamada } from "./animaciones.js";
 import { abrirEscena, escenasDe, guionesDe, recursosDe } from "./archivos.js";
 import { crearAyudante, existeEnGodot } from "./completar.js";
 import { crearAyudanteDeShader } from "./completar_shader.js";
@@ -110,10 +110,9 @@ export function usosEnDatos(archivos, simbolo, nuevo) {
     cuenta.animaciones = cambiarPistas(raiz, (pista, nodo) => {
       const partes = pista.ruta.split(":");
       if (clase === "funcion" && pista.tipo === "method" && loTiene(guionDe(nodo))) {
-        const cambiar = (t) => (typeof t === "string" ? t.replaceAll(`"method": &"${nombre}"`, () => `"method": &"${nuevo}"`) : t);
-        const antes = pista.campos.keys;
-        pista.campos.keys = Array.isArray(antes) ? antes.map(cambiar) : cambiar(antes);
-        return String(pista.campos.keys) !== String(antes);
+        const suyas = pista.claves.filter((c) => leerLlamada(c.valor).metodo === nombre);
+        for (const c of suyas) c.valor = escribirLlamada({ ...leerLlamada(c.valor), metodo: nuevo });
+        return suyas.length > 0;
       }
       const n = conValor && partes[1] === nombre && loTiene(guionDe(nodo)) ? 1
         : clase === "uniform" && partes.at(-1) === parametro(nombre) && nodo.props[partes[1]]?.props?.shader?.ruta === ruta ? partes.length - 1 : 0;
