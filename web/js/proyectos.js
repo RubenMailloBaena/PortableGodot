@@ -3,6 +3,7 @@
 import * as almacen from "./almacen.js";
 import { abrirEscena, principalDe } from "./archivos.js";
 import { prepararArboles } from "./modelos.js";
+import { olvidarPartida } from "./partidas.js";
 import { actualizarProyecto, archivosIniciales, conNombre, nombreDe } from "./proyecto.js";
 
 const PROJECT = "project.godot";
@@ -119,6 +120,7 @@ export function crearProyectos(archivos, indice, app) {
       const nuevo = { ...indice, lista: indice.lista.filter((p) => p.id !== id) };
       await almacen.borrarProyecto(id, nuevo);
       poner(nuevo);
+      await olvidarPartida(id).catch(() => {}); // Si no se pudiera, solo ocuparía sitio.
     },
   };
 }

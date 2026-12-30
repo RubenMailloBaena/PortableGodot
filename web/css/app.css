@@ -78,9 +78,9 @@ main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; 
 #proyecto { flex: none; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; text-align: left; background: none; box-shadow: inset 0 0 0 1px var(--linea); }
 #proyecto span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #proyecto small { color: var(--tenue); font-weight: 400; }
-.proyectos .fila { gap: 0; }
-.proyectos .fila > :first-child { flex: 1; min-width: 0; }
-.proyectos .fila > .cuadrado { flex: 0 0 52px; width: 52px; padding: 0; justify-content: center; }
+.proyectos .fila, .efectos .fila { gap: 0; }
+.proyectos .fila > :first-child, .efectos .fila > :first-child { flex: 1; min-width: 0; }
+.proyectos .fila > .cuadrado, .efectos .fila > .cuadrado { flex: 0 0 52px; width: 52px; padding: 0; justify-content: center; }
 .fila select { flex: 1; min-width: 0; }
 #arbol { flex: 1; min-height: 0; overflow: auto; border-radius: 10px; background: var(--hueco); padding: 6px 0; }
 .nodo { display: flex; align-items: center; }
@@ -577,7 +577,9 @@ dialog p.error { color: var(--error); }
 .archivo > svg { flex: none; }
 label.propiedad small { display: block; }
 .configuracion h3 { margin: 6px 0 0; font-size: 14px; color: var(--tenue); }
+.configuracion code { overflow-wrap: anywhere; }
 .configuracion .modos { flex: none; }
+.guardado { margin: 0; min-height: 0; overflow: auto; padding: 10px; border-radius: 10px; background: var(--hueco); font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 .configuracion .modos button { background: var(--hueco); }
 .configuracion .modos button[aria-pressed=true] { background: var(--elegido); }
 .nombres { gap: 6px; }

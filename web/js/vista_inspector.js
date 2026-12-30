@@ -6,6 +6,7 @@ import { ponerCasillas } from "./casillas.js";
 import { crearCampo, unidadDe } from "./campos.js";
 import { hereda, icono } from "./clases.js";
 import { nombresDeCapas } from "./configuracion.js";
+import { nombresDeBuses, PRINCIPAL } from "./buses.js";
 import * as control from "./control.js";
 import * as espacio from "./espacio.js";
 import * as estilos from "./estilos.js";
@@ -123,6 +124,10 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
     const original = p;
     if (p.pista === PISTA.ACCION) { // Se elige de la lista, aunque la que tenga ya no exista.
       const nombres = new Set(["", ...accionesDe(archivos), ...DE_GODOT, leerValor(p.tipo, acceso.leer()) ?? ""]);
+      p = { ...p, pista: PISTA.OPCIONES, texto: [...nombres].join(",") };
+    }
+    if (p.pista === PISTA.BUS) { // El que ya no existe suena por el principal.
+      const nombres = new Set([...(p.nombre === "sidechain" ? [""] : []), ...nombresDeBuses(archivos), leerValor(p.tipo, acceso.leer()) ?? PRINCIPAL]);
       p = { ...p, pista: PISTA.OPCIONES, texto: [...nombres].join(",") };
     }
     if (PISTA.CAPAS.includes(p.pista)) p = { ...p, nombres: nombresDeCapas(archivos, p.pista) };

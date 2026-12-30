@@ -1,6 +1,7 @@
 // Lo que hay sobre el editor de la pestaña Script: las pestañas de los últimos archivos, el botón de volver y la lista de funciones.
 import { botonIcono, abrirHoja, elemento, fila } from "./hojas.js";
 import { icono } from "./clases.js";
+import { esJson } from "./json.js";
 import { esShader } from "./shader.js";
 
 const MAXIMO = 6; // Pestañas.
@@ -31,7 +32,7 @@ export function crearPestanas(barra, { archivos, leer, guardar, abrir, volver, a
     barra.hidden = bVolver.hidden && lista.hidden;
     const { scrollLeft } = lista;
     lista.replaceChildren(...rutas.map((ruta) => {
-      const b = elemento("button", { onclick: () => abrir(ruta) }, ...(esShader(ruta) ? [icono("Shader")] : []), nombreDe(ruta, rutas).replace(/\.gdshader$/, ""));
+      const b = elemento("button", { onclick: () => abrir(ruta) }, ...(esShader(ruta) ? [icono("Shader")] : esJson(ruta) ? [icono("FileList")] : []), nombreDe(ruta, rutas).replace(/\.(gdshader|json)$/, ""));
       if (ruta === actual) b.setAttribute("aria-current", "true");
       return b;
     }));

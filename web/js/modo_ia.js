@@ -2,6 +2,7 @@
 // No se puede enviar sola: Google no ofrece ninguna forma de hacerlo desde una web sin clave.
 import { escenasDe, guionesDe } from "./archivos.js";
 import { abrirHoja, elemento } from "./hojas.js";
+import { esJson, jsonDe } from "./json.js";
 import { esShader, shadersDe } from "./shader.js";
 
 const PAGINA = "https://www.google.com/ai";
@@ -23,14 +24,14 @@ async function copiar(texto, hoja) {
 
 /** @param {{ archivos: Object<string, string|Uint8Array>, guion: string|null, escena: string, errores: string[] }} proyecto */
 export function abrirModoIA({ archivos, guion, escena, errores }) {
-  const otros = [...guionesDe(archivos), ...shadersDe(archivos), ...escenasDe(archivos)].filter((r) => r !== guion && r !== escena);
+  const otros = [...guionesDe(archivos), ...shadersDe(archivos), ...jsonDe(archivos), ...escenasDe(archivos)].filter((r) => r !== guion && r !== escena);
   // Sin los puntos de las colisiones ni las casillas de un nivel: son miles de números y no le dicen nada.
   const bloque = (titulo, texto, lenguaje = "") => `${titulo}:\n\`\`\`${lenguaje}\n${texto.trimEnd().replace(/(Packed(?:Vector3|Byte)Array)\([^)]{500,}\)/g, "$1(…)")}\n\`\`\``;
   const archivo = (ruta) => (ruta.endsWith(".gd") ? bloque(`Script ${ruta}`, archivos[ruta], "gdscript")
-    : esShader(ruta) ? bloque(`Shader ${ruta}`, archivos[ruta], "glsl") : bloque(`Escena ${ruta}`, archivos[ruta]));
+    : esShader(ruta) ? bloque(`Shader ${ruta}`, archivos[ruta], "glsl") : esJson(ruta) ? bloque(`Datos ${ruta}`, archivos[ruta], "json") : bloque(`Escena ${ruta}`, archivos[ruta]));
   // Lo que se puede enseñar: [clave, etiqueta, texto]
   const partes = [
-    guion && ["guion", `${esShader(guion) ? "Shader" : "Script"} ${guion}`, archivo(guion)],
+    guion && ["guion", `${esShader(guion) ? "Shader" : esJson(guion) ? "Datos" : "Script"} ${guion}`, archivo(guion)],
     ["escena", `Escena ${escena}`, archivo(escena)],
     errores.length && ["errores", `Errores (${errores.length})`, bloque("Errores", errores.join("\n"))],
     otros.length && ["resto", `Los demás scripts y escenas (${otros.length})`, otros.map(archivo).join("\n\n")],

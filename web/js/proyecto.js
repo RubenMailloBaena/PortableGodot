@@ -1,6 +1,7 @@
 // El proyecto: un conjunto de archivos de Godot de verdad, ruta → texto (o bytes, las imágenes y los sonidos).
 // Se guarda así en IndexedDB y así se empaqueta en cada Play.
 import { conAutoload } from "./autoload.js";
+import { conCarpeta } from "./partidas.js";
 import { crearPck } from "./pck.js";
 import { esBinario, importar } from "./recursos.js";
 import { esAjusteDeSonido } from "./sonidos.js";
@@ -121,18 +122,19 @@ export function cacheDeClases(archivos) {
 }
 
 /** Lo que se añade a un juego para poder pausarlo y ajustarlo. Es un Autoload, y el último, para que los demás sigan en su sitio. */
-const conAjustes = (proyecto, guion) => ({
+const conAjustes = (proyecto, guion) => (!guion ? { "project.godot": proyecto } : {
   "project.godot": conAutoload(proyecto, "_PhoneGodot", ".phonegodot/ajustes.gd"),
   ".phonegodot/ajustes.gd": guion,
 });
 
 /** @param {(texto: string) => void} alFallar avisos sobre imágenes y sonidos que no se pueden leer
- *  @param {string} [ajustes] datos/ajustes.gd, si va a poder ajustarse */
-export const empaquetar = async (archivos, alFallar, ajustes) => crearPck({
+ *  @param {string} [ajustes] datos/ajustes.gd, si va a poder ajustarse
+ *  @param {string} [id] el del proyecto, para que tenga su propia partida guardada */
+export const empaquetar = async (archivos, alFallar, ajustes, id) => crearPck({
   ".godot/global_script_class_cache.cfg": cacheDeClases(archivos),
   ...Object.fromEntries(Object.entries(archivos).filter(([ruta]) => !esBinario(ruta) && !esAjusteDeSonido(ruta))),
   ...await importar(archivos, alFallar),
-  ...(ajustes && conAjustes(archivos["project.godot"], ajustes)),
+  ...conAjustes(id === undefined ? archivos["project.godot"] : conCarpeta(archivos["project.godot"], id), ajustes),
 });
 
 /** El visor de la pestaña Vista: un proyecto aparte con sus scripts y los recursos del usuario.

@@ -27,7 +27,7 @@ export const HABITUALES = ["Node2D", "Sprite2D", "AnimatedSprite2D", "CharacterB
   "CanvasLayer", "ColorRect", "Timer", "AudioStreamPlayer", "AnimationPlayer", "Node"];
 
 export function svgDe(nombre) {
-  let c = nombre;
+  let c = nombre.replace(/^AudioEffect.*/, "AudioEffect"); // Todos comparten el suyo.
   while (c && !iconos[c]) c = clases[c]?.[0];
   return iconos[c || "Node"];
 }

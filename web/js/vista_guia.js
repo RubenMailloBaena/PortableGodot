@@ -1,9 +1,10 @@
 // La guía de la app: cómo se usa cada cosa. El texto está en datos/guia.txt, con su propio formato:
-//   # Grupo   ## Icono | Título | Resumen   ### Apartado   1. paso   - punto   > nota   ```Clase … ``` (código; la clase es la del nodo que lo lleva, o "shader")
+//   # Grupo   ## Icono | Título | Resumen   ### Apartado   1. paso   - punto   > nota   ```Clase … ``` (código; la clase es la del nodo que lo lleva, "shader" o "json")
 //   **importante**   `código`   [Icono|Botón] o [Botón]   [[Título de otro tema]]
 import { guardar, leer } from "./almacen.js";
 import { icono } from "./clases.js";
 import { colorear } from "./gdscript.js";
+import { DATOS } from "./json.js";
 import { SHADER } from "./shader.js";
 import { abrirHoja, elemento, fila } from "./hojas.js";
 
@@ -116,7 +117,7 @@ export async function abrirGuia() {
   }
 
   function dibujar({ tipo, lineas, clase }) {
-    if (tipo === "codigo") return elemento("pre", { innerHTML: (clase === "shader" ? SHADER.colorear : colorear)(lineas).join("\n") });
+    if (tipo === "codigo") return elemento("pre", { innerHTML: (clase === "shader" ? SHADER.colorear : clase === "json" ? DATOS.colorear : colorear)(lineas).join("\n") });
     if (tipo === "ol" || tipo === "ul") return elemento(tipo, {}, ...lineas.map((l) => elemento("li", {}, elemento("div", {}, ...adornar(l)))));
     return elemento("p", { className: tipo === "nota" ? "ojo" : "" }, ...adornar(lineas[0]));
   }

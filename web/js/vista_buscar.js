@@ -1,6 +1,7 @@
-// Hoja Buscar: un texto en todos los scripts y shaders del proyecto.
+// Hoja Buscar: un texto en todos los scripts, shaders y .json del proyecto.
 import { guionesDe } from "./archivos.js";
 import { abrirHoja, elemento } from "./hojas.js";
+import { jsonDe } from "./json.js";
 import { shadersDe } from "./shader.js";
 
 const MAXIMO = 200; // Líneas que se enseñan.
@@ -11,7 +12,7 @@ let ultimo = ""; // Lo último que se buscó, para seguir con el resultado sigui
 /** Las líneas que lo contienen, sin distinguir mayúsculas: [{ ruta, linea (desde 0), columna, texto }]. */
 export function buscar(archivos, que) {
   const patron = new RegExp(que.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu");
-  return [...guionesDe(archivos), ...shadersDe(archivos)].flatMap((ruta) => archivos[ruta].split("\n").flatMap((texto, linea) => {
+  return [...guionesDe(archivos), ...shadersDe(archivos), ...jsonDe(archivos)].flatMap((ruta) => archivos[ruta].split("\n").flatMap((texto, linea) => {
     const m = patron.exec(texto);
     return m ? [{ ruta, linea, columna: m.index, largo: m[0].length, texto }] : [];
   }));

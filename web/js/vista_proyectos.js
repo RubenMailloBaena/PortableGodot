@@ -62,7 +62,7 @@ function abrirProyectos(proyectos) {
     const unico = proyectos.lista.length < 2;
     const borrar = accion("Remove", "Borrar", async () => {
       if (await confirmar(`Borrar ${p.nombre}`, [
-        "Se borrarán de este móvil sus escenas, scripts, imágenes, sonidos y modelos. No se puede deshacer.",
+        "Se borrarán de este móvil sus escenas, scripts, imágenes, sonidos, modelos y su partida guardada. No se puede deshacer.",
         "Si tiene una copia en GitHub, la copia se queda allí.",
       ], "Borrar")) hacer(() => proyectos.borrar(p.id));
     }, unico ? "Es el único que hay" : "");

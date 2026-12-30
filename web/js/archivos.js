@@ -183,7 +183,7 @@ export function renombrarArchivo(archivos, ruta, nueva) {
 
 /** Archivos que la app entiende. Los demás se quedan en GitHub. */
 export const esDelProyecto = (ruta) =>
-  ruta === "project.godot" || ((/\.(tscn|gd|tres|gdshader|gdshaderinc)$/.test(ruta) || esBinario(ruta) || esAjusteDeSonido(ruta)) && !ruta.split("/").some((p) => p.startsWith(".")));
+  ruta === "project.godot" || ((/\.(tscn|gd|tres|gdshader|gdshaderinc|json)$/.test(ruta) || esBinario(ruta) || esAjusteDeSonido(ruta)) && !ruta.split("/").some((p) => p.startsWith(".")));
 
 /** ¿Hacen falta los `.gd.uid` para saber qué scripts son sus Autoload? */
 export const nombraPorUid = (proyecto) => leerAutoload(proyecto).some((a) => a.ruta.startsWith("uid:"));

@@ -18,12 +18,16 @@ import { abrirModoIA } from "./modo_ia.js";
 import { describirPaso, informe3D, PASOS, SCRIPT_3D } from "./prueba3d.js";
 import { crearRevisor } from "./revisor.js";
 import { esShader, SHADER, shadersDe } from "./shader.js";
+import { DATOS, esJson, jsonDe, revisarJson } from "./json.js";
+import { traerLoDeAntes } from "./partidas.js";
+import { conLimite } from "./bytes.js";
 import { crearVista } from "./vista.js";
 import { crearAjustes, preguntarAjustes } from "./vista_ajustes.js";
 import { crearZonaDeJuego } from "./vista_mando.js";
 import { abrirGuia } from "./vista_guia.js";
 import { abrirAcciones } from "./vista_acciones.js";
 import { abrirAutoload } from "./vista_autoload.js";
+import { abrirBuses } from "./vista_buses.js";
 import { abrirBuscar } from "./vista_buscar.js";
 import { abrirConfiguracion } from "./vista_configuracion.js";
 import { crearVistaArchivos } from "./vista_archivos.js";
@@ -34,6 +38,8 @@ import { avisarDeNombre, avisosDeBorrado, crearVistaEscena, pedirRuta } from "./
 import { crearVistaFotogramas } from "./vista_fotogramas.js";
 import { abrirFunciones, crearPestanas } from "./vista_guiones.js";
 import { crearVistaInspector } from "./vista_inspector.js";
+import { abrirJson } from "./vista_json.js";
+import { abrirPartida } from "./vista_partidas.js";
 import { crearBotonDeProyecto } from "./vista_proyectos.js";
 import { abrirRenombrar } from "./vista_renombrar.js";
 import { crearVistaRecursos } from "./vista_recursos.js";
@@ -66,6 +72,7 @@ let revisor = null; // Busca errores en el script o el shader abierto.
 let recursos = null; // Las hojas de imágenes y sonidos.
 let propios = null; // Las de los recursos propios.
 let temas = null; // Las de los temas.
+let inspectorSuelto = null; // Crea un Inspector dentro de una hoja, para otra cosa que no es un nodo.
 
 function mostrarVista(pestana) {
   soltarCampo();
@@ -85,9 +92,9 @@ function mostrarVista(pestana) {
  *  está viendo: dos a la vez gastarían el doble de memoria. */
 function abrirMotor() {
   if (vistaActual !== "vista") vista?.cerrar();
-  if (vistaActual !== "script") revisor?.cerrar();
+  if (vistaActual !== "script" || esJson(abierto ?? "")) revisor?.cerrar();
   if (vistaActual === "vista") vista?.abrir();
-  if (vistaActual === "script" && abierto) {
+  if (vistaActual === "script" && abierto && !esJson(abierto)) {
     revisor?.abrir();
     cargarDatos().then(() => { conDatos = true; });
   }
@@ -107,7 +114,7 @@ for (const v of VISTAS) boton(v).addEventListener("click", () => mostrarVista(v)
 
 let proyectos = null; // La lista. Solo uno está abierto.
 let archivos = null; // Ruta → contenido: los archivos .tscn, .gd y .gdshader del proyecto abierto, sus imágenes, sonidos y modelos.
-let abierto = null; // Script o shader que se ve en el editor.
+let abierto = null; // Script, shader o .json que se ve en el editor.
 let doc = null; // La escena abierta.
 let abiertos = {}; // Las pestañas de la pestaña Script: id del proyecto → ruta → cuándo se vio.
 let mandos = {}; // Lo elegido para el mando y los mensajes de Play: id del proyecto → sus opciones.
@@ -179,17 +186,17 @@ const sustituirProyecto = (nuevos) => cambiarArchivos(() => {
   Object.assign(archivos, nuevos);
 }, true);
 
-// ---------- Editor de scripts y shaders ----------
+// ---------- Editor de scripts, shaders y .json ----------
 
-const codigosDe = () => [...guionesDe(archivos), ...shadersDe(archivos)];
+const codigosDe = () => [...guionesDe(archivos), ...shadersDe(archivos), ...jsonDe(archivos)];
 /** El autocompletado y la documentación de lo que hay abierto, o null si sus datos aún no han llegado. */
-const ayudanteDe = (ruta) => (esShader(ruta) ? crearAyudanteDeShader(ruta) : conDatos ? crearAyudante(archivos, ruta) : null);
+const ayudanteDe = (ruta) => (esJson(ruta) ? null : esShader(ruta) ? crearAyudanteDeShader(ruta) : conDatos ? crearAyudante(archivos, ruta) : null);
 
 const editor = crearEditor($("editor"), {
   alCambiar(texto) {
     archivos[abierto] = texto;
     guardarProyecto();
-    revisor.pedir(abierto, PAUSA);
+    revisar(PAUSA);
   },
   clases: () => new Set(guionesDe(archivos).map((r) => archivos[r].match(/^class_name\s+(\w+)/m)?.[1]).filter(Boolean)),
   ayudante: () => ayudanteDe(abierto),
@@ -200,6 +207,15 @@ const editor = crearEditor($("editor"), {
 });
 let conDatos = false; // Los del autocompletado, que se leen al abrir la pestaña.
 const PAUSA = 700; // Milisegundos sin escribir antes de buscar errores.
+
+/** Busca errores en lo que se está viendo. Los de un .json no necesitan el motor. */
+let relojDeDatos = 0;
+function revisar(espera = 0) {
+  clearTimeout(relojDeDatos);
+  if (!esJson(abierto)) return revisor.pedir(abierto, espera);
+  const ruta = abierto;
+  relojDeDatos = setTimeout(() => { if (ruta === abierto && ruta in archivos) editor.marcar(revisarJson(archivos[ruta])); }, espera);
+}
 
 const pestanas = crearPestanas($("pestanas"), {
   archivos: () => archivos,
@@ -262,8 +278,10 @@ function abrirScript(ruta) {
   $("barra-script").hidden = $("editor").hidden = !ruta;
   $("sin-scripts").hidden = Boolean(ruta);
   if (!ruta) return;
-  editor.abrir(ruta, archivos[ruta], esShader(ruta) ? SHADER : GDSCRIPT);
-  revisor.pedir(ruta);
+  $("funciones").hidden = esJson(ruta);
+  editor.abrir(ruta, archivos[ruta], esShader(ruta) ? SHADER : esJson(ruta) ? DATOS : GDSCRIPT);
+  if (vistaActual === "script") abrirMotor(); // Entre un script y un .json, uno necesita el motor y el otro no.
+  revisar();
 }
 
 /** Abre un script por una de sus funciones. No enfoca el editor, para que no salga el teclado. */
@@ -332,8 +350,9 @@ function esRuidoDeCierre(texto) {
   return ruido; // Las líneas "   at: ..." siguen la suerte de su error.
 }
 
-/** @param {Promise<string>} [guion] datos/ajustes.gd, para poder pausarlo y ajustarlo */
-function iniciar(proyecto, alRecibir, guion) {
+/** @param {Promise<string>} [guion] datos/ajustes.gd, para poder pausarlo y ajustarlo
+ *  @param {{ id: string, nombre: string }} [suyo] el proyecto, si tiene partida guardada */
+function iniciar(proyecto, alRecibir, guion, suyo) {
   panel.limpiar();
   huboErrores = parando = ruido = conPrints = false;
   boton("salida").classList.remove("con-errores");
@@ -341,7 +360,9 @@ function iniciar(proyecto, alRecibir, guion) {
   mostrarJuego(true);
   cerrarMotores();
   const avisarDe = (texto) => escribir("[app] " + texto, "error");
-  const pck = Promise.resolve(guion).then((texto) => empaquetar(proyecto, avisarDe, texto));
+  // Si no se pudiera, se juega igual, pero sin lo guardado antes.
+  const traida = suyo && conLimite(traerLoDeAntes(suyo.id, suyo.nombre), 3).catch(() => avisarDe("No se ha podido traer la partida guardada de antes."));
+  const pck = Promise.all([guion, traida]).then(([texto]) => empaquetar(proyecto, avisarDe, texto, suyo?.id));
   for (const [a, b] of cruzadas(proyecto)) {
     const usa = `usa @export_file("*${b.match(/\.\w+$/)[0]}") y load().`;
     avisarDe(a === b ? `${a} se guarda a sí mismo en una variable, y Godot no puede cargarlo así. En su lugar, ${usa}`
@@ -373,7 +394,7 @@ $("play").addEventListener("click", () => {
       ajustes.listo();
       zona.listo();
     }
-  }, fetch("datos/ajustes.gd").then((r) => (r.ok ? r.text() : undefined), () => undefined)); // Sin él, se juega igual.
+  }, fetch("datos/ajustes.gd").then((r) => (r.ok ? r.text() : undefined), () => undefined), proyectos.actual); // Sin él, se juega igual.
   ajustes.abrir(juego);
   zona.abrir(juego);
 });
@@ -503,8 +524,9 @@ const verConfiguracion = () => abrirConfiguracion(archivos, {
     vista.abrir();
   },
 });
+const verBuses = () => abrirBuses(archivos, { guardar: guardarProyecto, cambiarArchivos, crearInspector: inspectorSuelto });
 const verAutoload = () => abrirAutoload(archivos, {
-  guardar() { guardarProyecto(); if (abierto) revisor.pedir(abierto); }, // Los scripts que lo nombran dejan de estar mal, o empiezan a estarlo.
+  guardar() { guardarProyecto(); if (abierto) revisar(); }, // Los scripts que lo nombran dejan de estar mal, o empiezan a estarlo.
   abrirScript(ruta) { abrirScript(ruta); mostrarVista("script"); },
   abrirEscena(ruta) { doc.abrir(ruta); mostrarVista("escena"); },
 });
@@ -529,12 +551,15 @@ $("menu").addEventListener("click", () => {
       deTipo("TileSet", "Casillas", "TileSet"),
       deTipo("FontFile", "Fuentes", "Font"),
       boton("Theme", "Temas", () => temas.abrir()),
-      boton("ResourcePreloader", "Recursos", () => propios.abrir(), "Armas, enemigos… con tus datos")),
+      boton("ResourcePreloader", "Recursos", () => propios.abrir(), "Armas, enemigos… con tus datos"),
+      boton("FileList", "Datos .json", () => abrirJson(archivos, { guardar: guardarProyecto, abrir(ruta) { abrirScript(ruta); mostrarVista("script"); } }))),
     ...seccion("Proyecto",
       boton("InputEventAction", "Acciones", () => abrirAcciones(archivos, guardarProyecto)),
       boton("TouchScreenButton", "Mando y mensajes", () => zona.abrirMando()),
       boton("Tools", "Ajustes del proyecto", verConfiguracion),
       boton("AutoPlay", "Autoload", verAutoload),
+      boton("AudioBusLayout", "Buses de audio", verBuses, "Volumen y efectos"),
+      boton("FileAccess", "Partida guardada", () => abrirPartida(proyectos.actual), "Verla y borrarla"),
       boton("Save", "Copia en GitHub", () => abrirCopia(archivos, proyectos), "Guardar y recuperar todo")),
     ...seccion("Pruebas del móvil",
       boton("GPUParticles2D", "Test de memoria", testDeMemoria),
@@ -651,11 +676,9 @@ async function empezar() {
     mostrarVista("vista");
     vista.verAnimaciones(jugador);
   }, soloPropiedades);
-  const comunes = {
-    guardar: guardarProyecto, acciones: recursos.acciones, abrirScript: guiones.abrirArchivo,
-    crearInspector: (contenedor, recurso) => crearVistaInspector(contenedor, recurso, archivos, recursos.elegir,
-      { ...guiones, abrirArchivo(ruta) { cerrarHojas(); guiones.abrirArchivo(ruta); } }, () => {}, { jugador: null, alCambiar() {} }, () => {}, true),
-  };
+  inspectorSuelto = (contenedor, recurso) => crearVistaInspector(contenedor, recurso, archivos, recursos.elegir,
+    { ...guiones, abrirArchivo(ruta) { cerrarHojas(); guiones.abrirArchivo(ruta); } }, () => {}, { jugador: null, alCambiar() {} }, () => {}, true);
+  const comunes = { guardar: guardarProyecto, acciones: recursos.acciones, abrirScript: guiones.abrirArchivo, crearInspector: inspectorSuelto };
   propios = crearVistaRecursos(archivos, comunes);
   temas = crearVistaTemas(archivos, doc, comunes);
   inspector = nuevoInspector($("vista-inspector"));

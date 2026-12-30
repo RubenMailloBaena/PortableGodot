@@ -10,7 +10,7 @@ let copiado = null; // { p, valor }. Vale para toda la app, también al cambiar 
 
 const PARIENTES = [[T.INT, T.FLOAT], [T.VECTOR2, T.VECTOR2I], [T.VECTOR3, T.VECTOR3I], [T.VECTOR4, T.VECTOR4I], [T.RECT2, T.RECT2I], [T.STRING, T.STRING_NAME]];
 /** Un número que en realidad es una opción, o unas casillas: solo vale en otra igual. */
-const especial = (p) => [PISTA.OPCIONES, PISTA.CASILLAS, PISTA.ACCION, ...PISTA.CAPAS].includes(p.pista);
+const especial = (p) => [PISTA.OPCIONES, PISTA.CASILLAS, PISTA.ACCION, PISTA.BUS, ...PISTA.CAPAS].includes(p.pista);
 /** Una ruta a un nodo depende de dónde esté el que la tiene. */
 const llevaNodos = (p) => p.nodo || p.tipo === T.NODE_PATH || p.lista && llevaNodos(p.lista.elemento) || p.diccionario && llevaNodos(p.diccionario.valor);
 

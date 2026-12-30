@@ -13,8 +13,8 @@ El nodo que eliges en una pestaña es el mismo en las demás.
 - [Play] guarda, abre el juego y lo ejecuta. [Stop] vuelve a donde estabas.
 - [GuiTabMenuHl|] Lo demás, en cuatro partes:
 - **Ayuda y búsqueda**: esta guía, la documentación, el Modo IA y buscar en los scripts.
-- **Archivos**: imágenes, sonidos, modelos, casillas, fuentes, temas y recursos.
-- **Proyecto**: acciones, mando, ajustes, Autoload y la copia en GitHub.
+- **Archivos**: imágenes, sonidos, modelos, casillas, fuentes, temas, recursos y datos `.json`.
+- **Proyecto**: acciones, mando, ajustes, Autoload, buses de audio, partida guardada y la copia en GitHub.
 - **Pruebas del móvil**: cuánto aguanta tu iPhone.
 > Todo se guarda solo, en el móvil, con cada cambio.
 
@@ -42,7 +42,7 @@ En [Escena], arriba del todo, está el nombre del proyecto abierto. Tócalo para
 ### Los tres puntos de cada uno
 - [Duplicate|Duplicar]: para probar una variante sin estropear lo que ya funciona.
 - [Rename|Renombrar].
-- [Remove|Borrar]: no se puede deshacer. Si tiene copia en GitHub, allí se queda.
+- [Remove|Borrar]: no se puede deshacer, y borra también su partida guardada. Si tiene copia en GitHub, allí se queda.
 > Cada proyecto tiene sus propias imágenes, sonidos y modelos. No se comparten: al duplicar, ocupan el doble.
 
 ## Tools | Ajustes del proyecto | Pantalla, gravedad y nombres de las capas
@@ -653,6 +653,34 @@ Si el arma lleva otros recursos dentro, usa `duplicate(true)` para copiarlos tam
 Lo que cambie jugando no se guarda en el archivo.
 > Si cambias el nombre de una variable del tipo, escribe otra vez su valor en cada recurso: el de antes no pasa a la nueva.
 
+## FileList | Datos .json | Listas largas en un archivo de texto
+Un `.json` guarda datos sin código: objetos, diálogos, oleadas de enemigos. Va bien cuando son muchos y se escriben seguidos. Si prefieres rellenarlos en un formulario, mira [[Recursos]].
+### Crear uno
+1. En [GuiTabMenuHl|], abre [FileList|Datos .json] y toca [Crear uno].
+2. Se abre en [Script], con los signos que hacen falta encima del teclado:
+```json
+{
+    "pocion": { "vida": 20, "precio": 50 },
+    "antidoto": { "cura": ["veneno"], "precio": 80 }
+}
+```
+### Las reglas
+- Los nombres y los textos van entre comillas dobles, y entre un dato y el siguiente va una coma.
+- `{ }` guarda cosas con nombre, y `[ ]`, una lista.
+- No admite comentarios.
+Los errores salen en rojo mientras escribes. Si una clave está repetida, sale en amarillo.
+### Leerlo desde el código
+```Node
+var objetos: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://datos.json"))
+
+func _ready():
+    print(objetos["pocion"]["precio"])
+    for nombre in objetos:
+        print(nombre, ": ", objetos[nombre])
+```
+Si lo necesitas en varias escenas, léelo en un [[Autoload]].
+> Todos los números de un `.json` llegan con decimales. Si necesitas uno entero, usa `int()`.
+
 ## MemberSignal | Señales | Que un nodo avise a otro
 Una señal es un aviso: «me han pulsado», «algo ha entrado en mi zona».
 ### Conectar
@@ -885,6 +913,30 @@ func golpe():
 ```
 Con `AudioStreamPlayer3D` suena más fuerte cuanto más cerca está.
 > En el iPhone, el juego no suena hasta que tocas la pantalla del juego. Es una norma de Safari.
+Para bajar toda la música de una vez, mira [[Buses de audio]].
+
+## AudioBusLayout | Buses de audio | Volumen por grupos, eco y filtros
+Un bus es un canal por el que pasan varios sonidos. Si la música va por uno y los golpes por otro, puedes bajar cada grupo sin tocar los demás.
+### Crear los tuyos
+1. En [GuiTabMenuHl|], abre [AudioBusLayout|Buses de audio] y toca [Añadir un bus].
+2. Ponle un nombre, por ejemplo `Música`, y ajusta su volumen.
+3. Elige cada `AudioStreamPlayer` y, en [Inspector], pon su **Bus**.
+Todos acaban en `Master`: su volumen es el del juego entero. **Sale por** hace que un bus pase antes por otro.
+### Un ajuste de volumen en tu juego
+Con un `HSlider` de 0 a 1 y su señal `value_changed`:
+```HSlider
+func _on_value_changed(valor: float):
+    AudioServer.set_bus_volume_linear(AudioServer.get_bus_index("Música"), valor)
+```
+### Efectos
+Dentro de un bus, [Añadir un efecto]: eco, repetición, filtros, distorsión… Toca uno para ajustarlo. `Sí` y `No` lo ponen y lo quitan sin perder sus ajustes.
+Se pueden cambiar jugando. Por ejemplo, para apagar los agudos al entrar en el agua:
+```Node
+func mojarse(dentro: bool):
+    AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index("Música"), 0, dentro)
+```
+El `0` es el primer efecto del bus.
+> En la web, los efectos solo se oyen si marcas **Que se oigan en el móvil**. Entonces Godot mezcla los sonidos él mismo: si el juego va justo, pueden entrecortarse. El volumen y el silencio funcionan siempre.
 
 ## MeshInstance3D | Modelos 3D | Archivos .glb
 ### Añadir
@@ -967,6 +1019,32 @@ Al pulsar Play salen cinco botones debajo del juego.
 - Una copia con su propio valor en el Inspector va aparte, y solo cambia ella.
 > Si tu script copia el valor en `_ready`, no se enterará del cambio. Usa la variable directamente.
 > Si tu juego usa su propia pausa o `Engine.time_scale`, estos botones pueden chocar con ellos.
+
+## FileAccess | Guardar la partida | Que el juego recuerde lo conseguido
+Lo que un script escribe en `user://` sigue ahí al volver a jugar, también si cierras la app o cambias el nombre del proyecto.
+### Guardar y cargar
+```Node
+const RUTA := "user://partida.json"
+var monedas := 0
+var nivel := 1
+
+func guardar():
+    var f := FileAccess.open(RUTA, FileAccess.WRITE)
+    f.store_string(JSON.stringify({"monedas": monedas, "nivel": nivel}))
+    f.close()
+
+func cargar():
+    if not FileAccess.file_exists(RUTA):
+        return
+    var datos: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RUTA))
+    monedas = int(datos.get("monedas", 0))
+    nivel = int(datos.get("nivel", 1))
+```
+El segundo valor de `get` es el que vale si la partida es antigua y no lo tiene.
+Un `.json` guarda números, textos, listas y diccionarios. De un `Vector2`, guarda su `x` y su `y` por separado.
+### Verla y empezar de cero
+En [GuiTabMenuHl|], [FileAccess|Partida guardada] enseña lo que ha guardado el proyecto abierto. Toca un archivo para leerlo, o bórralo todo para probar el juego como si fuera la primera vez.
+> No va en la copia de GitHub. Se borra al borrar el proyecto o la app.
 
 ## Save | Copia en GitHub | Guardar fuera del móvil
 Si borras la app, se borran tus proyectos. Una copia lo evita.

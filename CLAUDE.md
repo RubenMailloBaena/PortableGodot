@@ -42,9 +42,9 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
     un nodo o de otro recurso, hecho.
 14. Aspecto de la interfaz. Estilos (`StyleBox`), fuentes y `LabelSettings` en cada nodo, también desde Vista: hecho. Temas (`Theme`), de un nodo o de todo el proyecto: hecho.
 15. Abrir un `.glb` por dentro, para colgar algo de un hueso o cambiar sus nodos: hecho. Fuera: abrir por dentro una copia de otra escena.
-16. Tres entregas aprobadas. Editar escenas más rápido (varios nodos a la vez en Escena y en Vista, copiar y pegar entre escenas, guardar un nodo como escena,
-    cambiar de padre sin moverse de sitio): hecho. Pistas de `AnimationPlayer` que llaman a funciones y que suenan: hecho. Faltan: buses de audio con efectos, partidas
-    guardadas y archivos `.json`. Fuera: girar o escalar varios a la vez.
+16. Tres entregas. Editar escenas más rápido (varios nodos a la vez en Escena y en Vista, copiar y pegar entre escenas, guardar un nodo como escena,
+    cambiar de padre sin moverse de sitio): hecho. Pistas de `AnimationPlayer` que llaman a funciones y que suenan: hecho. Buses de audio con efectos,
+    partidas guardadas y archivos `.json`: hecho. Fuera: girar o escalar varios a la vez, y los `.csv`.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -189,6 +189,12 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Funciones y sonidos en una animación: `js/vista_sucesos.js` (elegirlos y sus hojas) y `js/llamadas.js` (qué pide cada función y si una llamada encaja). Son pistas
   `method` y `audio`: la ruta es solo la del nodo, y el valor de una clave se lee con `leerLlamada` y `leerClip` (`js/animaciones.js`). Dos en el mismo momento van en dos
   pistas. El visor no llama ni suena: solo avanza con `update_only`. En la web, por defecto (Sample), Godot ignora en estas pistas el volumen, los recortes y el parar.
+- Buses de audio: `js/buses.js` lee y escribe `default_bus_layout.tres`, y `js/vista_buses.js` son sus hojas; un efecto abierto tiene la forma de un nodo y lo dibuja el
+  Inspector. El envío de un bus se escribe siempre (`&"Master"`): vacío, Godot en la web lo conecta consigo mismo y no suena. Por defecto (Sample) los efectos no se oyen; «Que se
+  oigan en el móvil» pone `general/default_playback_type.web=0`. El volumen y el silencio van en los dos casos.
+- Partidas guardadas: `js/partidas.js`. Lo que el juego escribe en `user://` lo guarda Godot en otra base de IndexedDB, `/userfs`. Solo en el `.pck` de Play, `conCarpeta` le da
+  una carpeta con el id del proyecto, porque la de Godot lleva su nombre; `traerLoDeAntes` copia una vez lo que hubiera en la antigua. Esa base solo la crea Godot.
+- Archivos `.json`: `js/json.js` es el lenguaje para `js/editor.js` (`DATOS`) y busca sus errores en JavaScript, con las reglas de Godot (`revisarJson`): con uno abierto no hay motor.
 - Pestaña Vista: `js/vista.js` abre un segundo motor en un iframe, que dibuja la escena sin scripts ni
   física, y atiende los gestos. Lo propio de cada vista está en `js/vista_2d.js` y `js/vista_3d.js`, con
   `datos/visor_2d.gd` y `datos/visor_3d.gd`, que heredan de `datos/visor.gd`. El visor calcula y aplica cada

@@ -70,7 +70,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   let letra = LETRA.normal;
   let renglon = 0; // Alto de una línea.
   let ancho = 0; // Ancho de una letra.
-  let lengua = GDSCRIPT; // El lenguaje de lo que hay abierto: también puede ser SHADER, de js/shader.js.
+  let lengua = GDSCRIPT; // El lenguaje de lo que hay abierto: también puede ser SHADER, de js/shader.js, o DATOS, de js/json.js.
 
   function pintar() {
     const nuevas = lengua.colorear(codigo.value.split("\n"), clases());
@@ -754,9 +754,12 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   // ---------- Teclas ----------
 
   const signos = elemento("div", { className: "signos" });
+  const bComentar = elemento("button", { textContent: "Comentar", onclick: comentar });
+  const bRenombrar = elemento("button", { textContent: "Renombrar", onclick: () => renombrar() });
   function ponerLengua(nueva) {
     lengua = nueva;
     bPlantillas.hidden = nueva !== GDSCRIPT; // Sus botones escriben GDScript.
+    bComentar.hidden = bRenombrar.hidden = !nueva.marca; // Un .json no tiene ni comentarios ni nombres.
     signos.replaceChildren(...lengua.simbolos.map((s) => elemento("button", { textContent: s, onclick: () => {
       if (PAREJAS[s[0]] === s[1] && teclear(s[0])) return;
       const signo = PAREJAS[s[0]] === s[1] ? s[0] : s;
@@ -791,8 +794,8 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   const conTexto = (textContent, onclick) => elemento("button", { textContent, onclick });
   const flecha = (icono, nombre, cuanto) => repetible(botonIcono(icono, nombre, null), () => moverLineas(cuanto));
   const lineas = elemento("div", { className: "signos lineas", hidden: true },
-    conTexto("Comentar", comentar), conTexto("Duplicar", duplicar), flecha("MoveUp", "Subir la línea", -1), flecha("MoveDown", "Bajar la línea", 1),
-    conTexto("Buscar", buscar), conTexto("Renombrar", () => renombrar()), conTexto("Plegar", plegarEsta), conTexto("Plegar todo", plegarTodas));
+    bComentar, conTexto("Duplicar", duplicar), flecha("MoveUp", "Subir la línea", -1), flecha("MoveDown", "Bajar la línea", 1),
+    conTexto("Buscar", buscar), bRenombrar, conTexto("Plegar", plegarEsta), conTexto("Plegar todo", plegarTodas));
   const bLineas = botonIcono("GuiTabMenuHl", "Líneas y buscar", () => {
     lineas.hidden = !lineas.hidden;
     signos.hidden = !lineas.hidden;
@@ -839,7 +842,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   }
 
   return {
-    /** Abre un script, o un shader. Si ya se había abierto y no ha cambiado, sigue como se dejó. */
+    /** Abre un script, un shader o un .json. Si ya se había abierto y no ha cambiado, sigue como se dejó. */
     abrir(ruta, texto, nueva = GDSCRIPT) {
       if (historial.length) dejados.set(abierto, { historial, ahora, pliegues, inicio: codigo.selectionStart, fin: codigo.selectionEnd, ...sitioActual() });
       abierto = ruta;
