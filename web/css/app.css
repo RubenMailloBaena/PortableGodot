@@ -592,7 +592,6 @@ dialog p.error { color: var(--error); }
 .lista small { display: block; color: var(--tenue); }
 .archivo > svg { flex: none; }
 /* El explorador. La sangría va en cada fila, para que se pueda tocar a todo lo ancho. */
-.lista.archivos { flex: 1; }
 .lista.archivos > button { min-height: 46px; padding-left: calc(32px + var(--nivel) * 18px); }
 .lista.archivos .miniatura { width: 26px; height: 26px; margin: 4px -3px; }
 .lista.archivos .carpeta { display: flex; border-top: 1px solid var(--linea); }

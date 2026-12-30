@@ -270,6 +270,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   las zonas seguras del iPhone.
 - Con la app instalada, iOS no dibuja en los últimos ~59 px de la pantalla: usa `height: 100%`,
   nunca `100vh`, o se cortan las pestañas (ver `medirFranja` en `js/app.js`).
+- Dentro de una hoja (`dialog`, que mide lo que su contenido), nada que tenga que verse lleva `flex: 1` en vertical: en Safari vale 0 de alto
+  y sale vacío; en Chrome se ve bien. Ha pasado dos veces. Usa `flex: 0 1 auto` con `min-height: 0`.
 - El ejemplo se sangra con espacios: el teclado del iPhone no tiene tabulador.
 - Comentarios, textos y mensajes de commit en castellano.
 - El repositorio es público: ni datos personales ni el correo real en los commits.
