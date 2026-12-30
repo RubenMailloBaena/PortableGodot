@@ -23,9 +23,10 @@ const CLASES = { funcion: "g-funcion", propiedad: "g-miembro", senal: "g-miembro
 /**
  * @param {HTMLElement} contenedor
  * @param {{ alCambiar: (texto: string) => void, clases: () => Set<string>, alCambiarLetra: (n: number) => void,
- *   ayudante: () => Pick<ReturnType<import("./completar.js").crearAyudante>, "sugerir" | "firma" | "hereda"> | null }} avisos
+ *   irA: (sitio: { ruta: string, linea: number, columna: number, largo: number }) => void, volver: () => void,
+ *   ayudante: () => Pick<ReturnType<import("./completar.js").crearAyudante>, "sugerir" | "firma" | "hereda" | "definicion"> | null }} avisos
  */
-export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayudante }) {
+export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayudante, irA, volver }) {
   const codigo = elemento("textarea", { id: "codigo", wrap: "off", spellcheck: false, autocomplete: "off" });
   codigo.setAttribute("aria-label", "Código");
   codigo.setAttribute("autocapitalize", "off");
@@ -44,7 +45,12 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   const bPlantillas = elemento("button", { className: "abrir-plantillas", textContent: "ƒ", onclick: () => abrirPlantillas(plantillas.hidden) });
   bPlantillas.setAttribute("aria-label", "Funciones y bloques");
   const plantillas = elemento("div", { className: "plantillas", hidden: true });
-  const ayuda = elemento("div", { className: "ayuda" }, bPlantillas, plantillas, sugerencias, firma, fallos);
+  // Van a donde está escrito lo que hay en el cursor, y vuelven. No salen mientras se escribe.
+  const bVolver = botonIcono("Back", "Volver a donde estabas", () => volver(), "volver");
+  const bIr = elemento("button", { className: "ir", hidden: true });
+  bVolver.hidden = true;
+  let hayVuelta = false;
+  const ayuda = elemento("div", { className: "ayuda" }, bPlantillas, plantillas, bVolver, bIr, sugerencias, firma, fallos);
   contenedor.replaceChildren(caja, ayuda, teclas);
 
   // ---------- Dibujo ----------
@@ -108,6 +114,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   const lineaDelCursor = () => codigo.value.slice(0, codigo.selectionEnd).split("\n").length - 1;
 
   function irALinea(linea) {
+    porPoner = null;
     caja.scrollTo(0, Math.max(0, linea - 2) * renglon);
   }
 
@@ -232,6 +239,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
 
   // ---------- Sugerencias ----------
 
+  let elegida = null; // Cómo quedó al poner una sugerencia: cuenta como estar escribiendo.
   let escrito = null; // Cómo quedó lo último que se escribió. Al mover el cursor, ya no se sugiere.
 
   function ayudar() {
@@ -244,11 +252,21 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
     sugerencias.replaceChildren(...lista.map((s) => elemento("button", { onclick: () => {
       reemplazar(desde, codigo.selectionEnd, s.insertar, desde + s.inicio, desde + s.fin);
       escrito = null; // Ya está elegida: hasta la siguiente letra no hay más que sugerir.
+      elegida = { texto: codigo.value, cursor: codigo.selectionEnd };
       ayudar();
     } },
       elemento("span", { textContent: s.nombre, className: CLASES[s.clase] ?? "" }),
       ...(s.tipo && !/^(=|res:|escena:)/.test(s.tipo) ? [elemento("small", { textContent: s.tipo })] : []))));
     sugerencias.scrollLeft = 0;
+    const quieto = quien && !escribiendo && !(elegida?.cursor === cursor && elegida.texto === codigo.value);
+    const sitio = quieto && quien.definicion(codigo.value, cursor);
+    bVolver.hidden = !quieto || !hayVuelta;
+    bIr.hidden = !sitio;
+    if (sitio) {
+      bIr.replaceChildren(elemento("span", { textContent: `Ir a ${sitio.nombre}` }),
+        elemento("small", { textContent: sitio.ruta === abierto ? `línea ${sitio.linea + 1}` : sitio.ruta === sitio.nombre ? "otro archivo" : sitio.ruta }));
+      bIr.onclick = () => irA(sitio);
+    }
     const llamada = quien && !lista.length && quien.firma(codigo.value, cursor);
     firma.hidden = !llamada;
     if (llamada) {
@@ -503,23 +521,46 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
     abrirPlantillas(false); // De paso, quita las sugerencias.
   });
   // Al abrirse el teclado queda menos sitio.
-  new ResizeObserver(() => { if (document.activeElement === codigo) verCursor(); }).observe(caja);
+  new ResizeObserver(() => {
+    if (porPoner) ponerSitio();
+    else if (document.activeElement === codigo) verCursor();
+  }).observe(caja);
   ponerLetra(LETRA.normal);
 
+  // ---------- Varios scripts ----------
+  // De cada uno se recuerda lo que se puede deshacer, el cursor y por dónde se iba.
+
+  let abierto = ""; // Su ruta.
+  const dejados = new Map(); // Ruta → { historial, ahora, inicio, fin, x, y }
+  let visto = { x: 0, y: 0 }; // Escondida, la caja dice que está en el 0.
+  let porPoner = null; // El sitio que hay que poner cuando se vea.
+  caja.addEventListener("scroll", () => { if (caja.clientHeight) visto = { x: caja.scrollLeft, y: caja.scrollTop }; });
+
+  const sitioActual = () => porPoner ?? (caja.clientHeight ? { x: caja.scrollLeft, y: caja.scrollTop } : visto);
+
+  function ponerSitio() {
+    if (!caja.clientHeight) return;
+    caja.scrollTo(porPoner.x, porPoner.y);
+    porPoner = null;
+  }
+
   return {
-    /** Abre un script, o un shader. */
-    abrir(texto, nueva = GDSCRIPT) {
+    /** Abre un script, o un shader. Si ya se había abierto y no ha cambiado, sigue como se dejó. */
+    abrir(ruta, texto, nueva = GDSCRIPT) {
+      if (historial.length) dejados.set(abierto, { historial, ahora, inicio: codigo.selectionStart, fin: codigo.selectionEnd, ...sitioActual() });
+      abierto = ruta;
       if (nueva !== lengua) ponerLengua(nueva);
-      if (historial[ahora]?.texto !== texto) {
-        historial = [{ texto, inicio: 0, fin: 0 }];
-        ahora = 0;
-      }
+      let antes = dejados.get(ruta);
+      if (antes?.historial[antes.ahora].texto !== texto) antes = { historial: [{ texto, inicio: 0, fin: 0 }], ahora: 0, inicio: 0, fin: 0, x: 0, y: 0 };
+      ({ historial, ahora } = antes);
+      ultima.tipo = "";
       marcas = [];
       escrito = null;
       codigo.value = texto;
-      codigo.setSelectionRange(0, 0);
+      codigo.setSelectionRange(antes.inicio, antes.fin);
       pintar();
-      caja.scrollTo(0, 0);
+      visto = porPoner = { x: antes.x, y: antes.y };
+      ponerSitio();
       bDeshacer.disabled = ahora === 0;
       bRehacer.disabled = ahora === historial.length - 1;
     },
@@ -527,6 +568,17 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
     resaltar,
     ponerLetra,
     get cursor() { return codigo.selectionEnd; },
+    /** Dónde se está: para volver luego con `ponerLugar`. */
+    get lugar() { return { cursor: codigo.selectionEnd, ...sitioActual() }; },
+    ponerLugar({ cursor, x, y }) {
+      codigo.setSelectionRange(cursor, cursor);
+      porPoner = { x, y };
+      ponerSitio();
+    },
+    /** ¿Hay algún sitio al que volver? */
+    ponerVuelta(si) { hayVuelta = si; ayudar(); },
+    /** Al cambiar de proyecto. */
+    olvidar() { dejados.clear(); historial = []; },
     /** Los errores que se están señalando. */
     get errores() { return marcas.map(({ linea, texto }) => `Línea ${linea + 1}: ${texto}`); },
     /** Señala los errores: { linea (desde 0), texto }. */

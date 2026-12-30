@@ -98,7 +98,7 @@ const datoDe = (texto) => {
 };
 
 const leidos = new Map(); // Ruta → { texto, guion }
-/** Qué declara un script: { base, nombre, miembros }. */
+/** Qué declara un script: { base, nombre, miembros }. Cada miembro lleva la línea en la que está. */
 function leerGuion(archivos, ruta) {
   const texto = archivos[ruta];
   if (leidos.get(ruta)?.texto === texto) return leidos.get(ruta).guion;
@@ -110,19 +110,19 @@ function leerGuion(archivos, ruta) {
     let m;
     if ((m = linea.match(VARIABLE))) {
       const [, , , , resto] = originales[i].match(VARIABLE) ?? m;
-      guion.miembros.push({ nombre: m[3], clase: m[2] === "const" ? "constante" : "propiedad", nivel: 0, estatico: Boolean(m[1]) || m[2] === "const",
+      guion.miembros.push({ linea: i, nombre: m[3], clase: m[2] === "const" ? "constante" : "propiedad", nivel: 0, estatico: Boolean(m[1]) || m[2] === "const",
         ...declaracion(resto.replace(/\s+#[^"']*$/, "")) });
     } else if ((m = linea.match(CABECERA))) {
-      guion.miembros.push({ nombre: m[2], clase: "funcion", datos: originales[i].match(CABECERA)?.[3] ?? m[3], tipo: m[4]?.replace("void", "") ?? "", nivel: 0, estatico: Boolean(m[1]) });
+      guion.miembros.push({ linea: i, nombre: m[2], clase: "funcion", datos: originales[i].match(CABECERA)?.[3] ?? m[3], tipo: m[4]?.replace("void", "") ?? "", nivel: 0, estatico: Boolean(m[1]) });
     } else if ((m = linea.match(new RegExp(`^signal\\s+(${NOMBRE})\\s*(?:\\((.*)\\))?`, "u")))) {
-      guion.miembros.push({ nombre: m[1], clase: "senal", datos: m[2] ?? "", tipo: "Signal", nivel: 0 });
+      guion.miembros.push({ linea: i, nombre: m[1], clase: "senal", datos: m[2] ?? "", tipo: "Signal", nivel: 0 });
     } else if ((m = linea.match(new RegExp(`^enum\\s*(${NOMBRE})?\\s*\\{?`, "u")))) {
       const dentro = lineas.slice(i).join(" ").match(/\{([^}]*)\}?/)?.[1] ?? "";
       const valores = dentro.split(",").map((v) => v.trim().split(/[\s=]/)[0]).filter(Boolean);
-      if (m[1]) guion.miembros.push({ nombre: m[1], clase: "tipo", tipo: "", nivel: 0, estatico: true, valores });
-      else guion.miembros.push(...valores.map((v) => ({ ...constante(v, 0), estatico: true })));
+      if (m[1]) guion.miembros.push({ linea: i, nombre: m[1], clase: "tipo", tipo: "", nivel: 0, estatico: true, valores });
+      else guion.miembros.push(...valores.map((v) => ({ ...constante(v, 0), linea: i, suelto: true, estatico: true })));
     } else if ((m = linea.match(new RegExp(`^class\\s+(${NOMBRE})`, "u")))) {
-      guion.miembros.push({ nombre: m[1], clase: "tipo", tipo: "", nivel: 0, estatico: true });
+      guion.miembros.push({ linea: i, nombre: m[1], clase: "tipo", tipo: "", nivel: 0, estatico: true });
     }
     guion.nombre = linea.match(/^class_name\s+([\p{L}\p{N}_]+)/u)?.[1] ?? guion.nombre;
     guion.base = originales[i].match(/^(?:class_name\s+\S+\s+)?extends\s+(?:"res:\/\/([^"]+)"|([\p{L}\p{N}_]+))/u)?.slice(1).find(Boolean) ?? guion.base;
@@ -139,6 +139,40 @@ function leerEscena(archivos, ruta) {
     escenas.set(ruta, { texto: archivos[ruta], raiz });
   }
   return escenas.get(ruta).raiz;
+}
+
+// ---------- Dónde está escrito cada nombre ----------
+
+const DECLARA = "\\b(?:var|const|func|signal|enum|class|class_name|for)\\s+";
+const EN_DATOS = "\\bfunc\\b.*?[(,]\\s*";
+
+/** Busca un nombre desde una línea: { linea, columna, largo }. @param {string} tras lo que tiene que llevar delante */
+function localizar(codigo, desde, nombre, tras = "") {
+  const patron = new RegExp(`${tras}(?<![\\p{L}\\p{N}_])${nombre}(?![\\p{L}\\p{N}_])`, "u");
+  const lineas = codigo.split("\n");
+  for (let linea = desde; linea < lineas.length; linea++) {
+    const m = lineas[linea].match(patron);
+    const columna = m && m.index + m[0].length - nombre.length;
+    if (m && !dentroDeTexto(lineas[linea].slice(0, columna))) return { linea, columna, largo: nombre.length };
+  }
+  return null;
+}
+
+/** Las funciones de un script, en su orden: [{ nombre, linea, columna, largo }]. Las de una clase interior llevan su nombre delante. */
+export function indiceDe(codigo) {
+  const limpias = limpiar(codigo).split("\n");
+  const lista = [];
+  const clases = []; // Las que contienen a la línea: [sangría, nombre].
+  for (const [linea, texto] of limpias.entries()) {
+    if (!texto.trim()) continue;
+    const sangria = texto.match(/^\s*/)[0].length;
+    while (clases.length && clases.at(-1)[0] >= sangria) clases.pop();
+    const clase = texto.match(new RegExp(`^\\s*class\\s+(${NOMBRE})`, "u"))?.[1];
+    if (clase) clases.push([sangria, clase]);
+    const nombre = texto.match(new RegExp(`^\\s*(?:@\\w+(?:\\([^)]*\\))?\\s+)*(?:static\\s+)?func\\s+(${NOMBRE})`, "u"))?.[1];
+    if (nombre) lista.push({ nombre: [...clases.map((c) => c[1]), nombre].join("."), ...localizar(codigo, linea, nombre, DECLARA) });
+  }
+  return lista;
 }
 
 // ---------- Documentación ----------
@@ -381,13 +415,13 @@ export function crearAyudante(archivos, ruta) {
       limite = suya;
       const t = linea.trim().replace(/\s+#[^"']*$/, "");
       let m;
-      if ((m = t.match(VARIABLE)) && suya) locales.push({ nombre: m[3], clase: "local", nivel: 0, ...declaracion(m[4]) });
+      if ((m = t.match(VARIABLE)) && suya) locales.push({ linea: i, nombre: m[3], clase: "local", nivel: 0, ...declaracion(m[4]) });
       if (abre && (m = t.match(new RegExp(`^for\\s+(${NOMBRE})\\s*(?::\\s*([\\w.]+)\\s*)?\\s+in\\s+(.+):`, "u")))) {
-        locales.push({ nombre: m[1], clase: "local", nivel: 0, ...(m[2] ? { tipo: m[2] } : { recorre: m[3] }) });
+        locales.push({ linea: i, nombre: m[1], clase: "local", nivel: 0, ...(m[2] ? { tipo: m[2] } : { recorre: m[3] }) });
       }
       // Dentro de "if cuerpo is Enemigo:", es un Enemigo.
       if (abre && (m = t.match(new RegExp(`^(?:el)?if\\s.*?\\b(${NOMBRE})\\s+is\\s+(${NOMBRE})`, "u")))) locales.push({ nombre: m[1], clase: "local", nivel: 0, tipo: m[2] });
-      if (abre && (m = t.match(new RegExp(`\\bfunc\\b\\s*(?:${NOMBRE})?\\s*\\((.*)\\)[^()]*:$`, "u")))) locales.push(...separar(m[1]).map(datoDe).filter(Boolean));
+      if (abre && (m = t.match(new RegExp(`\\bfunc\\b\\s*(?:${NOMBRE})?\\s*\\((.*)\\)[^()]*:$`, "u")))) locales.push(...separar(m[1]).map(datoDe).filter(Boolean).map((d) => ({ ...d, linea: i, dato: true })));
       if (!suya) break;
     }
     return locales;
@@ -564,6 +598,55 @@ export function crearAyudante(archivos, ruta) {
       const clase = claseDe(variable(nombre, ambito).tipo); // Algo mío: la clase de lo que contiene.
       return global || (clase ? paginaDe(clase) : delScript);
     },
+
+    /** Dónde está escrito lo que hay en el cursor: { ruta, nombre, linea (desde 0), columna, largo }. Es null si no es del proyecto o si ya se está ahí. */
+    definicion(texto, cursor) {
+      const inicioLinea = texto.slice(0, cursor).lastIndexOf("\n") + 1;
+      const entera = texto.slice(inicioLinea).split("\n", 1)[0];
+      const fin = cursor + texto.slice(cursor).match(/^[\p{L}\p{N}_]*/u)[0].length;
+      const linea = texto.slice(inicioLinea, fin);
+      const sitio = (r, desde, nombre, tras) => {
+        const s = typeof archivos[r] === "string" && localizar(archivos[r], desde, nombre, tras);
+        if (!s) return null;
+        const aqui = r === ruta && s.linea === texto.slice(0, fin).split("\n").length - 1 && s.columna === linea.length - nombre.length;
+        return aqui ? null : { ruta: r, nombre, ...s };
+      };
+      const principio = (r) => ({ ruta: r, nombre: r, linea: 0, columna: 0, largo: archivos[r].split("\n", 1)[0].length });
+      const delGuion = (r) => { // El script, por su class_name si lo tiene.
+        const { nombre } = leerGuion(archivos, r);
+        return nombre ? sitio(r, 0, nombre, DECLARA) : r === ruta ? null : principio(r);
+      };
+      for (const m of entera.matchAll(/["']res:\/\/([^"']+\.(?:gd|gdshader))["']/g)) { // En la ruta de otro script.
+        const c = cursor - inicioLinea;
+        if (c >= m.index && c <= m.index + m[0].length && m[1] in archivos && m[1] !== ruta) return principio(m[1]);
+      }
+      const nombre = linea.match(new RegExp(`${NOMBRE}$`, "u"))?.[0];
+      const antes = linea.slice(0, linea.length - (nombre?.length ?? 0));
+      if (!nombre || dentroDeTexto(antes) || /[@$%/]$/.test(antes)) return null;
+      const deMiembro = (m) => (m?.de && m.linea !== undefined ? sitio(m.de, m.linea, nombre, m.suelto ? "" : DECLARA) : null);
+      const ambito = ambitoEn(texto, cursor);
+      if (antes.endsWith(".")) {
+        const receptor = cadena(expresionFinal(antes.slice(0, -1)), ambito);
+        const lista = receptor.miembro;
+        if (receptor.tipo.startsWith("=enum:")) return lista?.valores?.includes(nombre) && lista.de ? sitio(lista.de, lista.linea, nombre) : null;
+        if (nombre === "new" && receptor.tipo) {
+          const r = tipoEscrito(receptor.tipo.replace(/^=/, "")).replace(/^res:/, "");
+          if (!(r in archivos)) return null;
+          const crear = leerGuion(archivos, r).miembros.find((m) => m.nombre === "_init");
+          return crear ? sitio(r, crear.linea, "_init", DECLARA) : delGuion(r);
+        }
+        return deMiembro(miembrosDe(receptor.tipo).find((m) => m.nombre === nombre));
+      }
+      const local = ambito.locales.find((l) => l.nombre === nombre && l.linea !== undefined);
+      if (local && !/\b(func|signal)\s+$/.test(antes)) return sitio(ruta, local.linea, nombre, local.dato ? EN_DATOS : DECLARA);
+      const suyo = deMiembro(miembrosDe(`res:${ruta}`).find((m) => m.nombre === nombre));
+      if (suyo) return suyo;
+      if (conNombre.has(nombre)) return delGuion(conNombre.get(nombre));
+      const global = globales.has(nombre) && variable(nombre, ambito).tipo;
+      return global?.startsWith?.("res:") && global.slice(4) in archivos ? delGuion(global.slice(4)) : null;
+    },
+
+    indice: indiceDe,
 
     /** La función que se está llamando en el cursor: { nombre, datos: ["a: int"], indice, tipo }, o null. */
     firma(texto, cursor) {

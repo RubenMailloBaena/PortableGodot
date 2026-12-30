@@ -108,6 +108,7 @@ const APP = [
   "js/vista_fotogramas.js",
   "js/vista_grupos.js",
   "js/vista_guia.js",
+  "js/vista_guiones.js",
   "js/vista_inspector.js",
   "js/vista_proyectos.js",
   "js/vista_senales.js",

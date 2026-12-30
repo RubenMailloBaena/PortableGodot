@@ -430,6 +430,11 @@ func _unhandled_input(event):
 - **Toca el número de una línea** para elegirla entera: así la borras, la copias o la cambias por otra.
 - Las flechas mueven el cursor. Si las mantienes pulsadas, siguen.
 - **Dos dedos**: cambia el tamaño de la letra.
+### Moverse por el código
+- **Ir a donde está escrito**: pon el cursor en una función, una variable o una clase tuya y toca «Ir a…», encima de las teclas. Va también a otros archivos: en `$Malo.morir()`, al script de ese nodo.
+- [Back|] vuelve a donde estabas. Puedes volver varios pasos.
+- [MemberMethod|] enseña las funciones del archivo. Toca una para ir a ella.
+- **Las pestañas** son los seis últimos archivos que has abierto. Cada uno recuerda por dónde ibas y lo que puedes deshacer.
 ### Autocompletado
 Sale solo mientras escribes: toca una sugerencia para ponerla. Conoce tus nodos, funciones, acciones y archivos. Dentro de los paréntesis de una función, te dice qué datos pide.
 ### El botón ƒ
@@ -802,6 +807,7 @@ func _process(_delta):
     print("posición: ", global_position)
 ```
 Lo que escribe `print` sale debajo del juego y en [Salida], junto con los errores.
+Si un error está subrayado, tócalo para ir a su línea. Con el juego en marcha, lo para.
 ### Problemas corrientes
 - **Todo negro o gris en 3D**: falta una `Camera3D`, o no mira hacia la escena.
 - **Todo muy oscuro**: falta una luz o un cielo. Mira [[Cielo, luz y niebla]].

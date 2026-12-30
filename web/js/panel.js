@@ -3,18 +3,24 @@
 
 const MAXIMO = 400;
 
-export function crearPanel(elemento) {
+const LUGAR = /\bres:\/\/([^\s:()]+\.gd(?:shader)?):(\d+)/;
+
+/** @param {(ruta: string, linea: number) => void} alTocar se ha tocado un error que dice dónde está; la línea, desde 0
+ *  @param {(ruta: string) => boolean} esDelProyecto */
+export function crearPanel(elemento, alTocar, esDelProyecto) {
   let pendientes = [];
+  let suError = []; // Las líneas del último error, mientras no se sepa dónde está: Godot lo dice después.
   let programado = false;
 
   function volcar() {
     programado = false;
     const abajo = elemento.scrollHeight - elemento.scrollTop - elemento.clientHeight < 40;
-    const nuevas = pendientes.slice(-MAXIMO).map(({ texto, clase }) => {
-      const linea = document.createElement("div");
-      linea.className = clase;
-      linea.textContent = texto;
-      return linea;
+    const nuevas = pendientes.slice(-MAXIMO).map((p) => {
+      p.linea = document.createElement("div");
+      p.linea.className = p.clase;
+      p.linea.textContent = p.texto;
+      if (p.lugar) enlazar(p);
+      return p.linea;
     });
     pendientes = [];
     elemento.append(...nuevas);
@@ -22,9 +28,33 @@ export function crearPanel(elemento) {
     if (abajo) elemento.scrollTop = elemento.scrollHeight;
   }
 
+  function enlazar({ linea, lugar }) {
+    linea.classList.add("con-lugar");
+    linea.setAttribute("role", "link");
+    linea.onclick = () => {
+      if (getSelection().isCollapsed) alTocar(...lugar); // Si no, se está copiando.
+    };
+  }
+
+  /** Dónde está el error, si lo dice esta línea. Vale también para las suyas que han salido antes. */
+  function buscarLugar(p) {
+    const [, ruta, linea] = p.texto.match(LUGAR) ?? [];
+    if (ruta && esDelProyecto(ruta)) {
+      p.lugar = [ruta, linea - 1];
+      for (const previa of suError) {
+        previa.lugar = p.lugar;
+        if (previa.linea) enlazar(previa);
+      }
+      suError = [];
+    } else if (/^\S/.test(p.texto)) suError = [p];
+    else if (suError.length) suError.push(p);
+  }
+
   return {
     escribir(texto, clase = "salida") {
-      pendientes.push({ texto, clase });
+      const p = { texto, clase };
+      if (clase === "error") buscarLugar(p);
+      pendientes.push(p);
       if (pendientes.length > MAXIMO * 2) pendientes = pendientes.slice(-MAXIMO);
       if (!programado) {
         programado = true;
@@ -37,6 +67,7 @@ export function crearPanel(elemento) {
     },
     limpiar() {
       pendientes = [];
+      suError = [];
       elemento.replaceChildren();
     },
   };

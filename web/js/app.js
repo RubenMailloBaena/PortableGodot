@@ -31,13 +31,14 @@ import { sonidosEn } from "./sonidos.js";
 import { abrirCopia } from "./vista_copia.js";
 import { avisarDeNombre, avisosDeBorrado, crearVistaEscena, pedirRuta } from "./vista_escena.js";
 import { crearVistaFotogramas } from "./vista_fotogramas.js";
+import { abrirFunciones, crearPestanas } from "./vista_guiones.js";
 import { crearVistaInspector } from "./vista_inspector.js";
 import { crearBotonDeProyecto } from "./vista_proyectos.js";
 import { crearVistaRecursos } from "./vista_recursos.js";
 import { crearVistaTemas } from "./vista_temas.js";
 
 const $ = (id) => document.getElementById(id);
-const panel = crearPanel($("panel"));
+const panel = crearPanel($("panel"), irAError, (ruta) => archivos !== null && !test && ruta in archivos);
 const estado = (texto) => { $("estado").textContent = texto; };
 const mensaje = (e) => e?.message ?? String(e);
 
@@ -103,6 +104,7 @@ let proyectos = null; // La lista. Solo uno está abierto.
 let archivos = null; // Ruta → contenido: los archivos .tscn, .gd y .gdshader del proyecto abierto, sus imágenes, sonidos y modelos.
 let abierto = null; // Script o shader que se ve en el editor.
 let doc = null; // La escena abierta.
+let abiertos = {}; // Las pestañas de la pestaña Script: id del proyecto → ruta → cuándo se vio.
 let plegados = {}; // Los nodos plegados en Escena: id del proyecto → escena → rutas.
 let guardando = null; // Escritura en curso, si la hay.
 let hayCambios = false;
@@ -143,7 +145,11 @@ function cambiarArchivos(cambiar, desdeElPrincipio = false) {
   cambiar();
   const guardado = guardarProyecto();
   doc.reabrir(!desdeElPrincipio && doc.ruta in archivos ? doc.ruta : principalDe(archivos));
-  abrirScript(!desdeElPrincipio && abierto in archivos ? abierto : codigosDe()[0] ?? null);
+  if (desdeElPrincipio) {
+    editor.olvidar();
+    pestanas.olvidar();
+  }
+  abrirScript(!desdeElPrincipio && abierto in archivos ? abierto : pestanas.ultimo ?? codigosDe()[0] ?? null);
   mostrarVista(vistaActual);
   return guardado;
 }
@@ -170,7 +176,7 @@ const sustituirProyecto = (nuevos) => cambiarArchivos(() => {
 
 const codigosDe = () => [...guionesDe(archivos), ...shadersDe(archivos)];
 /** El autocompletado y la documentación de lo que hay abierto, o null si sus datos aún no han llegado. */
-const ayudanteDe = (ruta) => (esShader(ruta) ? crearAyudanteDeShader() : conDatos ? crearAyudante(archivos, ruta) : null);
+const ayudanteDe = (ruta) => (esShader(ruta) ? crearAyudanteDeShader(ruta) : conDatos ? crearAyudante(archivos, ruta) : null);
 
 const editor = crearEditor($("editor"), {
   alCambiar(texto) {
@@ -180,19 +186,56 @@ const editor = crearEditor($("editor"), {
   },
   clases: () => new Set(guionesDe(archivos).map((r) => archivos[r].match(/^class_name\s+(\w+)/m)?.[1]).filter(Boolean)),
   ayudante: () => ayudanteDe(abierto),
+  irA: (sitio) => saltar(sitio),
+  volver: () => pestanas.volver(),
   alCambiarLetra: (letra) => guardar("letra", letra),
 });
 let conDatos = false; // Los del autocompletado, que se leen al abrir la pestaña.
 const PAUSA = 700; // Milisegundos sin escribir antes de buscar errores.
 
+const pestanas = crearPestanas($("pestanas"), {
+  archivos: () => archivos,
+  leer: () => (abiertos[idAbierto()] ??= {}),
+  guardar() { guardar("abiertos", abiertos).catch(() => {}); }, // Si no se pudiera, solo se perderían las pestañas.
+  abrir: (ruta) => abrirScript(ruta),
+  volver({ ruta, ...lugar }) {
+    if (ruta !== abierto) abrirScript(ruta);
+    editor.ponerLugar(lugar);
+  },
+  alCambiarVuelta: (hay) => editor.ponerVuelta(hay),
+});
+
+/** Va a un trozo de un script y lo resalta. Se puede volver a donde se estaba. */
+function saltar({ ruta, linea, columna, largo }) {
+  if (abierto) pestanas.apuntar({ ruta: abierto, ...editor.lugar });
+  if (ruta !== abierto) abrirScript(ruta);
+  if (vistaActual !== "script") mostrarVista("script");
+  editor.resaltar(linea, columna, largo);
+}
+
+/** Tras tocar un error en Salida. Si el juego está en marcha, lo para. */
+async function irAError(ruta, linea) {
+  if (juego) {
+    if (parando) return;
+    vistaActual = "script";
+    await parar();
+  }
+  if (!(ruta in archivos)) return;
+  const lineas = archivos[ruta].split("\n");
+  const n = Math.min(linea, lineas.length - 1);
+  const columna = lineas[n].match(/^\s*/)[0].length;
+  saltar({ ruta, linea: n, columna, largo: Math.max(1, lineas[n].length - columna) });
+}
+
 function abrirScript(ruta) {
   abierto = ruta;
+  pestanas.usar(ruta);
   $("archivo").replaceChildren(...codigosDe().map((s) => new Option(s, s, false, s === ruta)));
   $("barra-script").hidden = $("editor").hidden = !ruta;
   $("sin-scripts").hidden = Boolean(ruta);
   if (!ruta) return;
   $("renombrar-shader").hidden = !esShader(ruta);
-  editor.abrir(archivos[ruta], esShader(ruta) ? SHADER : GDSCRIPT);
+  editor.abrir(ruta, archivos[ruta], esShader(ruta) ? SHADER : GDSCRIPT);
   revisor.pedir(ruta);
 }
 
@@ -202,11 +245,13 @@ function abrirFuncion(ruta, funcion) {
   mostrarVista("script");
   editor.irALinea(lineaDe(archivos[ruta], funcion));
 }
-const abrirHallado = ({ ruta, linea, columna, largo }) => {
-  abrirScript(ruta);
-  mostrarVista("script");
-  editor.resaltar(linea, columna, largo);
-};
+$("funciones").append(icono("MemberMethod"));
+$("funciones").addEventListener("click", async () => {
+  await cargarDatos();
+  conDatos = true;
+  const linea = archivos[abierto].slice(0, editor.cursor).split("\n").length - 1;
+  abrirFunciones(abierto, ayudanteDe(abierto).indice(archivos[abierto]), linea, (f) => saltar({ ...f, ruta: abierto }));
+});
 $("archivo").addEventListener("change", (e) => abrirScript(e.target.value));
 $("renombrar-shader").append(icono("Rename"));
 $("renombrar-shader").addEventListener("click", async () => {
@@ -293,7 +338,7 @@ $("play").addEventListener("click", () => {
   ajustes.abrir(juego);
 });
 
-$("stop").addEventListener("click", async () => {
+async function parar() {
   $("stop").disabled = true;
   parando = true;
   soltarCampo(); // Lo último que se ha escrito al ajustar también cuenta.
@@ -310,7 +355,8 @@ $("stop").addEventListener("click", async () => {
   if (huboErrores && vistaActual !== "salida") boton("salida").classList.add("con-errores");
   await cerrarTest("detenido");
   if (cambios.length) preguntarAjustes(doc, archivos, cambios);
-});
+}
+$("stop").addEventListener("click", parar);
 
 // ---------- Tests ----------
 
@@ -430,7 +476,7 @@ $("menu").addEventListener("click", () => {
       fila("Info", "Guía de la app", () => { cerrar(); abrirGuia(); }, "Cómo se usa cada cosa, sin conexión"),
       fila("Help", "Documentación de Godot", () => { cerrar(); abrirDocumentacion(pagina); }, titulo),
       fila("HelpSearch", "Modo IA de Google", () => { cerrar(); preguntar(); }, "Con tu script, tu escena o los errores"),
-      fila("Search", "Buscar en los scripts", () => { cerrar(); abrirBuscar(archivos, abrirHallado); }),
+      fila("Search", "Buscar en los scripts", () => { cerrar(); abrirBuscar(archivos, saltar); }),
       fila("ImageTexture", "Imágenes", () => { cerrar(); recursos.abrir("Texture2D"); }),
       fila("AudioStreamPlayer", "Sonidos", () => { cerrar(); recursos.abrir("AudioStream"); }),
       fila("FontFile", "Fuentes", () => { cerrar(); recursos.abrir("Font"); }, "Letras para botones y textos"),
@@ -525,8 +571,8 @@ async function empezar() {
       acabarDeGuardar, guardar: guardarProyecto, sustituir: sustituirProyecto, sinVista, alCambiar: () => pintarProyecto(),
     });
     editor.ponerLetra(await leer("letra") ?? 16);
-    plegados = await leer("plegados") ?? {};
-    for (const id of Object.keys(plegados)) if (!proyectos.lista.some((p) => p.id === id)) delete plegados[id];
+    [plegados, abiertos] = [await leer("plegados") ?? {}, await leer("abiertos") ?? {}];
+    for (const datos of [plegados, abiertos]) for (const id of Object.keys(datos)) if (!proyectos.lista.some((p) => p.id === id)) delete datos[id];
     for (const [clave, informe] of Object.entries(INFORMES)) {
       const ultimo = await leer(clave);
       if (ultimo) escribir(informe(ultimo));
@@ -582,7 +628,7 @@ async function empezar() {
     plegados: { leer: () => (plegados[idAbierto()] ??= {}), guardar: () => { guardar("plegados", plegados).catch(() => {}); } },
   });
   pintarProyecto();
-  abrirScript(codigosDe()[0] ?? null);
+  abrirScript(pestanas.ultimo ?? codigosDe()[0] ?? null);
   $("play").disabled = $("menu").disabled = false;
   // Pide que el sistema no borre los datos por falta de espacio.
   navigator.storage?.persist?.().catch(() => {});

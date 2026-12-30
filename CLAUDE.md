@@ -22,6 +22,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    con una línea de tiempo en Vista: hecho.
 7. Programar cómodo desde el móvil, porque el uso principal serán prototipos para practicar mecánicas. Editor con colores,
    teclas de símbolos, zoom con los dedos y errores en rojo: hecho. Autocompletado y botón de funciones enteras: hecho.
+   Ir a la definición y volver, errores de Salida que llevan a su línea, lista de funciones y pestañas: hecho.
    Documentación de Godot y Modo IA de Google, en ⋮: hecho.
 8. 3D. El usuario quiere programarlo todo: nada de scripts, mecánicas ni jugadores ya montados. Joystick, botones en pantalla y
    acciones: hecho. Colisiones automáticas para modelos y figuras 3D: hecho. Guía de la app, en ⋮: hecho. Montar niveles más
@@ -108,6 +109,10 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   (`js/gdscript.js`), para conservar el cursor y la lupa de iOS. Las dos capas tienen que medir lo mismo: misma letra, renglón
   en píxeles enteros y mismo margen (iOS 26 ya no añade 3 px a los campos, como hacía antes). Se desplaza la caja que las contiene, no el `textarea`.
   Tocar un número elige su línea, y la papelera de las teclas la quita (`quitarLineas`). Deshacer es propio. La letra puede bajar de 16 px porque el `viewport` lleva `maximum-scale=1`.
+- Moverse por el código: `definicion` e `indice` (`js/completar.js` y `js/completar_shader.js`) dicen dónde está escrito cada nombre, leyendo solo el texto. `saltar`
+  (`js/app.js`) va y apunta desde dónde, para volver. `js/vista_guiones.js` son las pestañas, la vuelta y la hoja de funciones; las pestañas se guardan en la
+  clave `abiertos`. De cada script abierto, `js/editor.js` recuerda el cursor, el desplazamiento y lo que se puede deshacer (`dejados`).
+- Errores que se tocan: `js/panel.js` busca `res://archivo.gd:línea`. Godot lo dice después del mensaje, así que también se enlazan las líneas de antes.
 - Autocompletado: `js/completar.js` deduce de qué tipo es lo que hay antes del cursor y dice qué se puede poner (y qué datos
   pide la función que se está llamando), leyendo solo el texto de los scripts y las escenas, sin motor. Si no sabe el tipo, sugiere
   lo más corriente. Lo dibuja `js/editor.js` en una franja fija sobre las teclas, que comparte con el error. El botón ƒ cambia

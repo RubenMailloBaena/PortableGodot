@@ -11,9 +11,9 @@ Object.setPrototypeOf(S.funciones, null); // "constructor" no es una función de
 export const esShader = (ruta) => ruta.endsWith(".gdshader");
 export const shadersDe = (archivos) => Object.keys(archivos).filter(esShader).sort();
 
-/** Un shader sin comentarios, con las mismas líneas. Los textos entre comillas se quedan. */
+/** Un shader sin comentarios, con cada cosa en su mismo sitio. Los textos entre comillas se quedan. */
 export const limpiar = (codigo) =>
-  codigo.replace(/"[^"\n]*"|\/\/.*|\/\*[^]*?(?:\*\/|$)/g, (t) => (t[0] === '"' ? t : t.replace(/[^\n]+/g, " ")));
+  codigo.replace(/"[^"\n]*"|\/\/.*|\/\*[^]*?(?:\*\/|$)/g, (t) => (t[0] === '"' ? t : t.replace(/[^\n]/g, " ")));
 
 /** "canvas_item", "spatial"... */
 export const tipoDe = (codigo) => limpiar(codigo).match(/\bshader_type\s+(\w+)/)?.[1] ?? "";

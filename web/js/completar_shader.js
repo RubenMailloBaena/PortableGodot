@@ -80,9 +80,44 @@ function tipoFinal(texto, ambito) {
 }
 
 /** @returns lo mismo que `crearAyudante`, de js/completar.js */
-export function crearAyudanteDeShader() {
+export function crearAyudanteDeShader(ruta = "") {
+  /** Dónde empieza cada cosa que se crea en el shader: [{ nombre, i, fondo, funcion }]. `fondo`: dentro de cuántas llaves. */
+  function declaradas(texto) {
+    const limpio = limpiar(texto).replace(/"[^"\n]*"/g, (t) => " ".repeat(t.length));
+    const lista = [...limpio.matchAll(new RegExp(`(?:\\b(?:${TIPO}|struct)\\s*(?:\\[[^\\]]*\\])?\\s+|#define\\s+)(${NOMBRE})(\\s*\\()?`, "gu"))]
+      .map((m) => ({ nombre: m[1], i: m.index + m[0].length - m[1].length - (m[2]?.length ?? 0), funcion: Boolean(m[2]) && m[0][0] !== "#" }));
+    let fondo = 0;
+    let parentesis = 0;
+    let n = 0;
+    for (let i = 0; i < limpio.length && n < lista.length; i++) {
+      if (limpio[i] === "{") fondo++;
+      if (limpio[i] === "}") fondo--;
+      if (limpio[i] === "(") parentesis++;
+      if (limpio[i] === ")") parentesis--;
+      if (i === lista[n].i) Object.assign(lista[n++], { fondo, dato: parentesis > 0 });
+    }
+    return lista;
+  }
+  const lugar = (texto, { nombre, i }) => {
+    const antes = texto.slice(0, i).split("\n");
+    return { ruta, nombre, linea: antes.length - 1, columna: antes.at(-1).length, largo: nombre.length };
+  };
+
   return {
     hereda: () => false,
+    indice: (texto) => declaradas(texto).filter((d) => d.funcion && !d.fondo).map((d) => lugar(texto, d)),
+
+    definicion(texto, cursor) {
+      const linea = texto.slice(texto.slice(0, cursor).lastIndexOf("\n") + 1, cursor);
+      const inicio = cursor - texto.slice(0, cursor).match(/[\p{L}\p{N}_]*$/u)[0].length;
+      const nombre = texto.slice(inicio).match(new RegExp(`^${NOMBRE}`, "u"))?.[0];
+      if (!nombre || dentroDeTexto(linea) || texto[inicio - 1] === ".") return null;
+      const lista = declaradas(texto);
+      const esta = lista.findLastIndex((d) => d.funcion && !d.fondo && d.i <= inicio); // La función en la que está el cursor.
+      const hallada = lista.slice(esta + 1).findLast((d) => d.nombre === nombre && (d.fondo || d.dato) && d.i <= inicio)
+        ?? lista.find((d) => d.nombre === nombre && !d.fondo && !d.dato);
+      return hallada && hallada.i !== inicio ? lugar(texto, hallada) : null;
+    },
 
     sugerir(texto, cursor, sangria = "    ") {
       const linea = texto.slice(texto.lastIndexOf("\n", cursor - 1) + 1, cursor);
