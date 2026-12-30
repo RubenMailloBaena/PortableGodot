@@ -573,6 +573,15 @@ audio { width: 100%; }
 .pixelada { image-rendering: pixelated; }
 .propiedad .archivo { display: flex; align-items: center; justify-content: flex-start; gap: 12px; padding: 4px 12px; }
 .archivo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* El menú ⋮: cabe entero en la pantalla, sin desplazarse. */
+.menu { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.menu h3 { margin: 12px 0 6px; font-size: 13px; color: var(--tenue); }
+.rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+.rejilla button { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 46px; padding: 4px 10px; background: var(--hueco); font-size: 15px; line-height: 1.2; text-align: left; }
+.rejilla svg { flex: none; }
+.rejilla span { min-width: 0; }
+.rejilla small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tenue); font-size: 12px; font-weight: 400; }
+.rejilla button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .lista h3 { margin: 0; padding: 12px 12px 6px; font-size: 13px; color: var(--tenue); }
 .lista button {
   display: flex; align-items: center; gap: 12px; width: 100%; padding: 0 12px;

@@ -11,7 +11,11 @@ Un juego de Godot es un árbol de **nodos**. Cada nodo hace una cosa: dibujar, c
 El nodo que eliges en una pestaña es el mismo en las demás.
 ### Siempre a mano
 - [Play] guarda, abre el juego y lo ejecuta. [Stop] vuelve a donde estabas.
-- [GuiTabMenuHl|] Buscar, las imágenes, los sonidos, las fuentes, los temas, los modelos, las casillas, los recursos, las acciones, los ajustes del proyecto, los Autoload, la copia y las ayudas.
+- [GuiTabMenuHl|] Lo demás, en cuatro partes:
+- **Ayuda y búsqueda**: esta guía, la documentación, el Modo IA y buscar en los scripts.
+- **Archivos**: imágenes, sonidos, modelos, casillas, fuentes, temas y recursos.
+- **Proyecto**: acciones, mando, ajustes, Autoload y la copia en GitHub.
+- **Pruebas del móvil**: cuánto aguanta tu iPhone.
 > Todo se guarda solo, en el móvil, con cada cambio.
 
 ## Play | Tu primer juego en 3D | De cero a algo que se mueve
@@ -917,5 +921,5 @@ Son proyectos de Godot 4.8 normales. Descarga el repositorio y abre con el edito
 
 ## Help | Más ayuda | Documentación de Godot y Modo IA
 En [GuiTabMenuHl|] hay dos ayudas más, que necesitan conexión:
-- [Help|Documentación de Godot]: la página de Godot sobre lo que hay en el cursor del script, o sobre el nodo elegido.
+- [Help|Documentación]: la página de Godot sobre lo que hay en el cursor del script, o sobre el nodo elegido.
 - [HelpSearch|Modo IA de Google]: escribe una pregunta y elige qué enseñarle. La app la copia para que la pegues allí.

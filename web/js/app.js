@@ -509,28 +509,34 @@ const verAutoload = () => abrirAutoload(archivos, {
 
 $("menu").addEventListener("click", () => {
   const { titulo, pagina } = queDocumentar();
-  const cerrar = abrirHoja("PhoneGodot", [
+  const boton = (dibujo, nombre, accion, detalle) => elemento("button", { onclick: () => { cerrar(); accion(); } },
+    icono(dibujo), elemento("span", { textContent: nombre }, ...(detalle ? [elemento("small", { textContent: detalle })] : [])));
+  const seccion = (nombre, ...botones) => [elemento("h3", { textContent: nombre }), elemento("div", { className: "rejilla" }, ...botones)];
+  const deTipo = (dibujo, nombre, tipo) => boton(dibujo, nombre, () => recursos.abrir(tipo));
+  const cerrar = abrirHoja("PhoneGodot", [elemento("div", { className: "menu" },
     elemento("p", { textContent: conexion }),
-    elemento("div", { className: "lista" },
-      fila("Info", "Guía de la app", () => { cerrar(); abrirGuia(); }, "Cómo se usa cada cosa, sin conexión"),
-      fila("Help", "Documentación de Godot", () => { cerrar(); abrirDocumentacion(pagina); }, titulo),
-      fila("HelpSearch", "Modo IA de Google", () => { cerrar(); preguntar(); }, "Con tu script, tu escena o los errores"),
-      fila("Search", "Buscar en los scripts", () => { cerrar(); abrirBuscar(archivos, saltar); }),
-      fila("ImageTexture", "Imágenes", () => { cerrar(); recursos.abrir("Texture2D"); }),
-      fila("AudioStreamPlayer", "Sonidos", () => { cerrar(); recursos.abrir("AudioStream"); }),
-      fila("FontFile", "Fuentes", () => { cerrar(); recursos.abrir("Font"); }, "Letras para botones y textos"),
-      fila("Theme", "Temas", () => { cerrar(); temas.abrir(); }, "El mismo aspecto para todos los menús"),
-      fila("MeshInstance3D", "Modelos 3D", () => { cerrar(); recursos.abrir("PackedScene"); }),
-      fila("TileSet", "Casillas", () => { cerrar(); recursos.abrir("TileSet"); }, "Para pintar niveles 2D"),
-      fila("ResourcePreloader", "Recursos", () => { cerrar(); propios.abrir(); }, "Armas, enemigos… con tus propios datos"),
-      fila("InputEventAction", "Acciones", () => { cerrar(); abrirAcciones(archivos, guardarProyecto); }, "Lo que pulsan los botones de la pantalla"),
-      fila("TouchScreenButton", "Mando y mensajes", () => { cerrar(); zona.abrirMando(); }, "Lo que hay debajo y encima del juego"),
-      fila("Tools", "Ajustes del proyecto", () => { cerrar(); verConfiguracion(); }, "Pantalla, gravedad y capas"),
-      fila("AutoPlay", "Autoload", () => { cerrar(); verAutoload(); }, "Scripts y escenas siempre cargados"),
-      fila("Save", "Copia en GitHub", () => { cerrar(); abrirCopia(archivos, proyectos); }),
-      fila("GPUParticles2D", "Test de memoria", () => { cerrar(); testDeMemoria(); }),
-      fila("Camera3D", "Test 3D (1 minuto)", () => { cerrar(); test3D(); })),
-  ]);
+    ...seccion("Ayuda y búsqueda",
+      boton("Info", "Guía de la app", abrirGuia),
+      boton("Search", "Buscar en los scripts", () => abrirBuscar(archivos, saltar)),
+      boton("Help", "Documentación", () => abrirDocumentacion(pagina), titulo),
+      boton("HelpSearch", "Modo IA de Google", preguntar)),
+    ...seccion("Archivos",
+      deTipo("ImageTexture", "Imágenes", "Texture2D"),
+      deTipo("AudioStreamPlayer", "Sonidos", "AudioStream"),
+      deTipo("MeshInstance3D", "Modelos 3D", "PackedScene"),
+      deTipo("TileSet", "Casillas", "TileSet"),
+      deTipo("FontFile", "Fuentes", "Font"),
+      boton("Theme", "Temas", () => temas.abrir()),
+      boton("ResourcePreloader", "Recursos", () => propios.abrir(), "Armas, enemigos… con tus datos")),
+    ...seccion("Proyecto",
+      boton("InputEventAction", "Acciones", () => abrirAcciones(archivos, guardarProyecto)),
+      boton("TouchScreenButton", "Mando y mensajes", () => zona.abrirMando()),
+      boton("Tools", "Ajustes del proyecto", verConfiguracion),
+      boton("AutoPlay", "Autoload", verAutoload),
+      boton("Save", "Copia en GitHub", () => abrirCopia(archivos, proyectos), "Guardar y recuperar todo")),
+    ...seccion("Pruebas del móvil",
+      boton("GPUParticles2D", "Test de memoria", testDeMemoria),
+      boton("Camera3D", "Test 3D (1 minuto)", test3D)))]);
 });
 
 // ---------- Teclado del iPhone ----------
