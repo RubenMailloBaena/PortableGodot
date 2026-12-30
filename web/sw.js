@@ -63,6 +63,7 @@ const APP = [
   "js/espacio.js",
   "js/exportadas.js",
   "js/explicaciones.js",
+  "js/formato.js",
   "js/fotogramas.js",
   "js/gdscript.js",
   "js/github.js",

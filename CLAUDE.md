@@ -24,6 +24,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    teclas de símbolos, zoom con los dedos y errores en rojo: hecho. Autocompletado y botón de funciones enteras: hecho.
    Ir a la definición y volver, errores de Salida que llevan a su línea, lista de funciones y pestañas: hecho.
    Renombrar en todas partes, botones de línea, buscar y reemplazar en el archivo, avisos en amarillo y plegar funciones: hecho.
+   Ordenar el script entero de un toque: hecho.
    Documentación de Godot y Modo IA de Google, en ⋮: hecho.
    Inspector: arrastrar números, cuentas, explicaciones, ver solo lo cambiado, copiar y pegar, `.RIGHT` y varios nodos a la vez: hecho.
 8. 3D. El usuario quiere programarlo todo: nada de scripts, mecánicas ni jugadores ya montados. Joystick, botones en pantalla y
@@ -128,6 +129,9 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   (`js/gdscript.js`), para conservar el cursor y la lupa de iOS. Las dos capas tienen que medir lo mismo: misma letra, renglón
   en píxeles enteros y mismo margen (iOS 26 ya no añade 3 px a los campos, como hacía antes). Se desplaza la caja que las contiene, no el `textarea`.
   Tocar un número elige su línea, y la papelera de las teclas la quita (`quitarLineas`). Deshacer es propio. La letra puede bajar de 16 px porque el `viewport` lleva `maximum-scale=1`.
+- Ordenar el script (la escoba, en la pestaña Script y junto a las teclas): `js/formato.js`, sin motor. Solo toca los huecos: al acabar compara lo escrito trozo a trozo y, si algo
+  cambia, no hace nada. Lo que no tenía sangría lo mete en su bloque y lo devuelve en `dudas`. Solo GDScript. Al cambiarlo, compáralo con los scripts de prueba de Godot
+  (`modules/gdscript/tests/scripts`): tienen que hacer lo mismo antes y después.
 - Moverse por el código: `definicion` e `indice` (`js/completar.js` y `js/completar_shader.js`) dicen dónde está escrito cada nombre, leyendo solo el texto. `saltar`
   (`js/app.js`) va y apunta desde dónde, para volver. `js/vista_guiones.js` son las pestañas, la vuelta y la hoja de funciones; las pestañas se guardan en la
   clave `abiertos`. De cada script abierto, `js/editor.js` recuerda el cursor, el desplazamiento y lo que se puede deshacer (`dejados`).

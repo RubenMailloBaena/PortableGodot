@@ -279,6 +279,7 @@ function abrirScript(ruta) {
   $("sin-scripts").hidden = Boolean(ruta);
   if (!ruta) return;
   $("funciones").hidden = esJson(ruta);
+  $("ordenar").hidden = esJson(ruta) || esShader(ruta);
   editor.abrir(ruta, archivos[ruta], esShader(ruta) ? SHADER : esJson(ruta) ? DATOS : GDSCRIPT);
   if (vistaActual === "script") abrirMotor(); // Entre un script y un .json, uno necesita el motor y el otro no.
   revisar();
@@ -298,6 +299,8 @@ $("funciones").addEventListener("click", async () => {
   abrirFunciones(abierto, ayudanteDe(abierto).indice(archivos[abierto]), linea, (f) => saltar({ ...f, ruta: abierto }),
     { plegadas: editor.hayPlegadas, plegar: editor.plegarTodas });
 });
+$("ordenar").append(icono("Clear"));
+$("ordenar").addEventListener("click", editor.ordenar);
 $("buscar").append(icono("Search"));
 $("buscar").addEventListener("click", editor.buscar);
 $("archivo").addEventListener("change", (e) => abrirScript(e.target.value));

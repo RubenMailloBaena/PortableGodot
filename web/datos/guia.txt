@@ -517,6 +517,13 @@ El botón de tres puntos, a la izquierda de los signos, los cambia por otra fila
 - **Comentar** pone o quita el `#` de la línea del cursor, o de todas las elegidas.
 - **Duplicar** la repite debajo. Las flechas la suben o la bajan.
 - Ahí están también Buscar, Renombrar y Plegar.
+### Ordenar el script
+[Clear|] arregla el script entero de un toque. Está arriba y también encima del teclado, a la izquierda de los signos.
+- Pone cada línea a su altura, con cuatro espacios por nivel.
+- Pone los espacios que faltan y quita los que sobran: `x=a+1` pasa a `x = a + 1`.
+- Separa las funciones con una línea en blanco y quita las que sobran.
+Solo cambia los huecos, nunca lo que has escrito, y se puede deshacer.
+> Si unas líneas no tenían ninguna sangría, las mete en su bloque y te dice cuáles son. Repásalas: por ejemplo, dentro de un `if` deja solo la primera. Si falta cerrar un paréntesis o unas comillas, te lleva a la línea y no cambia nada.
 ### Buscar y cambiar en el archivo
 1. Toca [Search|]. Si tienes una palabra elegida, busca esa.
 2. Las flechas van de un resultado a otro. **Aa** distingue mayúsculas.

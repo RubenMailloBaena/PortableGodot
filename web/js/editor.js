@@ -3,6 +3,7 @@
 // El campo mide lo que el texto entero y lo que se desplaza es la caja que contiene a los dos: así van siempre juntos.
 import { crearBuscador } from "./buscador.js";
 import { GDSCRIPT } from "./gdscript.js";
+import { ordenar } from "./formato.js";
 import { botonIcono, elemento } from "./hojas.js";
 import { aplicar, plantillasPara } from "./plantillas.js";
 
@@ -61,7 +62,9 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
     if (conTeclado) codigo.focus({ preventScroll: true });
     if (hallado) codigo.setSelectionRange(hallado.i, hallado.i + hallado.largo);
   } });
-  contenedor.replaceChildren(buscador.elemento, caja, ayuda, teclas);
+  const parte = elemento("p", { className: "parte", hidden: true }); // Cómo ha ido al ordenar.
+  parte.setAttribute("role", "status");
+  contenedor.replaceChildren(buscador.elemento, caja, elemento("div", { className: "sitio-parte" }, parte), ayuda, teclas);
 
   // ---------- Dibujo ----------
 
@@ -316,6 +319,43 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
     codigo.value = texto;
     apuntar("", cursor, cursor);
     trasCambiar(false);
+  }
+
+  // ---------- Ordenar ----------
+
+  let relojDeParte = 0;
+  function avisar(texto, clase = "") {
+    parte.textContent = texto;
+    parte.className = `parte ${clase}`;
+    parte.hidden = false;
+    clearTimeout(relojDeParte);
+    relojDeParte = setTimeout(() => { parte.hidden = true; }, clase ? 8000 : 2500);
+  }
+
+  /** Arregla la sangría, los espacios y las líneas en blanco de todo el script. Se deshace de una vez. */
+  function ordenarTodo() {
+    const antes = desplegado(codigo.value);
+    const { codigo: nuevo, dudas, fallo } = ordenar(antes);
+    if (fallo) {
+      irALinea(destapar(fallo.linea));
+      return avisar(`Línea ${fallo.linea + 1}: ${fallo.texto}. Arréglalo y vuelve a ordenar.`, "mal");
+    }
+    if (nuevo === antes) return avisar("Ya estaba ordenado");
+    // El cursor sigue detrás de la misma letra, y a la misma altura de la pantalla: solo cambian los huecos.
+    let letras = desplegado(codigo.value.slice(0, codigo.selectionEnd)).replace(/\s/g, "").length;
+    let cursor = 0;
+    for (; letras; cursor++) if (/\S/.test(nuevo[cursor])) letras--;
+    const altura = lineaDelCursor() * renglon - caja.scrollTop;
+    desplegar(0, codigo.value.length);
+    cambiarTodo(nuevo, cursor);
+    codigo.setSelectionRange(cursor, cursor);
+    caja.scrollTop = lineaDelCursor() * renglon - altura;
+    escrito = null; // No se ha escrito nada: que no salgan sugerencias.
+    ayudar();
+    if (!dudas.length) return avisar("Ordenado");
+    const cuales = dudas.length > 5 ? `${dudas.slice(0, 5).map((l) => l + 1).join(", ")}…` : dudas.map((l) => l + 1).join(", ").replace(/, (\d+)$/, " y $1");
+    irALinea(dudas[0]);
+    avisar(`Ordenado, pero sin sangría no se sabe dónde acaba cada bloque. Repasa ${dudas.length > 1 ? "las líneas" : "la línea"} ${cuales}`, "dudas");
   }
 
   // ---------- Sugerencias ----------
@@ -756,9 +796,10 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
   const signos = elemento("div", { className: "signos" });
   const bComentar = elemento("button", { textContent: "Comentar", onclick: comentar });
   const bRenombrar = elemento("button", { textContent: "Renombrar", onclick: () => renombrar() });
+  const bOrdenar = botonIcono("Clear", "Ordenar todo el script", ordenarTodo, "ordenar");
   function ponerLengua(nueva) {
     lengua = nueva;
-    bPlantillas.hidden = nueva !== GDSCRIPT; // Sus botones escriben GDScript.
+    bPlantillas.hidden = bOrdenar.hidden = nueva !== GDSCRIPT; // Escriben GDScript, o solo saben ordenarlo.
     bComentar.hidden = bRenombrar.hidden = !nueva.marca; // Un .json no tiene ni comentarios ni nombres.
     signos.replaceChildren(...lengua.simbolos.map((s) => elemento("button", { textContent: s, onclick: () => {
       if (PAREJAS[s[0]] === s[1] && teclear(s[0])) return;
@@ -802,7 +843,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
     bLineas.setAttribute("aria-pressed", !lineas.hidden);
   }, "abrir-lineas");
   bLineas.setAttribute("aria-pressed", "false");
-  teclas.append(elemento("div", { className: "fila-signos" }, bLineas, signos, lineas), elemento("div", { className: "mandos" },
+  teclas.append(elemento("div", { className: "fila-signos" }, bLineas, bOrdenar, signos, lineas), elemento("div", { className: "mandos" },
     botonIcono("Remove", "Quitar la línea", quitarLineas),
     conClic(tecla("⇥", "Sangrar"), () => sangrar(true)), conClic(tecla("⇤", "Quitar sangría"), () => sangrar(false)),
     repetible(tecla("←", "Izquierda"), () => mover("izquierda")), repetible(tecla("→", "Derecha"), () => mover("derecha")),
@@ -868,6 +909,7 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
     resaltar,
     ponerLetra,
     buscar,
+    ordenar: ordenarTodo,
     /** Pliega todas las funciones o, si hay alguna plegada, las despliega. */
     plegarTodas,
     get hayPlegadas() { return FICHA.test(codigo.value); },
