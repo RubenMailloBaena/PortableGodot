@@ -404,7 +404,8 @@ body.con-barra #estado { flex: 1; min-width: 0; padding: 0 4px; font-size: 12px;
 }
 #mando.apagado:not(.sin-mando) > * { opacity: .45; }
 #mando.sin-mando > :not(p) { display: none; }
-.mando-y-mensajes { overscroll-behavior: contain; }
+/* En una hoja, que mide lo que su contenido, el «flex: 1» de .propiedades vale 0 de alto en Safari. */
+dialog > .propiedades { flex: 0 1 auto; overscroll-behavior: contain; }
 .mando-y-mensajes select { flex: 0 0 60%; }
 .mando-y-mensajes .propiedad:has(.cuadrado) select { flex-basis: calc(60% - 52px); }
 .mando-y-mensajes .cuadrado { flex: 0 0 44px; min-height: 44px; }
