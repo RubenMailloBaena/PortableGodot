@@ -47,6 +47,20 @@ function partesDe(nodo) {
   return recordado?.texto === texto ? recordado.partes : separar(texto);
 }
 
+/** La matriz entera, como la usa js/sitio.js: { m: filas, p: posición }. null si no se entiende. */
+export function matrizDe(nodo) {
+  if (!separar(guardado(nodo))) return null;
+  const n = guardado(nodo).slice(12, -1).split(",").map(Number);
+  return { m: [n.slice(0, 3), n.slice(3, 6), n.slice(6, 9)], p: n.slice(9) };
+}
+
+export function ponerMatriz(nodo, { m, p }) {
+  const numeros = [...m.flat().map((v) => Number(v.toFixed(7))), ...p.map((v) => Number(v.toFixed(5)))];
+  const texto = `Transform3D(${numeros.map((v) => v || 0).join(", ")})`;
+  if (texto === (nodo.base?.transform ?? IDENTIDAD)) delete nodo.props.transform;
+  else nodo.props.transform = texto;
+}
+
 const deLaOriginal = (nodo) => separar(nodo.base?.transform ?? IDENTIDAD);
 
 export const esDeEspacio = (nombre) => ["position", "rotation", "scale"].includes(nombre);

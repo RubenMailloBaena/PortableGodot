@@ -38,6 +38,7 @@ import { crearBotonDeProyecto } from "./vista_proyectos.js";
 import { abrirRenombrar } from "./vista_renombrar.js";
 import { crearVistaRecursos } from "./vista_recursos.js";
 import { crearVistaTemas } from "./vista_temas.js";
+import { olvidarCopiado } from "./varios.js";
 
 const $ = (id) => document.getElementById(id);
 const panel = crearPanel($("panel"), irAError, (ruta) => archivos !== null && !test && ruta in archivos);
@@ -173,6 +174,7 @@ async function sinVista(hacer) {
  *  lo comparten todas las vistas. */
 const sustituirProyecto = (nuevos) => cambiarArchivos(() => {
   vista.olvidar();
+  olvidarCopiado(); // Lo copiado usa archivos del otro.
   for (const ruta of Object.keys(archivos)) delete archivos[ruta];
   Object.assign(archivos, nuevos);
 }, true);

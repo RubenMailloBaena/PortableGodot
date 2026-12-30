@@ -241,28 +241,32 @@ export function buscarDesde(raiz, desde, ruta) {
   return hallado.resto && (!hallado.nodo.instancia || hallado.resto.startsWith("..")) ? null : hallado;
 }
 
-/** Las rutas a otros nodos que hay en las propiedades: [{ nodo, clave, destinos }]. Cuentan desde el nodo que las tiene. */
-function rutasEnPropiedades(raiz) {
+/** Las rutas a otros nodos que hay en las propiedades de uno: [{ nodo, clave, destinos }]. Cuentan desde él. */
+export function destinosEn(raiz, nodo) {
   const apuntes = [];
-  for (const { nodo } of recorrer(raiz)) {
-    for (const [clave, valor] of Object.entries(nodo.props)) {
-      const textos = [valor].flat().filter((t) => typeof t === "string" && t.includes("NodePath("));
-      const destinos = textos.flatMap((t) => [...t.matchAll(RUTA)].map(([, ruta]) => buscarDesde(raiz, nodo, sinComillas(`"${ruta}"`))));
-      if (destinos.some(Boolean)) apuntes.push({ nodo, clave, destinos });
-    }
+  for (const [clave, valor] of Object.entries(nodo.props)) {
+    const textos = [valor].flat().filter((t) => typeof t === "string" && t.includes("NodePath("));
+    const destinos = textos.flatMap((t) => [...t.matchAll(RUTA)].map(([, ruta]) => buscarDesde(raiz, nodo, sinComillas(`"${ruta}"`))));
+    if (destinos.some(Boolean)) apuntes.push({ nodo, clave, destinos });
   }
   return apuntes;
 }
 
-function corregirPropiedades(raiz, apuntes) {
+/** Devuelve los nombres de los nodos a los que se les ha quedado alguna vacía. */
+function corregirPropiedades(raiz, apuntes, ahoraEs) {
+  const vacias = [];
   const vivos = new Set([...recorrer(raiz)].map((r) => r.nodo));
   for (const { nodo, clave, destinos } of apuntes) {
     if (!vivos.has(nodo)) continue;
     let i = 0;
     const corregir = (texto) => texto.replace(RUTA, (escrita, dentro) => {
-      const destino = destinos[i++];
-      if (!destino) return escrita;
-      if (!vivos.has(destino.nodo)) return 'NodePath("")';
+      const antiguo = destinos[i++];
+      if (!antiguo) return escrita;
+      const destino = { ...antiguo, nodo: ahoraEs(antiguo.nodo) };
+      if (!vivos.has(destino.nodo)) {
+        vacias.push(nodo.nombre);
+        return 'NodePath("")';
+      }
       const antes = sinComillas(`"${dentro}"`);
       const ahora = buscarDesde(raiz, nodo, antes);
       if (ahora?.nodo === destino.nodo && ahora.resto === destino.resto) return escrita;
@@ -274,6 +278,7 @@ function corregirPropiedades(raiz, apuntes) {
     if (nuevo === 'NodePath("")' && !nodo.base?.[clave]) delete nodo.props[clave];
     else nodo.props[clave] = nuevo;
   }
+  return vacias;
 }
 
 /** Cambia las pistas de las animaciones de una escena, y dice cuántas.
@@ -296,9 +301,13 @@ export function cambiarPistas(raiz, cambiar) {
 }
 
 /** Hace un cambio en el árbol (renombrar, mover o borrar nodos) y corrige las propiedades y las animaciones, como Godot:
- *  siguen apuntando a los mismos nodos. Lo que apuntaba a uno borrado queda vacío, y sus pistas se quitan. */
-export function conRutas(raiz, cambiar) {
-  const enPropiedades = rutasEnPropiedades(raiz);
+ *  siguen apuntando a los mismos nodos. Lo que apuntaba a uno borrado queda vacío, y sus pistas se quitan.
+ *  @param {Map<object, object | null>} [equivale] al pegar en otra escena: qué nodo hace allí de cada uno de los que no vienen. Las
+ *    pistas de los que no tienen ninguno se conservan, por si se les da uno con el mismo nombre
+ *  @returns {string[]} los nombres de los nodos a los que se les ha quedado algo vacío */
+export function conRutas(raiz, cambiar, equivale) {
+  const ahoraEs = (nodo) => (equivale?.has(nodo) ? equivale.get(nodo) : nodo);
+  const enPropiedades = [...recorrer(raiz)].flatMap(({ nodo }) => destinosEn(raiz, nodo));
   const apuntes = [];
   for (const { nodo: jugador } of recorrer(raiz)) {
     if (jugador.tipo !== "AnimationPlayer") continue;
@@ -310,7 +319,7 @@ export function conRutas(raiz, cambiar) {
     }
   }
   cambiar();
-  corregirPropiedades(raiz, enPropiedades); // Antes: una de ellas dice desde dónde cuenta sus rutas un AnimationPlayer.
+  const vacias = corregirPropiedades(raiz, enPropiedades, ahoraEs); // Antes: una de ellas dice desde dónde cuenta sus rutas un AnimationPlayer.
   for (const recurso of new Set(apuntes.map((a) => a.recurso))) {
     const suyos = apuntes.filter((a) => a.recurso === recurso);
     const { jugador } = suyos[0];
@@ -318,10 +327,12 @@ export function conRutas(raiz, cambiar) {
     if (!base) continue;
     const animacion = leerAnimacion(recurso);
     const antes = animacion.pistas.map((p) => p.ruta).join("\n");
-    for (const { i, nodo, resto } of suyos) {
+    for (const { i, nodo: antiguo, resto } of suyos) {
       const pista = animacion.pistas[i];
+      const nodo = ahoraEs(antiguo);
       if (!contiene(raiz, nodo)) {
-        pista.sobra = true;
+        if (equivale) vacias.push(jugador.nombre);
+        else pista.sobra = true;
         continue;
       }
       const ruta = [rutaEntre(raiz, base, nodo), resto].filter(Boolean).join("/");
@@ -330,4 +341,5 @@ export function conRutas(raiz, cambiar) {
     animacion.pistas = animacion.pistas.filter((p) => !p.sobra);
     if (animacion.pistas.map((p) => p.ruta).join("\n") !== antes) escribirAnimacion(recurso, animacion);
   }
+  return vacias;
 }

@@ -69,6 +69,8 @@ export function crearVista3D(vista) {
   }
 
   function porQueNo(nodo) {
+    if (vista.varios && vista.herramienta !== "mover") return "De uno en uno";
+    if (vista.varios && nodo === doc.raiz) return "Es la raíz";
     if (hereda(nodo.tipo, "CanvasItem")) return "Se ve en 2D";
     if (!hereda(nodo.tipo, "Node3D") || !seEntiende(nodo, "position")) return "No tiene posición";
     if (nodo.tipo === "BoneAttachment3D" && nodo.props.override_pose !== "true") return "Lo lleva su hueso: mueve lo que tiene dentro";
@@ -120,7 +122,7 @@ export function crearVista3D(vista) {
       pedir("dibujos", JSON.stringify(Object.fromEntries([...clases].map((c) => [c, svgDe(c)]))), vista.densidad);
     },
     alCargar: () => vista.anotar(vista.ventana.conLuzDePrueba ? "Luz de prueba, solo en esta vista. En el juego hace falta una." : ""),
-    elegir: (ruta) => pedir("elegir", ruta, porQueNo(doc.elegido) ? "" : vista.herramienta, vista.cuadricula),
+    elegir: (nodo, otros) => pedir("elegir", vista.ruta(nodo), porQueNo(nodo) ? "" : vista.herramienta, vista.cuadricula, JSON.stringify(otros.map(vista.ruta))),
     tirador: ([x, y], margen) => pedir("tirador", x, y, margen),
     queArrastra: (tirador) => tirador,
     alSoltar: () => pedir("soltar"),

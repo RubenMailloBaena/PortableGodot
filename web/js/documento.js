@@ -13,7 +13,8 @@ const ESCENA = { abrir: abrirEscena, escribir: (_, raiz) => escribirTscn(raiz) }
  *  @param {typeof ESCENA} [formato] cómo se lee y se escribe, si no es una escena */
 export function crearDocumento(archivos, inicial, alGuardar, formato = ESCENA) {
   let ruta, raiz, elegido;
-  let otros = []; // Los demás nodos marcados, para cambiarlos a la vez en el Inspector.
+  let otros = []; // Los demás nodos marcados, para cambiarlos a la vez.
+  let marcando = false; // Tocar un nodo, en Escena o en Vista, lo marca o lo desmarca, en vez de elegirlo.
   let pasado, futuro; // Textos de la escena.
   let conocido; // El que corresponde a `raiz`.
   const aparcadas = new Map(); // Escena → { pasado, futuro, elegido } al dejar de verla.
@@ -32,6 +33,7 @@ export function crearDocumento(archivos, inicial, alGuardar, formato = ESCENA) {
     ({ pasado, futuro } = aparcadas.get(ruta) ?? { pasado: [], futuro: [] });
     elegido = buscarRuta(raiz, aparcadas.get(ruta)?.elegido ?? []) ?? raiz;
     otros = [];
+    marcando = false;
   }
 
   function viajar(desde, hacia) {
@@ -43,6 +45,7 @@ export function crearDocumento(archivos, inicial, alGuardar, formato = ESCENA) {
     raiz = formato.abrir(archivos, ruta, texto);
     elegido = buscarRuta(raiz, donde) ?? raiz;
     otros = suyos.map((r) => buscarRuta(raiz, r)).filter((n) => n && n !== elegido);
+    if (suyos.length && !otros.length) marcando = false; // Los marcados eran los que se acaban de ir.
     guardar(texto);
     avisar();
   }
@@ -56,6 +59,12 @@ export function crearDocumento(archivos, inicial, alGuardar, formato = ESCENA) {
     get elegido() { return elegido; },
     /** El elegido y los demás marcados. */
     get marcados() { return marcados(); },
+    get marcando() { return marcando; },
+    set marcando(si) {
+      marcando = si;
+      if (!si) otros = [];
+      avisar();
+    },
     get puedeDeshacer() { return pasado.length > 0; },
     get puedeRehacer() { return futuro.length > 0; },
     /** f(origen) se llama tras cada cambio; origen dice quién lo hizo. */
@@ -79,9 +88,10 @@ export function crearDocumento(archivos, inicial, alGuardar, formato = ESCENA) {
       else if (ruta in archivos) this.reabrir();
     },
     elegir(nodo) { elegido = nodo; otros = []; avisar(); },
-    /** Marca otro nodo, o lo desmarca. Siempre queda uno. */
+    elegirVarios(nodos) { [elegido, ...otros] = nodos; avisar(); },
+    /** Marca otro nodo, o lo desmarca. Siempre queda uno. La raíz, que es la que está elegida cuando no hay nada, deja su puesto. */
     marcar(nodo) {
-      const todos = marcados();
+      const todos = marcados().filter((n, _, { length }) => length > 1 || n !== raiz || nodo === raiz);
       const quedan = todos.includes(nodo) ? todos.filter((n) => n !== nodo) : [...todos, nodo];
       if (quedan.length) [elegido, ...otros] = quedan;
       avisar();

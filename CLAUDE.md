@@ -42,6 +42,9 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
     un nodo o de otro recurso, hecho.
 14. Aspecto de la interfaz. Estilos (`StyleBox`), fuentes y `LabelSettings` en cada nodo, también desde Vista: hecho. Temas (`Theme`), de un nodo o de todo el proyecto: hecho.
 15. Abrir un `.glb` por dentro, para colgar algo de un hueso o cambiar sus nodos: hecho. Fuera: abrir por dentro una copia de otra escena.
+16. Tres entregas aprobadas. Editar escenas más rápido (varios nodos a la vez en Escena y en Vista, copiar y pegar entre escenas, guardar un nodo como escena,
+    cambiar de padre sin moverse de sitio): hecho. Faltan: pistas de `AnimationPlayer` que llamen a funciones y que suenen; y buses de audio con efectos, partidas
+    guardadas y archivos `.json`. Fuera: girar o escalar varios a la vez.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -102,7 +105,12 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Tocar el nombre de una propiedad abre `js/vista_propiedad.js`: explicación, copiar y pegar (`paraPegar` decide si lo copiado vale). Las explicaciones salen del
   editor, ya en español, con `herramientas/generar_explicaciones.py`; las de un `@export`, de su comentario `##` (`comentarioDe`, en `js/exportadas.js`).
 - `datosDe` (`js/vista_inspector.js`) guarda de cada fila su propiedad, cómo se lee y se pone, y si está cambiada (el botón Cambiado).
-- Varios nodos a la vez: `marcados`, en `js/documento.js`; se marcan en Escena. `filaDeVarios` pide a cada nodo la fila que haría, sin dibujarla (`queFila`), y junta sus
+- Varios nodos a la vez: `marcados` y `marcando`, en `js/documento.js`; se marcan en Escena o en Vista. `js/varios.js` los mueve, duplica, borra, copia y pega, y hace
+  una escena con uno. Copiar guarda el texto de la escena entera, para saber al pegar a qué apuntaba cada cosa (`equivale`, en `conRutas`); se olvida al cambiar de
+  proyecto. En Vista, el visor mueve al elegido y los demás (`otros`) hacen el mismo camino; con una animación, unos puntos o unas casillas a medias, solo el elegido.
+- Cambiar de padre sin moverse de sitio: `conSuSitio` (`js/sitio.js`) hace las cuentas en JavaScript, sin motor. De un Control solo conserva la posición, como Godot; lo
+  que está en un `Container`, o lo coloca otro nodo al jugar (`PathFollow2D`, un hueso), conserva sus números.
+- En el Inspector, `filaDeVarios` pide a cada nodo la fila que haría, sin dibujarla (`queFila`), y junta sus
   accesos en uno. Los campos avisan con `alCambiar(texto, suyo)`: `suyo` cambia solo la parte tocada, para que cada nodo conserve, por ejemplo, su `y`. Solo valores,
   imágenes y sonidos. El Inspector que sale en Vista y en las hojas sigue siendo de un nodo.
 - Variables `@export`: `js/exportadas.js` las lee del texto del script y de los que hereda, y las describe como propiedades; `js/vista_exportadas.js` son

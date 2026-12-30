@@ -70,17 +70,26 @@ Ponles nombre, como `suelo` o `enemigos`, y en el Inspector verás el nombre jun
 
 # Montar el juego
 
-## Add | Nodos | Añadir, ordenar, duplicar y borrar
+## Add | Nodos | Añadir, mover, copiar y pegar
 ### Añadir
 1. Toca el nodo que lo va a contener.
 2. Toca [Add|Añadir] y elige, o escribe el nombre en el buscador.
 En esa lista también están las figuras 2D y 3D, tus otras escenas, tus modelos, los controles en pantalla y las colisiones.
 ### Cambiar
 - [Rename|Renombrar] cambia el nombre. Es el que usas en el código: `$Jugador`.
-- [Reparent|Mover] lo sube, lo baja o lo mete dentro de otro nodo.
+- [Reparent|Mover] lo sube, lo baja o lo mete dentro de otro nodo. Al meterlo en otro, en la escena se queda donde estaba.
 - [Duplicate|Duplicar] copia el nodo con todo lo que lleva dentro.
 - [Remove|Borrar] lo quita, también con todo lo de dentro.
 - [UndoRedo|Deshacer] vuelve atrás. Cada escena recuerda sus propios cambios.
+### Copiar y pegar
+1. Elige un nodo y toca [ActionCopy|Copiar]. Va con todo lo que lleva dentro.
+2. Elige dónde lo quieres y toca [ActionPaste|Pegar]: queda dentro de ese nodo.
+Para llevarlo a otra escena del proyecto, ábrela antes de pegar. Si apuntaba a un nodo que allí no está, esa variable o esa señal se quedan vacías, y la app te avisa.
+### Varios a la vez
+1. Deja el dedo en un nodo hasta que salga la marca, y toca los demás.
+2. Toca [Reparent|Mover], [Duplicate|Duplicar], [ActionCopy|Copiar], [ActionCut|Cortar] o [Remove|Borrar].
+3. Para acabar, toca [Listo].
+[UndoRedo|Deshacer] lo devuelve todo de una vez.
 ### Plegar
 Toca la flecha [GuiTreeArrowDown|] de un nodo para esconder lo que lleva dentro, y [GuiTreeArrowRight|] para volver a verlo. Solo cambia la lista: en el juego todo sigue igual. Se recuerda al cerrar la app.
 ### Llegar a un nodo desde el código
@@ -99,6 +108,11 @@ Haz una escena por cada cosa que se repite: un enemigo, una moneda, una bala.
 1. En [Escena], toca [GuiTabMenuHl|] junto al nombre.
 2. Elige [Add|Escena nueva], escribe el nombre y elige el nodo raíz.
 Para cambiar de una a otra, toca el nombre de la escena. La que pone «(Play)» es la que arranca.
+### Hacer una escena con un nodo que ya tienes
+1. Elige el nodo en [Escena].
+2. Toca [GuiTabMenuHl|] junto al nombre de la escena y elige [PackedScene|Guardar como escena].
+El nodo y lo que lleva dentro pasan a una escena nueva, y en su sitio queda una copia de ella. Así puedes poner más, o crearlas mientras se juega.
+> Una señal entre algo de dentro y algo de fuera no se puede conservar: conéctala por código, o haz que pase por el nodo que guardas. La app te dice cuáles son.
 ### Poner copias dentro de otra
 1. Elige un nodo, toca [Add|Añadir] y busca tu escena en «Tus escenas y modelos».
 2. Si cambias la escena original, cambian todas sus copias.
@@ -220,6 +234,12 @@ func entrar():
 - [ToolRotate|Rotar] y [ToolScale|Escalar].
 - [SnapGrid|Cuadrícula]: eliges un paso y todo va de ese paso en ese paso, para que las piezas encajen. Los giros van entonces de 15° en 15°.
 - [Animation|Animar]: abre la línea de tiempo.
+### Varios a la vez
+1. Toca [ListSelect|Marcar] y luego los nodos. Tocar uno marcado lo quita.
+2. Con [ToolMove|Mover], arrastra uno, o sus flechas en 3D, y van todos juntos.
+3. Para acabar, toca [ListSelect|Listo].
+- [Duplicate|] los duplica: las copias quedan encima, listas para arrastrarlas. [Remove|] los borra. También valen con uno solo.
+- Girar y escalar se hace de uno en uno.
 ### Montar un nivel deprisa, en 3D
 1. Elige un paso en [SnapGrid|Cuadrícula]: con cubos de 1 metro, `1 m`.
 2. Toca [Add|Colocar] y elige qué poner: una figura, un modelo, una escena o copias del nodo elegido.

@@ -16,6 +16,7 @@ var mirada = [Vector3.ZERO, 10.0] # A dónde mira la cámara y desde qué distan
 var iconos = {} # Clase → textura.
 var puntos = [] # Los nodos que se dibujan con un icono.
 var caja = null # Lo que rodea al elegido, en sus coordenadas, o null.
+var cajas = [] # Lo que rodea a cada uno de los otros marcados.
 var horneadas = {} # Malla con huesos → la misma en su postura.
 var triangulos = {} # Malla → TriangleMesh, para saber si se ha tocado.
 var sitio = Node3D.new() # Donde está el nodo cuyos puntos se editan.
@@ -88,12 +89,17 @@ func al_cargar():
     lienzo.queue_redraw()
     # Los textos y los bloques CSG no tienen tamaño hasta el fotograma siguiente.
     await get_tree().process_frame
-    caja = caja_de(elegido) if elegido else null
+    medir_cajas()
     lienzo.queue_redraw()
 
 
 func al_animar():
+    medir_cajas()
+
+
+func medir_cajas():
     caja = caja_de(elegido) if elegido else null
+    cajas = otros.map(caja_de)
 
 
 # ---------- Funciones públicas ----------
@@ -188,7 +194,7 @@ func tocar(a):
     responder(rutas)
 
 
-# [ruta, herramienta, cuadrícula]
+# [ruta, herramienta, cuadrícula, JSON de las rutas de los que se mueven con él]
 func elegir(a):
     herramienta = a[1]
     cuadricula = a[2]
@@ -200,7 +206,8 @@ func elegir(a):
         pintar_zona()
     if elegido == escena or not elegido is Node3D or not elegido.is_visible_in_tree():
         elegido = null
-    caja = caja_de(elegido) if elegido else null
+    otros = nodos_en(a[3]).filter(func(n): return n is Node3D)
+    medir_cajas()
     lienzo.queue_redraw()
 
 
@@ -228,13 +235,14 @@ func empezar(a):
     arrastre = {
         "que": nombre, "eje": EJES.find(nombre), "t": n.transform, "escala": n.scale, "origen": n.global_position,
         "padre": padre_de(n), "base": base_de_tiradores(),
-        "largo": largo_de_tiradores(), "inicio": Vector2(a[1], a[2]), "giro": 0.0}
+        "largo": largo_de_tiradores(), "inicio": Vector2(a[1], a[2]), "giro": 0.0,
+        "otros": otros.map(func(o): return {"n": o, "t": o.transform, "origen": o.global_position})}
     arrastre.desde = lugar_de_arrastre(arrastre.inicio)
     if herramienta == "rotar":
         preparar_giro()
 
 
-# [x, y] → {parte, valor, texto: descripción}
+# [x, y] → {parte, valor, texto: descripción, otros: [{parte, valor}] de los que se mueven con él}
 func arrastrar(a):
     var toque = Vector2(a[0], a[1])
     var n = asido()
@@ -243,6 +251,9 @@ func arrastrar(a):
     match herramienta:
         "mover":
             mover(n, toque)
+            for o in arrastre.otros:
+                if padre_de(o.n).basis.determinant() != 0:
+                    o.n.global_position = o.origen + n.global_position - arrastre.origen
             texto = "x %s, y %s, z %s" % [numero(n.position.x), numero(n.position.y), numero(n.position.z)]
         "rotar":
             rotar(n, toque)
@@ -253,7 +264,8 @@ func arrastrar(a):
             texto = "Escala %s, %s, %s" % [numero(n.scale.x), numero(n.scale.y), numero(n.scale.z)]
     lienzo.queue_redraw()
     var v = n.get(parte)
-    responder({"parte": parte, "valor": [v.x, v.y, v.z], "texto": texto})
+    responder({"parte": parte, "valor": [v.x, v.y, v.z], "texto": texto,
+        "otros": arrastre.otros.map(func(o): return {"parte": "position", "valor": lista_de(o.n.position)})})
 
 
 func soltar(_a):
@@ -264,6 +276,8 @@ func soltar(_a):
 # Deja el nodo como estaba al empezar.
 func cancelar(_a):
     asido().transform = arrastre.t
+    for o in arrastre.otros:
+        o.n.transform = o.t
     arrastre = {}
     lienzo.queue_redraw()
 
@@ -822,12 +836,15 @@ func dibujar():
             dibujar_linea(n, NARANJA if n == elegido else CELESTE)
     if elegido and not editado:
         dibujar_elegido()
+    for i in otros.size():
+        if otros[i].is_visible_in_tree():
+            dibujar_caja(otros[i], cajas[i])
     for n in puntos:
         if camara.is_position_behind(n.global_position):
             continue
         var lugar = camara.unproject_position(n.global_position)
         lienzo.draw_circle(lugar, RADIO_ICONO * punto, Color(0.08, 0.12, 0.17, 0.75))
-        if n == elegido:
+        if n == elegido or n in otros:
             lienzo.draw_arc(lugar, RADIO_ICONO * punto, 0, TAU, 32, NARANJA, 2 * punto, true)
         var icono = iconos.get(n.get_class())
         if icono:
@@ -866,13 +883,19 @@ func dibujar_tiradores():
                     lienzo.draw_colored_polygon(PackedVector2Array([fin + hacia, fin + hacia.orthogonal() * 0.8 - hacia * 0.6, fin - hacia.orthogonal() * 0.8 - hacia * 0.6]), color)
 
 
+func dibujar_caja(n, suya):
+    if suya == null:
+        return
+    var t = n.global_transform
+    for i in 8: # Cada esquina, con las tres que tiene al lado.
+        for bit in [1, 2, 4]:
+            if not i & bit:
+                linea(t * suya.get_endpoint(i), t * suya.get_endpoint(i | bit), NARANJA)
+
+
 func dibujar_elegido():
     var t = elegido.global_transform
-    if caja != null:
-        for i in 8: # Cada esquina, con las tres que tiene al lado.
-            for bit in [1, 2, 4]:
-                if not i & bit:
-                    linea(t * caja.get_endpoint(i), t * caja.get_endpoint(i | bit), NARANJA)
+    dibujar_caja(elegido, caja)
     var r = t.orthonormalized()
     if elegido is Camera3D:
         dibujar_camara(r)

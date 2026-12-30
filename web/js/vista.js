@@ -18,6 +18,7 @@ import { ordenar } from "./propiedades.js";
 import { empaquetarVisor } from "./proyecto.js";
 import { escribirTscn } from "./tscn.js";
 import { escribirValor, leerValor, T, tipoDeTexto } from "./valores.js";
+import { borrarVarios, duplicarVarios, sueltos } from "./varios.js";
 import { crearLineaDeTiempo } from "./vista_animacion.js";
 import { crearPintor } from "./vista_casillas.js";
 import { crearTrazador } from "./vista_puntos.js";
@@ -75,7 +76,8 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
   const nota = elemento("p", { className: "nota" });
   const selector = elemento("div", { className: "selector" });
   const montaje = elemento("div", { className: "montaje" });
-  const lienzo = elemento("div", { className: "lienzo" }, gestos, nota, aviso, selector, montaje);
+  const edicion = elemento("div", { className: "edicion" });
+  const lienzo = elemento("div", { className: "lienzo" }, gestos, elemento("div", { className: "pie" }, edicion, nota), aviso, selector, montaje);
 
   /** Llama a una función pública del visor y devuelve su respuesta. */
   function pedir(funcion, ...datos) {
@@ -135,15 +137,17 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     get ventana() { return motor.ventana; },
     get densidad() { return motor.ventana.devicePixelRatio; },
     get rutaElegida() { return ruta(doc.elegido); },
+    get varios() { return variosMarcados(); },
+    ruta: (nodo) => ruta(nodo),
     anotar(texto) { nota.textContent = texto; },
   };
   /* Cada vista tiene:
    *   alAbrir(), centrar()        encuadre inicial, y el del botón
    *   antesDeCargar?(), alCargar?()
-   *   elegir(ruta)                pasa al visor el nodo elegido
+   *   elegir(nodo, otros)         pasa al visor el nodo elegido y los que se mueven con él
    *   porQueNo(nodo), describir(nodo)   lo que se dice de él en la cabecera
    *   tirador(aqui)               el que hay bajo el dedo, o null
-   *   queArrastra(tirador)        qué hace un dedo al moverse, o null si mueve la vista
+   *   queArrastra(tirador, nodo)  qué hace un dedo al moverse, o null si mueve la vista
    *   guardar(nodo, cambios)      pasa a la escena un arrastre
    *   alSoltar?(), alCambiarDeTamano?()
    *   desplazar(dx, dy), pinza(antes, ahora)   mueven la vista */
@@ -315,7 +319,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
       cargada = texto;
     }
     animar();
-    modo.elegir(ruta(doc.elegido));
+    pasarElegidos();
     if (modo === vistas["2D"]) pintor.alCargar(conZoom);
     trazador.alCargar();
     conZoom = false;
@@ -337,7 +341,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
       modo.alCargar?.(); // En 3D, vuelve a poner su aviso.
     }
     animar();
-    modo.elegir(ruta(doc.elegido));
+    pasarElegidos();
   });
 
   // Al abrir la línea de tiempo queda menos sitio.
@@ -396,6 +400,57 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
 
   const ruta = (nodo) => rutaDe(doc.raiz, nodo).join("/") || ".";
 
+  // ---------- Varios a la vez ----------
+
+  /** ¿Hay varios marcados? Con una animación, unos puntos o unas casillas a medias solo cuenta el elegido. */
+  const variosMarcados = () => doc.marcados.length > 1 && !animador.jugador && !trazador.activo && !pintor.activo;
+
+  /** El nodo que lleva el dedo y los que se mueven con él. Los que están dentro de otro marcado ya van con él. */
+  function grupo() {
+    if (!variosMarcados()) return { nodo: doc.elegido, otros: [] };
+    const lista = sueltos(doc.raiz, doc.marcados).filter((n) => !modo.porQueNo(n));
+    const nodo = lista.includes(doc.elegido) ? doc.elegido : lista[0] ?? doc.elegido;
+    return { nodo, otros: lista.filter((n) => n !== nodo) };
+  }
+
+  function pasarElegidos() {
+    const { nodo, otros } = grupo();
+    modo.elegir(nodo, otros);
+  }
+
+  /** Lo que se dice en la cabecera cuando hay varios. */
+  function describirVarios() {
+    if (herramienta !== "mover") return "Girar y escalar, de uno en uno";
+    const quietos = sueltos(doc.raiz, doc.marcados).filter((n) => modo.porQueNo(n));
+    return quietos.length ? `No se mueve aquí: ${quietos.map((n) => n.nombre).join(", ")}` : "Se mueven juntos";
+  }
+
+  const bMarcar = elemento("button", { onclick: () => {
+    terminar();
+    doc.marcando = !doc.marcando;
+    nota.textContent = doc.marcando ? "Toca los nodos que quieras mover, duplicar o borrar a la vez" : "";
+    if (!doc.marcando && lista && cargada) modo.alCargar?.(); // En 3D, vuelve a poner su aviso.
+  } }, icono("ListSelect"), "Marcar");
+  const bDuplicar = botonIcono("Duplicate", "Duplicar", () => {
+    const copias = duplicarVarios(doc.raiz, sueltos(doc.raiz, doc.marcados));
+    doc.elegirVarios(copias);
+    doc.cambio();
+    nota.textContent = copias.length > 1 ? "Las copias están encima: arrástralas" : "La copia está encima: arrástrala";
+  });
+  const bBorrar = botonIcono("Remove", "Borrar", () => {
+    doc.elegir(borrarVarios(doc.raiz, sueltos(doc.raiz, doc.marcados)));
+    doc.marcando = false;
+    doc.cambio();
+  });
+  edicion.append(bMarcar, bDuplicar, bBorrar);
+
+  function pintarEdicion() {
+    edicion.hidden = pintor.activo || trazador.activo || Boolean(animador.jugador);
+    bMarcar.setAttribute("aria-pressed", doc.marcando);
+    bMarcar.lastChild.data = doc.marcando ? "Listo" : "Marcar";
+    bDuplicar.hidden = bBorrar.hidden = !sueltos(doc.raiz, doc.marcados).length;
+  }
+
   function pintarCabecera() {
     const nodo = doc.elegido;
     if (modo !== vistas["2D"] || animador.jugador) pintor.cerrar();
@@ -403,12 +458,14 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     if (animador.jugador) trazador.cerrar();
     trazador.actualizar();
     barra.hidden = pintor.activo || trazador.activo;
-    nombre.replaceChildren(nodo.nombre, detalle);
+    const conVarios = variosMarcados();
+    nombre.replaceChildren(conVarios ? `${doc.marcados.length} nodos` : nodo.nombre, detalle);
     cabecera.replaceChildren(icono(nodo.tipo), nombre);
-    detalle.textContent = trazador.activo ? trazador.nota : nodo === doc.raiz ? "Toca un nodo para elegirlo" :
+    detalle.textContent = conVarios ? describirVarios() : trazador.activo ? trazador.nota : nodo === doc.raiz ? "Toca un nodo para elegirlo" :
       pintor.activo ? pintor.nota : modo.porQueNo(nodo) ?? (animador.jugador ? "Muévelo para poner una clave" : modo.describir(nodo));
     pintarMontaje();
-    const nuevo = !lista || pintor.activo || trazador.activo || animador.jugador ? "" : conShader && tieneShader(nodo) ? "shader" : conAspecto && tieneAspecto(nodo) ? "aspecto" : emitiendo && esEmisor(nodo.tipo) ? "particulas" : "";
+    pintarEdicion();
+    const nuevo = !lista || conVarios || pintor.activo || trazador.activo || animador.jugador ? "" : conShader && tieneShader(nodo) ? "shader" : conAspecto && tieneAspecto(nodo) ? "aspecto" : emitiendo && esEmisor(nodo.tipo) ? "particulas" : "";
     if (nuevo !== enPanel) {
       enPanel = nuevo;
       panel.hidden = cajaDelNodo.hidden = !enPanel; // Lo que no se ve no se dibuja.
@@ -562,6 +619,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
   const bApoyar = elemento("button", { onclick: apoyar }, icono("MoveDown"), "Apoyar");
   const bColocar = elemento("button", { onclick: () => {
     if (colocando) return terminar();
+    if (doc.marcando) doc.marcando = false;
     elegirQueColocar(doc, archivos, (que) => {
       colocando = { ...que, escena: doc.ruta };
       nota.textContent = `Toca donde quieras poner ${que.nombre}`;
@@ -573,7 +631,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
   function pintarMontaje() {
     if (colocando && (colocando.escena !== doc.ruta || animador.jugador)) return terminar();
     const en3D = modo === vistas["3D"];
-    montaje.hidden = Boolean(animador.jugador);
+    montaje.hidden = Boolean(animador.jugador) || variosMarcados();
     bPuntos.hidden = !trazador.sePuede();
     bPuntos.lastChild.data = trazador.activo ? "Terminar" : "Puntos";
     bPuntos.setAttribute("aria-pressed", trazador.activo);
@@ -690,11 +748,17 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
       return guardarClaves(gesto.nodo, Object.keys(ahora).filter(cambia), gesto.antes, ahora);
     }
     modo.guardar(gesto.nodo, gesto.cambios);
+    gesto.otros.forEach((n, i) => modo.guardar(n, gesto.cambios.otros[i]));
     doc.cambio(ORIGEN);
   }
 
   function tocar(aqui) {
     const rutas = pedir("tocar", ...enPixeles(aqui), MARGEN_TOQUE * comun.densidad);
+    if (doc.marcando) {
+      const nodo = rutas.length && buscarRuta(doc.raiz, rutas[0].split("/"));
+      if (nodo) doc.marcar(nodo);
+      return;
+    }
     // Al volver a tocar en el mismo sitio, le toca al que hay debajo del elegido.
     const repetido = ultimoToque && Math.hypot(aqui.x - ultimoToque.x, aqui.y - ultimoToque.y) < MARGEN_TOQUE;
     ultimoToque = aqui;
@@ -724,7 +788,8 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     if (gesto.tipo === "toque" && Math.hypot(aqui.x - gesto.desde.x, aqui.y - gesto.desde.y) > UMBRAL) {
       // Se cuenta desde aquí, para que no dé un salto del tamaño del umbral.
       ultimoToque = null;
-      const que = pintor.activo || trazador.activo ? null : modo.queArrastra(gesto.tirador);
+      const { nodo, otros } = grupo();
+      const que = pintor.activo || trazador.activo ? null : modo.queArrastra(gesto.tirador, nodo);
       if (pintor.activo) {
         gesto = { tipo: pintar(gesto.desde) ? "pintar" : "nada" };
       } else if (trazador.activo && gesto.tirador) {
@@ -734,7 +799,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
         linea.parar();
         const antes = animador.jugador && posturaDe(doc.elegido);
         pedir("empezar", que, ...enPixeles(aqui));
-        gesto = { tipo: "arrastre", nodo: doc.elegido, antes };
+        gesto = { tipo: "arrastre", nodo, otros, antes };
       } else {
         gesto = { tipo: "desplazar", ...aqui };
       }

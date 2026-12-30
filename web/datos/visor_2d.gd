@@ -88,11 +88,12 @@ func tocar(a):
     responder(rutas)
 
 
-# [ruta, herramienta, cuadrícula]
+# [ruta, herramienta, cuadrícula, JSON de las rutas de los que se mueven con él]
 func elegir(a):
     elegido = escena.get_node_or_null(NodePath(a[0]))
     herramienta = a[1] if elegido is CanvasItem else ""
     cuadricula = a[2]
+    otros = nodos_en(a[3])
     region = elegido if elegido is NavigationRegion2D else null
     lienzo.queue_redraw()
 
@@ -112,16 +113,21 @@ func tirador(a):
 # [herramienta o tirador, x, y]
 func empezar(a):
     var n = elegido
-    var claves = ["offset_left", "offset_top", "offset_right", "offset_bottom"] if n is Control else ["position"]
+    var claves = de_lugar(n)
     var forma = n.shape if n is CollisionShape2D else null
     arrastre = {
         "que": a[0], "inicio": Vector2(a[1], a[2]), "padre": a_padre(n), "t": n.get_transform(),
         "posicion": n.position, "caja": caja(n), "pivote": pivote(n), "giro": 0.0, "angulo": null,
         "nodo": valores(n, claves + ["rotation", "scale"]),
+        "otros": otros.map(func(o): return {"n": o, "padre": a_padre(o), "antes": valores(o, de_lugar(o))}),
         "forma": valores(forma, FORMAS.get(forma.get_class(), [])) if forma else {}}
 
 
-# [x, y] → {nodo, forma: propiedades que han cambiado, texto: descripción}
+func de_lugar(n):
+    return ["offset_left", "offset_top", "offset_right", "offset_bottom"] if n is Control else ["position"]
+
+
+# [x, y] → {nodo, forma: propiedades que han cambiado, texto: descripción, otros: [{nodo, forma}] de los que se mueven con él}
 func arrastrar(a):
     var n = elegido
     var toque = Vector2(a[0], a[1])
@@ -132,6 +138,7 @@ func arrastrar(a):
     match arrastre.que:
         "mover":
             mover(n, hasta - desde)
+            acompanar(arrastre.padre.basis_xform(n.position - arrastre.posicion))
             texto = "x %s, y %s" % [numero(n.position.x), numero(n.position.y)]
         "rotar":
             rotar(n, desde, hasta)
@@ -143,7 +150,19 @@ func arrastrar(a):
             var al_nodo = arrastre.t.affine_inverse()
             texto = estirar(n, al_nodo * hasta - al_nodo * desde)
     lienzo.queue_redraw()
-    responder({"nodo": cambios(n, arrastre.nodo), "forma": cambios(n.shape, arrastre.forma) if arrastre.forma else {}, "texto": texto})
+    responder({"nodo": cambios(n, arrastre.nodo), "forma": cambios(n.shape, arrastre.forma) if arrastre.forma else {}, "texto": texto,
+        "otros": arrastre.otros.map(func(o): return {"nodo": cambios(o.n, o.antes), "forma": {}})})
+
+
+# Los demás marcados hacen el mismo camino por la escena que el elegido.
+func acompanar(paso):
+    for o in arrastre.otros:
+        if is_zero_approx(o.padre.determinant()):
+            continue
+        var suyo = o.padre.affine_inverse().basis_xform(paso)
+        for clave in o.antes:
+            var va = suyo if clave == "position" else suyo.x if clave in ["offset_left", "offset_right"] else suyo.y
+            o.n.set(clave, o.antes[clave] + va)
 
 
 # Deja el nodo como estaba al empezar.
@@ -152,6 +171,7 @@ func cancelar(_a):
         elegido.set(clave, arrastre.nodo[clave])
     for clave in arrastre.forma:
         elegido.shape.set(clave, arrastre.forma[clave])
+    acompanar(Vector2.ZERO)
     lienzo.queue_redraw()
 
 
@@ -484,7 +504,7 @@ func cambios(objeto, antes):
 
 # Tiradores del nodo elegido: [{nombre, lugar (en píxeles del canvas)}]
 func tiradores():
-    if not herramienta or not elegido:
+    if not herramienta or not elegido or otros:
         return []
     var n = elegido
     var t = encuadre * a_escena(n)
@@ -669,9 +689,7 @@ func dibujar():
         if elegido is Line2D or elegido is Path2D or elegido is NavigationRegion2D:
             dibujar_linea(elegido, NARANJA)
         if elegido.scene_file_path: # Una copia: se marca todo lo que lleva dentro.
-            for n in dibujables():
-                if n != elegido and propio(n) == elegido and n.is_visible_in_tree():
-                    contorno(n, p)
+            contorno_de_copia(elegido, p)
         cruz(t.origin, 9 * p, NARANJA, 2 * p)
         var de_pantalla = encuadre.affine_inverse()
         for tirador_ in tiradores():
@@ -681,6 +699,18 @@ func dibujar():
                 lienzo.draw_line(t * pivote(elegido), lugar, color, 2 * p)
             lienzo.draw_circle(lugar, 9.5 * p, Color(0.08, 0.12, 0.17))
             lienzo.draw_circle(lugar, 8 * p, color)
+    for n in otros:
+        if n is CanvasItem and n.is_visible_in_tree():
+            contorno(n, 2 * p)
+            if n.scene_file_path:
+                contorno_de_copia(n, p)
+            cruz(a_escena(n).origin, 9 * p, NARANJA, 2 * p)
+
+
+func contorno_de_copia(copia, grosor):
+    for n in dibujables():
+        if n != copia and propio(n) == copia and n.is_visible_in_tree():
+            contorno(n, grosor)
 
 
 func contorno(n, grosor):

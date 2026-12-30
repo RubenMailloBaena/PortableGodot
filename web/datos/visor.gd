@@ -16,6 +16,7 @@ var marco = Node.new() # Contiene la escena, parada.
 var lienzo = Node2D.new() # Dibuja por encima la selección y las ayudas.
 var escena: Node
 var elegido: Node
+var otros = [] # Los demás nodos marcados, que se mueven con el elegido.
 var herramienta = "" # "mover", "rotar" o "escalar"; vacía si el nodo no la admite.
 var jugador # El AnimationPlayer cuya animación se está viendo, o null.
 var reposo = [] # Lo que cambia esa animación, tal como está en la escena: [objeto, propiedad, valor].
@@ -80,6 +81,7 @@ func cargar(a):
     vuelta += 1
     OS.low_processor_usage_mode = true
     elegido = null
+    otros = []
     editado = null
     region = null
     jugador = null
@@ -177,6 +179,11 @@ func leer(a):
         if valor != null:
             d[propiedad] = var_to_str(valor)
     responder(d)
+
+
+# Los nodos de una lista de rutas, en JSON.
+func nodos_en(rutas):
+    return JSON.parse_string(rutas).map(func(r): return escena.get_node_or_null(NodePath(r))).filter(func(n): return n != null)
 
 
 func numero(valor):

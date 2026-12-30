@@ -15,6 +15,7 @@ import { ordenar } from "./propiedades.js";
 import { plantillaScript } from "./proyecto.js";
 import { comillas, escribirTscn } from "./tscn.js";
 import { elegirAccion } from "./vista_acciones.js";
+import * as varios from "./varios.js";
 
 const COLISIONES = {
   igual: "Con su misma forma",
@@ -68,10 +69,32 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     const borrado = accion("Remove", esPrincipal ? "Borrar (antes, elige otra para Play)" : "Borrar", borrarEscena);
     principal.disabled = borrado.disabled = esPrincipal;
     const cerrar = abrirHoja(doc.ruta, [elemento("div", { className: "lista" },
-      accion("Add", "Escena nueva", nuevaEscena), principal,
+      accion("Add", "Escena nueva", nuevaEscena), conElNodo(accion), principal,
       accion("Rename", "Renombrar", renombrarEscena),
       accion("Duplicate", "Duplicar", duplicarEscena), borrado,
-      fila("Tools", "Marcar varios nodos", () => { cerrar(); marcar(true); }, "Para cambiarlos a la vez. También, dejando el dedo en uno"))]);
+      fila("Tools", "Marcar varios nodos", () => { cerrar(); doc.marcando = true; }, "Para moverlos, copiarlos, borrarlos o cambiarlos a la vez. También, dejando el dedo en uno"))]);
+  }
+
+  /** La fila que hace una escena con el nodo elegido, para repetirlo. */
+  function conElNodo(accion) {
+    const nodo = doc.elegido;
+    const motivo = varios.porQueNoEscena(doc.raiz, nodo);
+    const f = accion("PackedScene", motivo ? "Guardar un nodo como escena" : `Guardar ${nodo.nombre} como escena`, () => guardarNodo(nodo));
+    f.lastChild.append(elemento("small", { textContent: motivo ?? "Con lo que lleva dentro. En su sitio queda una copia" }));
+    f.disabled = Boolean(motivo);
+    return f;
+  }
+
+  async function guardarNodo(nodo) {
+    const { raiz } = doc;
+    const ruta = await pedirRuta(archivos, `Guardar ${nodo.nombre} como escena`, escena.nombreDeScript(nodo.nombre, "escena"), "Guardar", ".tscn");
+    if (!ruta || doc.raiz !== raiz) return;
+    const { copia, avisos } = varios.guardarComoEscena(archivos, raiz, nodo, ruta);
+    doc.elegir(copia);
+    doc.cambio();
+    abrirHoja(`${ruta} ya está`, [
+      elemento("p", { textContent: `${copia.nombre} es ahora una copia de ${ruta}. Lo que cambies en esa escena cambiará en todas sus copias. Para poner más: Añadir, Tus escenas.` }),
+      ...avisos.map((textContent) => elemento("p", { className: "error", textContent }))]);
   }
 
   async function nuevaEscena() {
@@ -265,8 +288,12 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     doc.cambio();
   }
 
+  /** Los marcados que se pueden mover, duplicar o borrar, o el elegido. */
+  const movibles = () => varios.sueltos(doc.raiz, doc.marcados);
+
   function mover() {
-    const nodo = doc.elegido;
+    const nodos = movibles();
+    const [nodo] = nodos;
     const actualPadre = escena.padreDe(doc.raiz, nodo);
     // La hoja tapa parte del árbol: la posición se dice con palabras.
     const posicion = elemento("p");
@@ -284,36 +311,63 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       subir.disabled = i === 0;
       bajar.disabled = i === hijos.length - 1;
     };
-    actualizar();
-    const destinos = [...escena.recorrer(doc.raiz)]
-      .filter(({ nodo: n }) => n !== actualPadre && !escena.contiene(nodo, n));
-    const lista = elemento("div", { className: "lista" }, subir, bajar);
+    if (nodos.length === 1) actualizar();
+    else posicion.textContent = nodos.map((n) => n.nombre).join(", ");
+    const destinos = [...escena.recorrer(doc.raiz)].filter(({ nodo: n }) =>
+      !nodos.every((m) => escena.padreDe(doc.raiz, m) === n) && !nodos.some((m) => escena.contiene(m, n)));
+    const lista = elemento("div", { className: "lista" }, ...(nodos.length === 1 ? [subir, bajar] : []));
     if (destinos.length) lista.append(elemento("h3", { textContent: "Meter dentro de" }));
     for (const { nodo: destino, nivel } of destinos) {
       const boton = fila(destino.tipo, destino.nombre, () => {
         cerrar();
-        conRutas(doc.raiz, () => {
-          escena.quitar(doc.raiz, nodo);
-          escena.anadir(destino, nodo);
-        });
+        varios.meter(doc.raiz, nodos, destino);
         doc.cambio();
       });
       boton.style.paddingLeft = `${12 + nivel * 20}px`;
       lista.append(boton);
     }
-    const cerrar = abrirHoja(`Mover ${nodo.nombre}`, [posicion, lista]);
+    const cerrar = abrirHoja(`Mover ${nodos.length === 1 ? nodo.nombre : `${nodos.length} nodos`}`, [posicion, lista]);
   }
 
   function duplicar() {
-    doc.elegir(escena.duplicar(doc.raiz, doc.elegido));
+    doc.elegirVarios(varios.duplicarVarios(doc.raiz, movibles()));
     doc.cambio();
   }
 
   function borrar() {
-    let padre;
-    conRutas(doc.raiz, () => { padre = escena.quitar(doc.raiz, doc.elegido); });
-    doc.elegir(padre);
+    doc.elegir(varios.borrarVarios(doc.raiz, movibles()));
+    doc.marcando = false;
     doc.cambio();
+  }
+
+  const copiables = () => varios.copiables(doc.raiz, doc.marcados);
+
+  function copiar() {
+    varios.copiar(doc.ruta, doc.raiz, copiables());
+    doc.marcando = false; // Lo siguiente es elegir dónde pegarlo.
+  }
+
+  function cortar() {
+    varios.copiar(doc.ruta, doc.raiz, movibles());
+    borrar();
+  }
+
+  function pegar() {
+    let pegado;
+    try {
+      pegado = varios.pegar(archivos, doc.ruta, doc.raiz, doc.elegido);
+    } catch (e) {
+      return abrirHoja("No se puede pegar aquí", [elemento("p", { textContent: e.message })]);
+    }
+    const { nodos, perdidas } = pegado;
+    doc.elegirVarios(nodos);
+    if (nodos.length > 1) doc.marcando = true;
+    doc.cambio();
+    if (perdidas.length) {
+      abrirHoja("Pegado, pero falta algo", [elemento("p", {
+        textContent: `En esta escena no está todo a lo que apuntaban. Mira sus variables, sus señales y sus animaciones: ${perdidas.join(", ")}.`,
+      })]);
+    }
   }
 
   function script() {
@@ -352,22 +406,14 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
 
   // ---------- Varios a la vez ----------
 
-  let marcando = false; // Tocar un nodo lo marca o lo desmarca, en vez de elegirlo.
-
-  function marcar(si) {
-    marcando = si;
-    if (si) pintar(false);
-    else doc.elegir(doc.elegido);
-  }
-
   /** Dejar el dedo quieto en un nodo empieza a marcar, por él. */
   function alMantener(boton, nodo) {
     let espera, x, y;
     const olvidar = () => clearTimeout(espera);
     boton.addEventListener("pointerdown", (e) => {
-      if (marcando || e.button) return;
+      if (doc.marcando || e.button) return;
       [x, y] = [e.clientX, e.clientY];
-      espera = setTimeout(() => { marcando = true; doc.elegir(nodo); }, 500);
+      espera = setTimeout(() => { doc.elegir(nodo); doc.marcando = true; }, 500);
     });
     boton.addEventListener("pointermove", (e) => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) olvidar(); });
     for (const fin of ["pointerup", "pointercancel", "pointerleave"]) boton.addEventListener(fin, olvidar);
@@ -380,7 +426,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   let vista = null; // La raíz que se dibujó la última vez: al deshacer o cambiar de escena, los nodos son otros.
 
   function plegar(nodo) {
-    if (marcando && escena.contiene(nodo, doc.elegido) && nodo !== doc.elegido) return; // Elegir otro quitaría las marcas.
+    if (doc.marcando && escena.contiene(nodo, doc.elegido) && nodo !== doc.elegido) return; // Elegir otro quitaría las marcas.
     if (!cerrados.delete(nodo)) cerrados.add(nodo);
     // Lo elegido siempre está a la vista: como en Godot, pasa a ser el que se pliega.
     if (cerrados.has(nodo) && nodo !== doc.elegido && escena.contiene(nodo, doc.elegido)) doc.elegir(nodo);
@@ -423,19 +469,24 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   boton("Script", "Script", script);
   const bRenombrar = boton("Renombrar", "Rename", renombrar);
   const noEnRaiz = [boton("Mover", "Reparent", mover), boton("Duplicar", "Duplicate", duplicar), boton("Borrar", "Remove", borrar)];
+  const bCopiar = boton("Copiar", "ActionCopy", copiar);
+  const bPegar = boton("Pegar", "ActionPaste", pegar);
   const bDeshacer = boton("Deshacer", "UndoRedo", doc.deshacer);
   const bRehacer = boton("Rehacer", "UndoRedo", doc.rehacer, "rehacer");
+  // Con varios marcados.
   const cuantos = elemento("p");
+  const deVarios = [["Mover", "Reparent", mover], ["Duplicar", "Duplicate", duplicar], ["Copiar", "ActionCopy", copiar],
+    ["Cortar", "ActionCut", cortar], ["Borrar", "Remove", borrar]].map(([texto, nombreIcono, onclick]) => elemento("button", { onclick }, icono(nombreIcono), texto));
   const bEditar = elemento("button", { className: "principal", textContent: "Cambiarlos en el Inspector", onclick: verInspector });
-  acciones.append(elemento("div", { className: "de-varios" }, cuantos, bEditar, elemento("button", { textContent: "Listo", onclick: () => marcar(false) })));
+  acciones.append(elemento("div", { className: "de-varios" }, cuantos, ...deVarios, bEditar,
+    elemento("button", { className: "listo", textContent: "Listo", onclick: () => { doc.marcando = false; } })));
 
   function pintar(irAlElegido = true) {
     pintarEscenas();
-    if (doc.raiz !== vista && doc.marcados.length === 1) marcando = false; // Es otra escena.
     repasarPlegados();
-    const marcados = doc.marcados;
+    const { marcados, marcando } = doc;
     acciones.classList.toggle("marcando", marcando);
-    cuantos.textContent = marcados.length === 1 ? "Toca los nodos que quieras cambiar a la vez." : `${marcados.length} nodos marcados`;
+    cuantos.textContent = marcados.length === 1 ? "Toca los demás nodos que quieras." : `${marcados.length} nodos marcados`;
     bEditar.disabled = marcados.length < 2;
     const { scrollTop } = arbol;
     arbol.replaceChildren(...[...aLaVista(doc.raiz)].map(({ nodo, nivel }) => {
@@ -467,7 +518,10 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     }));
     arbol.scrollTop = scrollTop;
     if (irAlElegido) arbol.querySelector(".elegido").scrollIntoView({ block: "nearest" });
-    for (const b of noEnRaiz) b.disabled = doc.elegido === doc.raiz || porDentro.esFijo(doc.elegido);
+    const [seMueven, seCopian] = [movibles().length > 0, copiables().length > 0];
+    for (const b of [...noEnRaiz, ...deVarios]) b.disabled = !seMueven;
+    bCopiar.disabled = deVarios[2].disabled = !seCopian;
+    bPegar.disabled = !varios.hayCopiado();
     bRenombrar.disabled = porDentro.esFijo(doc.elegido);
     bDeshacer.disabled = !doc.puedeDeshacer;
     bRehacer.disabled = !doc.puedeRehacer;

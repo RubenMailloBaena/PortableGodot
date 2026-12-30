@@ -17,6 +17,7 @@ export function crearVista2D(vista) {
 
   /** Por qué no se puede usar la herramienta actual con un nodo, o null si se puede. */
   function porQueNo(nodo) {
+    if (vista.varios && vista.herramienta !== "mover") return "De uno en uno";
     if (nodo === doc.raiz) return "Es la raíz";
     if (hereda(nodo.tipo, "Node3D")) return "Se ve en 3D";
     if (!hereda(nodo.tipo, "CanvasItem")) return "No tiene posición";
@@ -112,8 +113,8 @@ export function crearVista2D(vista) {
       if (encajado || !encuadre) encajar();
       encuadrar();
     },
-    elegir: (ruta) => pedir("elegir", ruta, porQueNo(doc.elegido) ? "" : vista.herramienta, vista.cuadricula),
+    elegir: (nodo, otros) => pedir("elegir", vista.ruta(nodo), porQueNo(nodo) ? "" : vista.herramienta, vista.cuadricula, JSON.stringify(otros.map(vista.ruta))),
     tirador: ([x, y], margen) => pedir("tirador", x, y, margen),
-    queArrastra: (tirador) => (porQueNo(doc.elegido) ? null : tirador ?? vista.herramienta),
+    queArrastra: (tirador, nodo) => (porQueNo(nodo) ? null : tirador ?? vista.herramienta),
   };
 }
