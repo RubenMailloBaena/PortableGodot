@@ -14,9 +14,13 @@ var avanzando = false
 var puestos = {} # "escena|ruta|propiedad" → {escena, ruta, nombre, antes, valor, ids}, para los nodos que aún no existen.
 
 
+func _init():
+    ventana.empieza() # Lo que se haya escrito hasta ahora es del motor, no del juego.
+
+
 func _ready():
     process_mode = Node.PROCESS_MODE_ALWAYS
-    for nombre in ["pausar", "avanzar", "velocidad", "colisiones", "nodos", "valores", "cambiar"]:
+    for nombre in ["pulsar", "pausar", "avanzar", "velocidad", "colisiones", "nodos", "valores", "cambiar"]:
         var llamada = JavaScriptBridge.create_callback(Callable(self, nombre))
         llamadas.append(llamada)
         ventana[nombre] = llamada
@@ -35,10 +39,21 @@ func responder(dato):
     ventana.respuesta = JSON.stringify(dato)
 
 
+# [acción, si se pulsa]. Con parse_input_event llega también a _input y a la interfaz, y un toque entero entre dos fotogramas no se pierde.
+func pulsar(a):
+    if not InputMap.has_action(a[0]): # Borrada, o creada con el juego en marcha.
+        InputMap.add_action(a[0])
+    var evento = InputEventAction.new()
+    evento.action = a[0]
+    evento.pressed = a[1]
+    Input.parse_input_event(evento)
+
+
 # [si se pausa]
 func pausar(a):
     if a[0] == pausado:
         return
+    Input.flush_buffered_events() # Lo que se acaba de soltar tiene que llegar a los nodos antes de que se paren.
     pausado = a[0]
     if pausado:
         pausa_del_juego = get_tree().paused

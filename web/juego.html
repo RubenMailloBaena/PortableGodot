@@ -15,7 +15,7 @@
 // Página que vive dentro del iframe. La crea y la destruye js/ejecutor.js.
 //   recibe: {tipo: "arrancar", pck, opciones}, {tipo: "parar"} y {tipo: "confirmada", n}
 //   envía:  {tipo, dato} con tipo lista, cargando, arrancado, sonido (¿puede sonar?), salida, error o terminado,
-//           ajustable (ya se puede pausar y ajustar) y en los tests textura, paso, medida, agotado o completado
+//           empieza (lo que se escriba ya es del juego), ajustable (ya se puede pausar y ajustar) y en los tests textura, paso, medida, agotado o completado
 let terminado = false;
 const enviar = (tipo, dato) => parent.postMessage({ tipo, dato }, location.origin);
 
@@ -49,6 +49,8 @@ function despertarSonido() {
   }, 1500);
 }
 for (const toque of ["touchend", "pointerup"]) addEventListener(toque, despertarSonido, true);
+/** Al tocar el mando de la app, que está fuera de esta página. */
+function sonar() { if (audio && audio.state !== "running" && !terminado) audio.resume().catch(() => {}); }
 </script>
 <script src="motor/godot.js"></script>
 <script>
@@ -99,6 +101,7 @@ function medida(datos) { enviar("medida", datos); }
 function formas(datos) { enviar("formas", datos); } // Ver js/colisiones.js.
 function modelo(i, escena, datos) { enviar("modelo", { i, escena, datos }); } // Ver js/modelos.js.
 
+function empieza() { enviar("empieza"); }
 function ajustable() { enviar("ajustable"); } // Ver datos/ajustes.gd.
 
 function completado() { enviar("completado"); }

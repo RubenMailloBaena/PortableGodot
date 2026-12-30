@@ -20,6 +20,7 @@ import { crearRevisor } from "./revisor.js";
 import { esShader, SHADER, shadersDe } from "./shader.js";
 import { crearVista } from "./vista.js";
 import { crearAjustes, preguntarAjustes } from "./vista_ajustes.js";
+import { crearZonaDeJuego } from "./vista_mando.js";
 import { abrirGuia } from "./vista_guia.js";
 import { abrirAcciones } from "./vista_acciones.js";
 import { abrirAutoload } from "./vista_autoload.js";
@@ -46,6 +47,7 @@ const mensaje = (e) => e?.message ?? String(e);
 /** Escribe en Salida y, si es un error y no está a la vista, marca la pestaña. */
 function escribir(texto, clase) {
   panel.escribir(texto, clase);
+  if (clase === "error" || conPrints) zona?.escribir(texto, clase);
   if (clase === "error" && $("vista-salida").hidden) boton("salida").classList.add("con-errores");
 }
 
@@ -107,6 +109,7 @@ let archivos = null; // Ruta → contenido: los archivos .tscn, .gd y .gdshader 
 let abierto = null; // Script o shader que se ve en el editor.
 let doc = null; // La escena abierta.
 let abiertos = {}; // Las pestañas de la pestaña Script: id del proyecto → ruta → cuándo se vio.
+let mandos = {}; // Lo elegido para el mando y los mensajes de Play: id del proyecto → sus opciones.
 let plegados = {}; // Los nodos plegados en Escena: id del proyecto → escena → rutas.
 let guardando = null; // Escritura en curso, si la hay.
 let hayCambios = false;
@@ -303,6 +306,8 @@ $("borrar-script").addEventListener("click", async () => {
 
 let juego = null;
 let ajustes = null; // La barra que hay bajo el juego.
+let zona = null; // Y debajo, las pestañas Controles y Salida.
+let conPrints = false; // Lo que escribe el motor antes de empezar el juego solo va a Salida.
 
 function mostrarJuego(si) {
   document.body.classList.toggle("jugando", si);
@@ -328,7 +333,7 @@ function esRuidoDeCierre(texto) {
 /** @param {Promise<string>} [guion] datos/ajustes.gd, para poder pausarlo y ajustarlo */
 function iniciar(proyecto, alRecibir, guion) {
   panel.limpiar();
-  huboErrores = parando = ruido = false;
+  huboErrores = parando = ruido = conPrints = false;
   boton("salida").classList.remove("con-errores");
   estado("Cargando…");
   mostrarJuego(true);
@@ -344,6 +349,8 @@ function iniciar(proyecto, alRecibir, guion) {
     if (tipo === "error" && esRuidoDeCierre(dato)) return;
     if (tipo === "salida" || tipo === "error") escribir(dato, tipo);
     if (tipo === "error") huboErrores = true;
+    if (tipo === "empieza") conPrints = true;
+    if (tipo === "terminado") zona.apagar();
     alRecibir(tipo, dato);
   });
 }
@@ -360,15 +367,20 @@ $("play").addEventListener("click", () => {
   iniciar(archivos, (tipo, dato) => {
     if (tipo === "arrancado") estado(enMarcha);
     if (tipo === "sonido" && conSonido && !parando) estado(dato ? enMarcha : "En marcha. Toca el juego para que suene.");
-    if (tipo === "ajustable") ajustes.listo();
+    if (tipo === "ajustable") {
+      ajustes.listo();
+      zona.listo();
+    }
   }, fetch("datos/ajustes.gd").then((r) => (r.ok ? r.text() : undefined), () => undefined)); // Sin él, se juega igual.
   ajustes.abrir(juego);
+  zona.abrir(juego);
 });
 
 async function parar() {
   $("stop").disabled = true;
   parando = true;
   soltarCampo(); // Lo último que se ha escrito al ajustar también cuenta.
+  zona.cerrar(); // Antes que la barra: lo pulsado se suelta a través de ella.
   const cambios = ajustes.cerrar();
   estado("Parando…");
   await juego.parar();
@@ -512,6 +524,7 @@ $("menu").addEventListener("click", () => {
       fila("TileSet", "Casillas", () => { cerrar(); recursos.abrir("TileSet"); }, "Para pintar niveles 2D"),
       fila("ResourcePreloader", "Recursos", () => { cerrar(); propios.abrir(); }, "Armas, enemigos… con tus propios datos"),
       fila("InputEventAction", "Acciones", () => { cerrar(); abrirAcciones(archivos, guardarProyecto); }, "Lo que pulsan los botones de la pantalla"),
+      fila("TouchScreenButton", "Mando y mensajes", () => { cerrar(); zona.abrirMando(); }, "Lo que hay debajo y encima del juego"),
       fila("Tools", "Ajustes del proyecto", () => { cerrar(); verConfiguracion(); }, "Pantalla, gravedad y capas"),
       fila("AutoPlay", "Autoload", () => { cerrar(); verAutoload(); }, "Scripts y escenas siempre cargados"),
       fila("Save", "Copia en GitHub", () => { cerrar(); abrirCopia(archivos, proyectos); }),
@@ -598,8 +611,8 @@ async function empezar() {
       acabarDeGuardar, guardar: guardarProyecto, sustituir: sustituirProyecto, sinVista, alCambiar: () => pintarProyecto(),
     });
     editor.ponerLetra(await leer("letra") ?? 16);
-    [plegados, abiertos] = [await leer("plegados") ?? {}, await leer("abiertos") ?? {}];
-    for (const datos of [plegados, abiertos]) for (const id of Object.keys(datos)) if (!proyectos.lista.some((p) => p.id === id)) delete datos[id];
+    [plegados, abiertos, mandos] = [await leer("plegados") ?? {}, await leer("abiertos") ?? {}, await leer("mandos") ?? {}];
+    for (const datos of [plegados, abiertos, mandos]) for (const id of Object.keys(datos)) if (!proyectos.lista.some((p) => p.id === id)) delete datos[id];
     for (const [clave, informe] of Object.entries(INFORMES)) {
       const ultimo = await leer(clave);
       if (ultimo) escribir(informe(ultimo));
@@ -639,7 +652,14 @@ async function empezar() {
   temas = crearVistaTemas(archivos, doc, comunes);
   inspector = nuevoInspector($("vista-inspector"));
   vista = crearVista($("vista-vista"), doc, archivos, animador, recursos, (contenedor) => nuevoInspector(contenedor, true), temas);
-  ajustes = crearAjustes({ barra: $("mandos"), zona: $("ajustes"), panel: $("panel") }, archivos);
+  ajustes = crearAjustes({ barra: $("mandos"), zona: $("ajustes") }, archivos, { alAjustar: (si) => zona.ajustar(si), alPausar: () => zona.soltar() });
+  zona = crearZonaDeJuego({ pestanas: $("pestanas-juego"), mando: $("mando"), panel: $("panel"), mensajes: $("mensajes") }, {
+    archivos: () => archivos,
+    leer: () => (mandos[idAbierto()] ??= {}),
+    guardar() { guardar("mandos", mandos).catch(() => {}); }, // Si no se pudiera, volverían los normales.
+    pulsar: ajustes.pulsar,
+    dejarDeAjustar: ajustes.dejarDeAjustar,
+  });
   crearVistaEscena(doc, {
     barra: $("escenas"),
     arbol: $("arbol"),

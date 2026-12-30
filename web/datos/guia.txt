@@ -47,7 +47,7 @@ Están en [GuiTabMenuHl|], [Tools|Ajustes del proyecto]. Son los de este proyect
 1. Toca **Vertical** u **Horizontal**. Cambia el ancho por el alto.
 2. En horizontal, pulsa Play y gira el móvil: el juego ocupa casi toda la pantalla y los botones quedan a un lado.
 > Safari no deja que la app gire la pantalla sola. Quita el bloqueo de giro del iPhone en el Centro de control.
-> Con el móvil girado no se ve la Salida. Ponlo derecho para leer los errores.
+> Con el móvil girado no se ven los mensajes de Salida. Ponlo derecho para leerlos enteros.
 ### Tamaño y forma
 **Ancho** y **Alto** son el tamaño con el que diseñas, no los píxeles del móvil. Cambiarlos no recoloca lo que ya hay en las escenas.
 - **Nítido**: lo normal. Se amplía sin perder definición.
@@ -418,6 +418,27 @@ func _unhandled_input(event):
     if event is InputEventScreenTouch and event.pressed:
         print("ha tocado en ", event.position)
 ```
+
+## TouchScreenButton | Mando de la app | Cruceta, A y B debajo del juego
+Sirve para probar sin poner nada en tu escena. No forma parte del juego: en el PC no estará.
+### Usarlo
+Pulsa Play y abre **Controles**, debajo del juego. Al deslizar el dedo por la cruceta, cambia de dirección. Puedes andar y pulsar A a la vez.
+### Elegir qué pulsa
+1. Crea tus acciones en [GuiTabMenuHl|], [InputEventAction|Acciones].
+2. Toca [Tools|], debajo del juego, o [GuiTabMenuHl|], [TouchScreenButton|Mando y mensajes].
+3. Elige una acción para cada botón. Se guarda en cada proyecto.
+Al empezar, la cruceta pulsa `ui_left`, `ui_right`, `ui_up` y `ui_down`; **A**, `ui_accept`, y **B**, `ui_cancel`.
+```CharacterBody2D
+func _physics_process(_delta):
+    velocity.x = Input.get_axis("ui_left", "ui_right") * 300
+    if Input.is_action_just_pressed("ui_accept"):
+        velocity.y = -400
+    move_and_slide()
+```
+### Apagarlo
+En la misma hoja se apagan el mando y los mensajes, cada uno por su lado.
+> Si pausas, cambias de pestaña o sales de la app, el mando lo suelta todo. Vuelve a tocar para seguir.
+> Con el móvil girado, el mando sale a los lados. Para ver el juego más grande, toca **Salida**.
 
 ## Script | Editor de código | Teclas, zoom y errores
 ### Crear un script
@@ -829,7 +850,12 @@ Sus nodos no se pueden renombrar, mover ni borrar. Si vuelves a tocar [Edit|], e
 func _process(_delta):
     print("posición: ", global_position)
 ```
-Lo que escribe `print` sale debajo del juego y en [Salida], junto con los errores.
+Debajo del juego hay dos pestañas: **Controles** y **Salida**. Lo que escribe `print` y los errores salen enteros en **Salida**.
+### Mensajes encima del juego
+Con **Controles** abierta, cada `print` sale en la esquina del juego y se borra a los 4 segundos.
+- Los errores salen en rojo y los avisos en amarillo, 8 segundos. Toca **Salida** para leerlos enteros.
+- `×12` quiere decir que el mismo mensaje se ha repetido 12 veces.
+- Se quitan en [Tools|], debajo del juego.
 Si un error está subrayado, tócalo para ir a su línea. Con el juego en marcha, lo para.
 ### Problemas corrientes
 - **Todo negro o gris en 3D**: falta una `Camera3D`, o no mira hacia la escena.

@@ -2,6 +2,7 @@
 // las últimas: un print() dentro de _process no debe agotar la memoria.
 
 const MAXIMO = 400;
+const ERRORES = 100; // De esas, las que se guardan para errores: un print en cada fotograma los echaría en segundos.
 
 const LUGAR = /\bres:\/\/([^\s:()]+\.gd(?:shader)?):(\d+)/;
 
@@ -24,7 +25,10 @@ export function crearPanel(elemento, alTocar, esDelProyecto) {
     });
     pendientes = [];
     elemento.append(...nuevas);
-    while (elemento.childElementCount > MAXIMO) elemento.firstElementChild.remove();
+    const errores = elemento.getElementsByClassName("error");
+    for (let sobran = elemento.childElementCount - MAXIMO; sobran > 0; sobran--) {
+      (errores.length > ERRORES ? elemento.firstElementChild : elemento.querySelector(":scope > :not(.error)")).remove();
+    }
     if (abajo) elemento.scrollTop = elemento.scrollHeight;
   }
 

@@ -374,9 +374,39 @@ body.programando .teclas { display: flex; }
 .mandos button { flex: 1; font-size: 22px; background: var(--linea); touch-action: none; }
 
 /* ---------- Juego y salida ---------- */
-#juego { flex: 1; min-height: 0; border-radius: 10px; overflow: hidden; background: #000; }
+#juego { flex: 1; min-height: 0; position: relative; border-radius: 10px; overflow: hidden; background: #000; }
 #juego iframe { display: block; width: 100%; height: 100%; border: 0; }
+/* Encima del juego, sin quitarle los toques. */
+#mensajes {
+  position: absolute; inset: 0 0 auto; z-index: 1; padding: 6px 8px; pointer-events: none; user-select: none; -webkit-user-select: none;
+  color: #fff; font: 600 11px/1.45 var(--mono); text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 4px #000;
+}
+#mensajes div { display: flex; gap: 6px; }
+#mensajes span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+#mensajes b { flex: none; color: #9fd4ff; }
+#mensajes .error { color: #ff8a80; }
+#mensajes .alerta { color: #ffd95a; }
+#mensajes .se-va { opacity: 0; transition: opacity .4s; }
+
 body.jugando #vista-salida { flex: 0 0 30%; }
+#cabecera-salida { flex: none; display: flex; align-items: center; gap: 6px; }
+#cabecera-salida:not(:has(> :not([hidden], :empty))) { display: none; }
+#pestanas-juego { display: contents; }
+#pestanas-juego button { min-height: 36px; }
+#pestanas-juego .cuadrado { order: 1; flex: 0 0 40px; justify-content: center; padding: 0; border-radius: 10px; }
+body.con-barra #cabecera-salida { height: 36px; }
+body.con-barra #estado { flex: 1; min-width: 0; padding: 0 4px; font-size: 12px; line-height: 1.2; font-weight: 500; color: var(--tenue); max-height: 100%; overflow: hidden; }
+
+/* El mando. Al pulsar cambia sin transición, y con un halo que sobresale del dedo. */
+#mando {
+  --cruz: min(46vw, 100cqh); --letra-mando: min(21vw, 44cqh);
+  flex: 1; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: space-between; padding: 0 6px;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+#mando.apagado:not(.sin-mando) > * { opacity: .45; }
+#mando.sin-mando > :not(p) { display: none; }
+.mando-y-mensajes select { flex: 0 0 60%; }
+#mando > p { margin: auto; padding: 0 20px; text-align: center; color: var(--tenue); }
 body.jugando nav { display: none; }
 body.jugando #vista-salida:has(#ajustes:not([hidden])) { flex-basis: 42%; }
 #ajustes { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -387,18 +417,48 @@ body.jugando #vista-salida:has(#ajustes:not([hidden])) { flex-basis: 42%; }
 .valores > div + div { border-top: 1px solid var(--linea); }
 .valores .tono { display: inline-block; width: 22px; height: 22px; border-radius: 5px; vertical-align: middle; box-shadow: inset 0 0 0 1px var(--tenue); }
 .valores strong { flex: none; max-width: 50%; text-align: right; overflow-wrap: anywhere; }
-/* Con el móvil girado, el juego ocupa casi todo y los botones van en una columna. No en los tests, que no tienen barra. */
+.cruceta { flex: none; position: relative; width: var(--cruz); height: var(--cruz); }
+.letras { flex: none; position: relative; width: calc(var(--letra-mando) * 2.1); height: calc(var(--letra-mando) * 2.1); }
+.boton-mando {
+  position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  background: var(--boton); color: var(--texto); font: 700 26px system-ui, sans-serif; box-shadow: 0 5px 0 var(--hueco), inset 0 1px 0 #ffffff26;
+}
+.letras .boton-mando { width: var(--letra-mando); height: var(--letra-mando); }
+.letras .b { left: 0; bottom: 0; }
+.letras .a { right: 0; top: 0; }
+.cruceta .boton-mando { width: 34%; height: 34%; border-radius: 12px; }
+.cruceta .arriba { left: 33%; top: 0; border-radius: 14px 14px 4px 4px; }
+.cruceta .abajo { left: 33%; bottom: 0; border-radius: 4px 4px 14px 14px; }
+.cruceta .izquierda { top: 33%; left: 0; border-radius: 14px 4px 4px 14px; }
+.cruceta .derecha { top: 33%; right: 0; border-radius: 4px 14px 14px 4px; }
+.cruceta span { border: 9px solid transparent; border-bottom: 14px solid currentColor; border-top: 0; }
+.cruceta .abajo span { transform: rotate(180deg); }
+.cruceta .izquierda span { transform: rotate(-90deg); }
+.cruceta .derecha span { transform: rotate(90deg); }
+.boton-mando.pulsado {
+  z-index: 1; transform: translateY(5px) scale(.95); background: var(--acento); color: var(--sobre-color);
+  box-shadow: 0 0 0 5px #e6f4ff, 0 0 22px 10px var(--acento);
+}
+
+/* Con el móvil girado, el juego en el centro, el mando a los lados y los botones en una columna. No en los tests, que no tienen barra. */
 @media (orientation: landscape) and (max-height: 500px) {
-  body.jugando:has(#mandos:not([hidden])) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto 64px; gap: 6px; }
-  body.jugando:has(#mandos:not([hidden])) main { display: contents; }
-  body.jugando #mandos:not([hidden]) { grid-area: 2 / 3; flex-direction: column; min-height: 0; }
-  body.jugando:has(#mandos:not([hidden])) header { grid-area: 1 / 3; }
-  body.jugando:has(#mandos:not([hidden])) #juego { grid-area: 1 / 1 / 3 / 2; }
-  body.jugando:has(#mandos:not([hidden])) #stop { min-height: 44px; font-size: 14px; }
-  body.jugando #mandos button { min-height: 0; font-size: 11px; }
-  body.jugando:has(#mandos:not([hidden])) #vista-salida { display: none; }
-  body.jugando:has(#mandos:not([hidden])) #vista-salida:has(#ajustes:not([hidden])) { display: flex; grid-area: 1 / 2 / 3 / 3; width: 260px; }
-  body.jugando:has(#mandos:not([hidden])) #estado { display: none; }
+  body.con-barra { display: grid; grid-template: auto auto minmax(0, 1fr) / auto minmax(0, 1fr) auto 68px; gap: 6px; }
+  body.con-barra :is(main, #vista-salida, #cabecera-salida) { display: contents; }
+  body.con-barra #mando:not([hidden]) { display: contents; --cruz: min(42vh, 150px); --letra-mando: min(20vh, 72px); }
+  body.con-barra #mando > p, body.con-barra :is(#estado, #panel) { display: none; }
+  body.con-barra .cruceta { grid-area: 1 / 1 / 4 / 2; align-self: end; margin: 0 6px 24px 0; }
+  body.con-barra .letras { grid-area: 1 / 3 / 4 / 4; align-self: end; margin: 0 4px 24px 8px; width: var(--letra-mando); height: calc(var(--letra-mando) * 2.3); }
+  body.con-barra .letras .a { top: auto; bottom: 0; }
+  body.con-barra .letras .b { bottom: auto; top: 0; }
+  body.con-barra #juego { grid-area: 1 / 2 / 4 / 3; }
+  body.con-barra header { grid-area: 1 / 4; }
+  body.con-barra #stop { min-height: 40px; font-size: 14px; }
+  body.con-barra #pestanas-juego { grid-area: 2 / 4; display: flex; flex-direction: column; gap: 4px; }
+  body.con-barra #pestanas-juego button { min-height: 32px; padding: 0 4px; justify-content: center; border-radius: 8px; font-size: 12px; }
+  body.con-barra #pestanas-juego .cuadrado { display: none; }
+  body.con-barra #mandos { grid-area: 3 / 4; flex-direction: column; min-height: 0; }
+  body.con-barra #mandos button { min-height: 0; font-size: 11px; }
+  body.con-barra #ajustes:not([hidden]) { grid-area: 1 / 3 / 4 / 4; width: 260px; }
 }
 body.sin-panel #vista-salida { flex: none; }
 body.sin-panel #panel { display: none; }

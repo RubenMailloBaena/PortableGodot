@@ -41,11 +41,15 @@
     <p id="sin-scripts" hidden>No hay ningún script. En Escena, elige un nodo y pulsa Script.</p>
     <div id="editor"></div>
   </section>
-  <div id="juego" hidden></div>
+  <div id="juego" hidden><div id="mensajes" aria-hidden="true"></div></div>
   <div id="mandos" class="herramientas" hidden></div>
   <section id="vista-salida" hidden>
-    <p id="estado" role="status"></p>
+    <div id="cabecera-salida">
+      <div id="pestanas-juego" class="pestanas" hidden></div>
+      <p id="estado" role="status"></p>
+    </div>
     <div id="ajustes" hidden></div>
+    <div id="mando" hidden></div>
     <pre id="panel" aria-label="Errores y mensajes"></pre>
   </section>
 </main>

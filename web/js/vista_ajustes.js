@@ -63,10 +63,11 @@ function enCorto({ tipo, pista, texto: opcionesDe }, texto) {
 }
 
 /**
- * @param {{ barra: HTMLElement, zona: HTMLElement, panel: HTMLElement }} lugares la barra, donde se ajusta y la salida, que se turnan
+ * @param {{ barra: HTMLElement, zona: HTMLElement }} lugares la barra y donde se ajusta
  * @param {Record<string, string>} archivos
+ * @param {{ alAjustar: (si: boolean) => void, alPausar: () => void }} avisar se abre o se cierra el panel de ajustar; se va a pausar
  */
-export function crearAjustes({ barra, zona, panel }, archivos) {
+export function crearAjustes({ barra, zona }, archivos, { alAjustar, alPausar }) {
   let juego = null; // { ventana } del que está en marcha.
   let estado = {};
   let cambios = new Map(); // "escena|ruta|propiedad" → la propiedad, con { de, antes, ahora }
@@ -96,13 +97,15 @@ export function crearAjustes({ barra, zona, panel }, archivos) {
     b.nombre = nombre;
     return b;
   };
-  const bPausa = boton("Pausa", "Pause", () => { estado.pausa = !estado.pausa; pedir("pausar", estado.pausa); });
-  const bPaso = boton("Paso", "NextFrame", () => { estado.pausa = true; pedir("avanzar"); });
+  const pausar = () => { if (!estado.pausa) alPausar(); estado.pausa = true; };
+  const bPausa = boton("Pausa", "Pause", () => { if (estado.pausa) estado.pausa = false; else pausar(); pedir("pausar", estado.pausa); });
+  const bPaso = boton("Paso", "NextFrame", () => { pausar(); pedir("avanzar"); });
   const bLento = boton("Lento", "Timer", () => { estado.lento = (estado.lento + 1) % LENTO.length; pedir("velocidad", LENTO[estado.lento][0]); });
   const bColisiones = boton("Colisiones", "CollisionShape2D", () => { estado.colisiones = !estado.colisiones; pedir("colisiones", estado.colisiones); });
   const bAjustar = boton("Ajustar", "HSlider", () => { estado.ajustar = !estado.ajustar; if (estado.ajustar) pintar(); });
   const botones = [bPausa, bPaso, bLento, bColisiones, bAjustar];
   barra.replaceChildren(...botones);
+  barra.addEventListener("mousedown", (e) => e.preventDefault()); // El foco se queda en el juego: si lo pierde, Godot suelta las acciones.
 
   function marcar() {
     bPausa.setAttribute("aria-pressed", Boolean(estado.pausa));
@@ -114,7 +117,7 @@ export function crearAjustes({ barra, zona, panel }, archivos) {
     bColisiones.setAttribute("aria-pressed", Boolean(estado.colisiones));
     bAjustar.setAttribute("aria-pressed", Boolean(estado.ajustar));
     zona.hidden = !estado.ajustar;
-    panel.hidden = Boolean(estado.ajustar);
+    alAjustar(Boolean(estado.ajustar));
     clearInterval(reloj);
     if (estado.ajustar) reloj = setInterval(refrescar, CADA);
   }
@@ -210,6 +213,16 @@ export function crearAjustes({ barra, zona, panel }, archivos) {
       marcar();
     },
     listo() { for (const b of botones) b.disabled = false; },
+    dejarDeAjustar() { estado.ajustar = false; marcar(); },
+    /** Pulsa o suelta una acción del juego. Devuelve si ha llegado. */
+    pulsar(accion, si) {
+      try {
+        juego.ventana.pulsar(accion, si);
+        return true;
+      } catch { // Se ha cerrado, o aún no está listo.
+        return false;
+      }
+    },
     /** Al parar. Devuelve lo que se ha cambiado y se puede guardar. */
     cerrar() {
       juego = null;

@@ -30,7 +30,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
    rápido (colocar donde se toca, apoyar en el suelo, paso de la cuadrícula): hecho. Cielo, luz ambiental y niebla: hecho.
 9. Tilemaps. Crear casillas con una imagen, pintar niveles en la vista 2D, colisiones por casilla, y girar o voltear al pintar: hecho. Fuera: terrenos, casillas animadas, isométricas y hexagonales (se conservan, pero no se editan).
 10. Practicar mecánicas más rápido. Varios proyectos: hecho. Durante el juego, pausa, paso a paso, cámara lenta, ver colisiones y
-    ajustar los `@export`: hecho.
+    ajustar los `@export`: hecho. Mando táctil debajo del juego y mensajes en pantalla: hecho.
 11. Organizar proyectos. Grupos, Autoload y buscar en todos los scripts: hecho. Ajustes del proyecto (pantalla, gravedad y nombres
     de las capas de física) y jugar en horizontal: hecho. iOS no deja que una web fije la orientación.
 12. Efectos. Partículas, con su material, curvas y degradados, y verlas en marcha en Vista: hecho. Shaders (archivos `.gdshader` en la
@@ -206,6 +206,12 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Mientras se juega: `empaquetar` añade `datos/ajustes.gd` como último Autoload, solo al `.pck` de Play (ni al proyecto ni a los tests). La barra y el
   panel están en `js/vista_ajustes.js`. `js/ajustes.js` decide dónde está escrito cada valor: en la escena de fuera, si la copia tiene el suyo, o en
   la original, y entonces cambian todas las copias. `ajustes.gd` recuerda lo puesto para los nodos que salgan después.
+- Debajo del juego: `js/vista_mando.js` lleva las pestañas Controles y Salida, que miden lo mismo para que el juego no cambie de tamaño, y la hoja para elegir
+  las acciones (clave `mandos`, por proyecto). `js/mando.js` son los dedos: lo que se ve pulsado y lo que recibe el juego salen de la misma lista (`repasar`), y
+  todo lo que lo interrumpa pasa por `soltar`. Llega al juego con `pulsar` (`datos/ajustes.gd`), un `InputEventAction` por `parse_input_event`: las acciones de
+  la app no tienen teclas. Tocarlo no puede quitarle el foco al iframe, porque Godot soltaría las acciones. Girado, `#mando` se reparte a los lados del juego.
+- Mensajes en pantalla: `js/mensajes.js`. HTML sobre el iframe, sin toques, y se dibuja como mucho 10 veces por segundo. Lo que escribe el motor antes de `empieza`
+  (`_init` de `ajustes.gd`) no sale. En Salida, los errores aguantan aunque un `print` en cada fotograma llene el máximo de líneas.
 - `js/memoria.js`: cada textura espera a que su número esté guardado en IndexedDB.
 - `js/prueba3d.js`: Test 3D (fps con objetos, sombras, media resolución y física). Sirvió para
   decidir si el 3D merecía una fase.
