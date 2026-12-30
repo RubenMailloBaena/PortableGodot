@@ -3,6 +3,27 @@
 /** Un script sin comentarios y con los textos vacíos, para buscar en él sin confundirse. */
 export const limpiar = (codigo) => codigo.replace(/("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|#.*$/gm, (_, texto) => (texto ? '""' : ""));
 
+/** Las funciones que ocupan varias líneas: [{ linea, desde, hasta }]. Su cabecera va de `linea` a `desde`, y su interior acaba en `hasta`. */
+export function bloques(codigo) {
+  const crudas = codigo.split("\n");
+  const lineas = limpiar(codigo).split("\n");
+  const sangria = (l) => l.match(/^\s*/)[0].length;
+  return lineas.flatMap((texto, linea) => {
+    if (!/^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:static\s+)?func\s/.test(texto)) return [];
+    let desde = linea;
+    for (let abiertos = 0; desde < lineas.length; desde++) {
+      for (const c of lineas[desde]) abiertos += c === "(" ? 1 : c === ")" ? -1 : 0;
+      if (abiertos <= 0) break;
+    }
+    if (!/:\s*$/.test(lineas[desde] ?? "")) return [];
+    let hasta = desde;
+    for (let i = desde + 1; i < lineas.length && !(lineas[i].trim() && sangria(lineas[i]) <= sangria(texto)); i++) {
+      if (crudas[i].trim() && sangria(crudas[i]) > sangria(texto)) hasta = i;
+    }
+    return hasta > desde ? [{ linea, desde, hasta }] : [];
+  });
+}
+
 /** Con qué se sangra un script: espacios o un tabulador. */
 export const sangriaDe = (codigo) =>
   codigo.match(/:[^\S\n]*(?:#.*)?\n(?:[^\S\n]*(?:#.*)?\n)*([ \t]+)\S/)?.[1] ?? "    ";
@@ -132,5 +153,6 @@ function claseDeNombre(nombre, previo, resto, propias, internas) {
 }
 
 /** Cómo se escribe este lenguaje, para js/editor.js. */
-export const GDSCRIPT = { colorear, dentroDeTexto, limpiar, sangriaDe, comentario: /#/,
+export const GDSCRIPT = { colorear, dentroDeTexto, limpiar, sangriaDe, bloques, comentario: /#/, marca: "#",
+  comunes: (nombre) => CONTROL.has(nombre) || PALABRAS.has(nombre) || /^(bool|int|float)$/.test(nombre),
   simbolos: ["()", ":", "=", ".", '""', "_", ",", "$", "[]", "{}", "#", "+", "-", "*", "/", "<", ">", "!", "%", "@", "->", ":=", "==", "+="] };

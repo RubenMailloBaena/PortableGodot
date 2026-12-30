@@ -276,6 +276,25 @@ function corregirPropiedades(raiz, apuntes) {
   }
 }
 
+/** Cambia las pistas de las animaciones de una escena, y dice cuántas.
+ *  @param {(pista: ReturnType<typeof leerPista>, nodo: object) => boolean} cambiar recibe cada una y el nodo que mueve; dice si la ha cambiado */
+export function cambiarPistas(raiz, cambiar) {
+  let cuantas = 0;
+  for (const { nodo: jugador } of recorrer(raiz)) {
+    if (jugador.tipo !== "AnimationPlayer") continue;
+    for (const { recurso } of bibliotecasDe(jugador).flatMap(([, b]) => contenidoDe(b))) {
+      const animacion = leerAnimacion(recurso);
+      const suyas = animacion.pistas.filter((pista) => {
+        const destino = destinoDe(raiz, jugador, pista.ruta);
+        return destino && !destino.resto && cambiar(pista, destino.nodo);
+      }).length;
+      if (suyas) escribirAnimacion(recurso, animacion);
+      cuantas += suyas;
+    }
+  }
+  return cuantas;
+}
+
 /** Hace un cambio en el árbol (renombrar, mover o borrar nodos) y corrige las propiedades y las animaciones, como Godot:
  *  siguen apuntando a los mismos nodos. Lo que apuntaba a uno borrado queda vacío, y sus pistas se quitan. */
 export function conRutas(raiz, cambiar) {

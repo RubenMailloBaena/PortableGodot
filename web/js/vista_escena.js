@@ -97,8 +97,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     const antes = doc.ruta;
     const ruta = await pedirRuta(archivos, "Renombrar escena", antes.replace(".tscn", ""), "Aceptar", ".tscn", antes);
     if (!ruta) return;
-    const { guiones } = proyecto.usosDe(archivos, antes);
-    proyecto.renombrarArchivo(archivos, antes, ruta);
+    const guiones = proyecto.renombrarArchivo(archivos, antes, ruta);
     guardar();
     const guardados = plegados.leer();
     if (antes in guardados) {
@@ -107,7 +106,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
       plegados.guardar();
     }
     doc.reabrir(ruta);
-    avisarDeNombre(guiones, antes, ruta);
+    avisarDeNombre(guiones);
   }
 
   async function borrarEscena() {
@@ -451,12 +450,9 @@ export async function pedirRuta(archivos, titulo, valor, boton, extension, actua
   return nombre + extension === actual ? null : proyecto.rutaLibre(archivos, nombre, extension);
 }
 
-/** Tras renombrar un archivo: las rutas escritas en scripts no se corrigen solas. */
-export function avisarDeNombre(guiones, antes, ahora) {
-  if (!guiones.length) return;
-  abrirHoja("Revisa tus scripts", [elemento("p", {
-    textContent: `Todavía nombran a ${antes}: ${guiones.join(", ")}. Cambia ahí la ruta por "res://${ahora}".`,
-  })]);
+/** Tras renombrar un archivo: qué scripts se han tocado. */
+export function avisarDeNombre(guiones) {
+  if (guiones.length) abrirHoja("Nombre cambiado", [elemento("p", { textContent: `También se ha cambiado su ruta en: ${guiones.join(", ")}.` })]);
 }
 
 /** Lo que hay que saber antes de borrar un archivo. */

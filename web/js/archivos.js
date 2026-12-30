@@ -151,11 +151,20 @@ export function borrarArchivo(archivos, ruta) {
   delete archivos[`${ruta}.import`];
 }
 
-/** Cambia el nombre de un archivo que no es un script y lo corrige en las escenas, las casillas y los recursos que lo usan. */
+/** Cambia el nombre de un archivo y lo corrige en las escenas, las casillas, los recursos y los scripts que lo nombran. Devuelve estos últimos. */
 export function renombrarArchivo(archivos, ruta, nueva) {
   const { escenas, casillas, recursos } = usosDe(archivos, ruta);
   for (const r of [...escenas, ...casillas, ...recursos]) {
+    // El uid que escribe el editor es del archivo de antes: en el PC tendrá otro.
+    if (ruta.endsWith(".gd")) archivos[r] = archivos[r].replace(/^\[ext_resource .*$/gm, (l) => (l.includes(` path="res://${ruta}"`) ? l.replace(/ uid="[^"]*"/, "") : l));
     archivos[r] = archivos[r].replaceAll(`"res://${ruta}"`, () => `"res://${nueva}"`);
+  }
+  const guiones = [];
+  for (const r of guionesDe(archivos)) {
+    const texto = ["'", '"'].reduce((t, c) => t.replaceAll(`${c}res://${ruta}${c}`, () => `${c}res://${nueva}${c}`), archivos[r]);
+    if (texto === archivos[r]) continue;
+    archivos[r] = texto;
+    guiones.push(r === ruta ? nueva : r);
   }
   if (principalDe(archivos) === ruta) ponerPrincipal(archivos, nueva);
   archivos[PROYECTO] = conRutaNueva(archivos[PROYECTO], ruta, nueva);
@@ -167,6 +176,7 @@ export function renombrarArchivo(archivos, ruta, nueva) {
     archivos[`${nueva}.import`] = ajustes.replace(/^path=.*\n/m, "").replace(/^\[deps\][^]*?(?=^\[)/m, "");
     delete archivos[`${ruta}.import`];
   }
+  return guiones;
 }
 
 // ---------- Proyectos que vienen de fuera ----------

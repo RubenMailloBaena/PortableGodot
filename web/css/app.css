@@ -263,11 +263,30 @@ textarea:focus { outline: 2px solid var(--acento); outline-offset: -2px; }
 }
 .numeros div { height: var(--renglon); }
 .numeros .mal { background: #c0392f; color: #fff; border-radius: 4px; margin: 0 -4px; padding: 0 4px; }
+.numeros .duda { background: #7d6420; color: #fff; border-radius: 4px; margin: 0 -4px; padding: 0 4px; }
 .texto { flex: 1; position: relative; }
 .colores { padding: 12px 40px 96px 6px; white-space: pre; color: #cdcfd2; }
 .colores div { height: var(--renglon); }
 /* Hasta el borde, por encima del margen. */
 .colores .mal { margin-right: -40px; background: #ff5a4a33; text-decoration: underline wavy #ff6b5e; text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.colores .duda { text-decoration: underline wavy #e8c14a; text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.igual, .hallado { position: absolute; height: var(--renglon); border-radius: 3px; pointer-events: none; }
+.igual { background: #ffffff24; }
+.hallado { background: #ffd24a40; }
+.hallado.actual { background: #ffa73a80; box-shadow: 0 0 0 1px #ffa73a; }
+/* Una función plegada: unos puntos sobre la letra que ocupa su sitio, que no se ve. */
+.plegado { position: relative; color: transparent; }
+.plegado::after {
+  content: "···"; position: absolute; top: 50%; left: 2px; transform: translateY(-50%); padding: 0 .5em; border-radius: 5px;
+  background: var(--elegido); color: #fff; font: 700 .85em/1.35 var(--mono);
+}
+.buscador { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.buscador[hidden] { display: none; }
+.buscador > div { display: flex; align-items: center; gap: 6px; }
+.buscador input { flex: 1; min-width: 0; min-height: 42px; }
+.buscador small { flex: none; color: var(--tenue); font-variant-numeric: tabular-nums; }
+.buscador button { flex: none; min-width: 42px; min-height: 42px; padding: 0 10px; font-size: 15px; }
+.buscador [aria-pressed=true] { background: var(--elegido); box-shadow: inset 0 0 0 2px var(--acento); }
 .resalte { position: absolute; height: var(--renglon); border-radius: 3px; background: #ffd24a88; pointer-events: none; animation: apagar 2.5s ease-in forwards; }
 @keyframes apagar { 60% { opacity: 1; } 100% { opacity: 0; } }
 #codigo {
@@ -338,12 +357,19 @@ body:not(.programando) .ayuda:has(.fallos[hidden]), body:not(.programando) .abri
 }
 .firma b { color: var(--texto); }
 .fallos small { opacity: .75; }
+.fallos.dudas { background: #4d4222; color: #ffeec2; }
 .teclas { display: none; flex-direction: column; gap: 6px; }
 body.programando .teclas { display: flex; }
 .teclas button { min-height: 42px; border-radius: 8px; padding: 0; font: 600 18px var(--mono); }
-.signos { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.fila-signos { display: flex; gap: 6px; }
+.fila-signos .abrir-lineas { flex: 0 0 42px; background: var(--linea); }
+.fila-signos .abrir-lineas[aria-pressed=true] { background: var(--elegido); box-shadow: inset 0 0 0 2px var(--acento); }
+.signos { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.signos[hidden] { display: none; }
 .signos::-webkit-scrollbar { display: none; }
 .signos button { flex: 0 0 42px; }
+.lineas button:not(.cuadrado) { flex: none; padding: 0 12px; font: 600 15px system-ui, sans-serif; }
+.lineas .cuadrado { touch-action: none; }
 .mandos { display: flex; gap: 4px; }
 .mandos button { flex: 1; font-size: 22px; background: var(--linea); touch-action: none; }
 
@@ -450,6 +476,9 @@ label.propiedad small { display: block; }
 .explicacion { margin: 0; padding: 10px 12px; color: var(--tenue); overflow-wrap: anywhere; }
 .resumen:empty { display: none; }
 .hallados button { align-items: baseline; min-height: 44px; padding-block: 10px; }
+.usos > div { display: flex; gap: 10px; align-items: baseline; padding: 8px 12px; }
+.usos > p { margin: 6px 0; }
+.usos button[aria-pressed=true]::after { content: "✓"; margin-left: auto; color: var(--acento); font-weight: 700; }
 .hallados small { flex: 0 0 2.2em; text-align: right; }
 .hallados code { flex: 1; min-width: 0; font: 14px/1.4 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .hallados mark { border-radius: 3px; background: #ffd24a66; color: inherit; }
@@ -543,7 +572,7 @@ button.clave[aria-pressed=true] { opacity: 1; background: var(--elegido); }
 /* Escribiendo con el teclado abierto, todo el sitio es para el editor. */
 body.teclado nav { display: none; }
 body.teclado { padding-bottom: 8px; }
-body.teclado.programando :is(header, #barra-script, #pestanas) { display: none; }
+body.teclado:is(.programando, :has(.buscador :focus)) :is(header, #barra-script, #pestanas) { display: none; }
 
 /* Un motor que trabaja sin que se vea (js/modelos.js y js/revisor.js). */
 .motor-auxiliar { position: fixed; top: 0; left: 0; z-index: -1; width: 64px; height: 64px; overflow: hidden; opacity: 0; pointer-events: none; }

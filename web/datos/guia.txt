@@ -430,10 +430,31 @@ func _unhandled_input(event):
 - **Toca el número de una línea** para elegirla entera: así la borras, la copias o la cambias por otra.
 - Las flechas mueven el cursor. Si las mantienes pulsadas, siguen.
 - **Dos dedos**: cambia el tamaño de la letra.
+### Botones de línea
+El botón de tres puntos, a la izquierda de los signos, los cambia por otra fila. Tócalo otra vez para volver a los signos.
+- **Comentar** pone o quita el `#` de la línea del cursor, o de todas las elegidas.
+- **Duplicar** la repite debajo. Las flechas la suben o la bajan.
+- Ahí están también Buscar, Renombrar y Plegar.
+### Buscar y cambiar en el archivo
+1. Toca [Search|]. Si tienes una palabra elegida, busca esa.
+2. Las flechas van de un resultado a otro. **Aa** distingue mayúsculas.
+3. Para reemplazar, escribe en «Cambiar por» y toca **Cambiar** (uno) o **Todos**. Se puede deshacer.
+Con el cursor en una palabra, sus otras apariciones salen resaltadas.
+### Renombrar en todas partes
+1. Pon el cursor en algo tuyo: una función, una variable, una señal, una clase o un `uniform`.
+2. Toca **Renombrar**, en los botones de línea.
+3. Mira la lista de lo que va a cambiar y escribe el nombre nuevo.
+También lo cambia en las escenas, los recursos, las conexiones y las animaciones. No toca lo que se llama igual sin ser lo mismo.
+> Los que no están claros salen arriba. Toca cada uno para marcarlo o quitarlo: por ejemplo, `cosa.vida`, si no se sabe qué es `cosa`.
+### Plegar funciones
+- **Plegar** esconde la función del cursor y deja solo su primera línea. **Plegar todo**, todas.
+- Toca los tres puntos del final de la línea para volver a verla.
+- Es solo para ver mejor: el script no cambia.
 ### Moverse por el código
 - **Ir a donde está escrito**: pon el cursor en una función, una variable o una clase tuya y toca «Ir a…», encima de las teclas. Va también a otros archivos: en `$Malo.morir()`, al script de ese nodo.
 - [Back|] vuelve a donde estabas. Puedes volver varios pasos.
-- [MemberMethod|] enseña las funciones del archivo. Toca una para ir a ella.
+- [MemberMethod|] enseña las funciones del archivo. Toca una para ir a ella. Desde ahí también se pliegan todas.
+- [Rename|], arriba, cambia el nombre del archivo, también donde se usa.
 - **Las pestañas** son los seis últimos archivos que has abierto. Cada uno recuerda por dónde ibas y lo que puedes deshacer.
 ### Autocompletado
 Sale solo mientras escribes: toca una sugerencia para ponerla. Conoce tus nodos, funciones, acciones y archivos. Dentro de los paréntesis de una función, te dice qué datos pide.
@@ -441,6 +462,8 @@ Sale solo mientras escribes: toca una sugerencia para ponerla. Conoce tus nodos,
 Pone bloques enteros. Los colores dicen qué son: control (`if`, `for`), funciones, variables y señales, movimiento y acciones.
 ### Errores
 Mientras escribes, Godot revisa el script o el shader. La línea mala sale en rojo y el mensaje, encima de las teclas. Toca el mensaje para ir a la línea.
+### Avisos
+Cuando no hay errores, salen en amarillo los avisos de Godot: una variable que no usas, una división que pierde los decimales… El juego funciona igual. Para leer uno, pon el cursor en su línea.
 ### Buscar en todos los scripts
 En [GuiTabMenuHl|], [Search|Buscar en los scripts]. Busca también en los shaders. Toca un resultado para ir a su línea. Al volver a abrirlo, recuerda lo último que buscaste.
 ### Lo que más se usa

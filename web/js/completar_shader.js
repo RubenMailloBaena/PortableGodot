@@ -103,21 +103,37 @@ export function crearAyudanteDeShader(ruta = "") {
     return { ruta, nombre, linea: antes.length - 1, columna: antes.at(-1).length, largo: nombre.length };
   };
 
+  /** Dónde se crea lo que hay en el cursor. */
+  function hallar(texto, cursor) {
+    const linea = texto.slice(texto.slice(0, cursor).lastIndexOf("\n") + 1, cursor);
+    const inicio = cursor - texto.slice(0, cursor).match(/[\p{L}\p{N}_]*$/u)[0].length;
+    const nombre = texto.slice(inicio).match(new RegExp(`^${NOMBRE}`, "u"))?.[0];
+    if (!nombre || dentroDeTexto(linea) || texto[inicio - 1] === ".") return null;
+    const lista = declaradas(texto);
+    const esta = lista.findLastIndex((d) => d.funcion && !d.fondo && d.i <= inicio); // La función en la que está el cursor.
+    const hallada = lista.slice(esta + 1).findLast((d) => d.nombre === nombre && (d.fondo || d.dato) && d.i <= inicio)
+      ?? lista.find((d) => d.nombre === nombre && !d.fondo && !d.dato);
+    return hallada && { ...hallada, aqui: hallada.i === inicio };
+  }
+
   return {
     hereda: () => false,
     indice: (texto) => declaradas(texto).filter((d) => d.funcion && !d.fondo).map((d) => lugar(texto, d)),
 
     definicion(texto, cursor) {
-      const linea = texto.slice(texto.slice(0, cursor).lastIndexOf("\n") + 1, cursor);
-      const inicio = cursor - texto.slice(0, cursor).match(/[\p{L}\p{N}_]*$/u)[0].length;
-      const nombre = texto.slice(inicio).match(new RegExp(`^${NOMBRE}`, "u"))?.[0];
-      if (!nombre || dentroDeTexto(linea) || texto[inicio - 1] === ".") return null;
-      const lista = declaradas(texto);
-      const esta = lista.findLastIndex((d) => d.funcion && !d.fondo && d.i <= inicio); // La función en la que está el cursor.
-      const hallada = lista.slice(esta + 1).findLast((d) => d.nombre === nombre && (d.fondo || d.dato) && d.i <= inicio)
-        ?? lista.find((d) => d.nombre === nombre && !d.fondo && !d.dato);
-      return hallada && hallada.i !== inicio ? lugar(texto, hallada) : null;
+      const hallada = hallar(texto, cursor);
+      return hallada && !hallada.aqui ? lugar(texto, hallada) : null;
     },
+
+    /** Como el de js/completar.js. `clase` es "uniform" o "local". */
+    simbolo(texto, cursor) {
+      const hallada = hallar(texto, cursor);
+      if (!hallada) return { ajeno: true };
+      const uniforme = !hallada.fondo && /\buniform\b[^;{}]*$/.test(limpiar(texto).slice(0, hallada.i));
+      return { clase: uniforme ? "uniform" : "local", ...lugar(texto, hallada),
+        deGodot: hallada.funcion && !hallada.fondo && Object.values(S.modos).some((m) => hallada.nombre in m.partes) };
+    },
+    ocupado: (texto, _, nombre) => declaradas(texto).some((d) => d.nombre === nombre),
 
     sugerir(texto, cursor, sangria = "    ") {
       const linea = texto.slice(texto.lastIndexOf("\n", cursor - 1) + 1, cursor);

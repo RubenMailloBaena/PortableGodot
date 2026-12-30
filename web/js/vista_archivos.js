@@ -1,5 +1,5 @@
 // Hojas para ver, añadir, renombrar, borrar y elegir las imágenes, los sonidos, los modelos, las fuentes y las casillas del proyecto.
-import { borrarArchivo, renombrarArchivo, rutaLibre, usosDe } from "./archivos.js";
+import { borrarArchivo, renombrarArchivo, rutaLibre } from "./archivos.js";
 import { anadirFuente, casillasDe, crearCasillas, fuentesDe, ladoDe } from "./casillas.js";
 import { icono } from "./clases.js";
 import { nombreDeScript } from "./escena.js";
@@ -362,11 +362,11 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
       const [, base, extension] = ruta.match(/^(.*)(\.\w+)$/);
       const nueva = await pedirRuta(archivos, "Renombrar archivo", base, "Aceptar", extension, ruta);
       if (!nueva) return;
-      const { guiones } = usosDe(archivos, ruta);
-      cambiarArchivos(() => renombrarArchivo(archivos, ruta, nueva));
+      let guiones = [];
+      cambiarArchivos(() => { guiones = renombrarArchivo(archivos, ruta, nueva); });
       cerrar();
       alCambiar();
-      avisarDeNombre(guiones, ruta, nueva);
+      avisarDeNombre(guiones);
     }
 
     async function borrar() {

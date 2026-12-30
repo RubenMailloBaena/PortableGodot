@@ -23,6 +23,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 7. Programar cómodo desde el móvil, porque el uso principal serán prototipos para practicar mecánicas. Editor con colores,
    teclas de símbolos, zoom con los dedos y errores en rojo: hecho. Autocompletado y botón de funciones enteras: hecho.
    Ir a la definición y volver, errores de Salida que llevan a su línea, lista de funciones y pestañas: hecho.
+   Renombrar en todas partes, botones de línea, buscar y reemplazar en el archivo, avisos en amarillo y plegar funciones: hecho.
    Documentación de Godot y Modo IA de Google, en ⋮: hecho.
 8. 3D. El usuario quiere programarlo todo: nada de scripts, mecánicas ni jugadores ya montados. Joystick, botones en pantalla y
    acciones: hecho. Colisiones automáticas para modelos y figuras 3D: hecho. Guía de la app, en ⋮: hecho. Montar niveles más
@@ -112,6 +113,13 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Moverse por el código: `definicion` e `indice` (`js/completar.js` y `js/completar_shader.js`) dicen dónde está escrito cada nombre, leyendo solo el texto. `saltar`
   (`js/app.js`) va y apunta desde dónde, para volver. `js/vista_guiones.js` son las pestañas, la vuelta y la hoja de funciones; las pestañas se guardan en la
   clave `abiertos`. De cada script abierto, `js/editor.js` recuerda el cursor, el desplazamiento y lo que se puede deshacer (`dejados`).
+- Plegar funciones: solo cambia lo que se ve. Lo escondido se sustituye en el `textarea` por una letra de uso privado (la «ficha», U+E000 a U+F7FF) al final de
+  la cabecera, y `pliegues` guarda qué hay detrás de cada una. Fuera de `js/editor.js` todo va con el texto entero (`desplegado`) y sus líneas: `lineaEntera` y
+  `lineaVista` pasan de unas a otras. Las fichas no se guardan nunca. Qué se puede plegar lo dice `bloques`, de cada lenguaje.
+- Buscar y reemplazar en el archivo: `js/buscador.js`. Mientras el foco está en su barra no se toca la selección del editor: en iOS, eso le quitaría el foco.
+- Renombrar: `simbolo` (`js/completar.js` y `js/completar_shader.js`) dice qué es lo que hay en el cursor; `js/renombrar.js` busca sus usos en el código, las escenas y
+  los `.tres`, y `js/vista_renombrar.js` los enseña antes de cambiar nada. Un uso del que no se sabe el tipo es dudoso, y decide el usuario. Si solo cambia el
+  script abierto, se deshace como cualquier cambio. Renombrar un archivo (`renombrarArchivo`) corrige también su ruta entre comillas en los scripts.
 - Errores que se tocan: `js/panel.js` busca `res://archivo.gd:línea`. Godot lo dice después del mensaje, así que también se enlazan las líneas de antes.
 - Autocompletado: `js/completar.js` deduce de qué tipo es lo que hay antes del cursor y dice qué se puede poner (y qué datos
   pide la función que se está llamando), leyendo solo el texto de los scripts y las escenas, sin motor. Si no sabe el tipo, sugiere
@@ -123,7 +131,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   porque Google no deja enviarla desde fuera. Su cuadro admite 30 000 letras.
 - Errores en rojo: `js/revisor.js` abre un motor sin pantalla mientras se ve la pestaña Script, y `datos/revisor.gd` le pide a Godot
   que analice el script o el shader abierto, sin ejecutar el juego. Los textos del proyecto se le escriben en cada revisión; si cambian los
-  `class_name`, los recursos o `project.godot`, hay que abrir otro, porque solo los lee al arrancar.
+  `class_name`, los recursos o `project.godot`, hay que abrir otro, porque solo los lee al arrancar. Los avisos (en amarillo) salen de una segunda pasada, sin
+  errores de por medio, que los convierte un momento en errores: Godot solo los da a un depurador.
 - Señales: `js/vista_senales.js` es el apartado del Inspector y `js/senales.js` lee de los scripts las
   señales y las funciones. Una conexión está en el nodo que la envía y apunta al nodo que la recibe, no a su
   ruta (`conexiones`, en `js/tscn.js`). Godot no avisa si falta la función; la app sí.
@@ -134,7 +143,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   tamaño y la adaptación siempre se escriben); `js/vista_configuracion.js` es la hoja. Los nombres de las capas los enseña `campoBits` (`js/campos.js`).
 - Jugar en horizontal: es solo CSS (`orientation: landscape`, en `css/app.css`), y solo mientras se juega con la barra de botones a la vista. Lo demás de
   la app está pensado para vertical.
-- Buscar: `js/vista_buscar.js`. Solo busca: el usuario sabe que no reemplaza.
+- Buscar en todos los scripts: `js/vista_buscar.js`. Solo busca: el usuario sabe que no reemplaza.
 - Sprite Frames: `js/fotogramas.js` lee y escribe las animaciones de un `SpriteFrames`, y `js/vista_fotogramas.js` son sus
   hojas. Es el único recurso que lleva otros dentro de una lista: su valor se guarda como una lista de trozos, unos de
   texto y otros recursos (`enlazar`, en `js/tscn.js`). Un fotograma de una hoja de sprites es un `AtlasTexture`.

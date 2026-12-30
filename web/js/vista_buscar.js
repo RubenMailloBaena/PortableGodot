@@ -17,6 +17,16 @@ export function buscar(archivos, que) {
   }));
 }
 
+/** Cómo se ve uno: su número de línea y su texto, con lo hallado señalado. */
+export function verHallado(h) {
+  const primera = h.texto.search(/\S/);
+  const desde = Math.max(primera, h.columna > ANTES * 1.5 ? h.columna - ANTES : 0);
+  const fin = h.columna + h.largo;
+  return [elemento("small", { textContent: h.linea + 1 }),
+    elemento("code", {}, (desde > primera ? "…" : "") + h.texto.slice(Math.min(desde, h.columna), h.columna),
+      elemento("mark", { textContent: h.texto.slice(h.columna, fin) }), h.texto.slice(fin, fin + 120))];
+}
+
 /** @param {(hallado: ReturnType<typeof buscar>[0]) => void} alElegir */
 export function abrirBuscar(archivos, alElegir) {
   const campo = elemento("input", { type: "search", value: ultimo, placeholder: "Nombre, función o texto", autocomplete: "off", spellcheck: false, enterKeyHint: "search" });
@@ -27,14 +37,7 @@ export function abrirBuscar(archivos, alElegir) {
   resumen.setAttribute("role", "status");
   const lista = elemento("div", { className: "lista hallados" });
 
-  function crearFila(h) {
-    const desde = Math.max(h.texto.search(/\S/), h.columna > ANTES * 1.5 ? h.columna - ANTES : 0);
-    const fin = h.columna + h.largo;
-    return elemento("button", { onclick: () => { cerrar(); alElegir(h); } },
-      elemento("small", { textContent: h.linea + 1 }),
-      elemento("code", {}, (desde > h.texto.search(/\S/) ? "…" : "") + h.texto.slice(Math.min(desde, h.columna), h.columna),
-        elemento("mark", { textContent: h.texto.slice(h.columna, fin) }), h.texto.slice(fin, fin + 120)));
-  }
+  const crearFila = (h) => elemento("button", { onclick: () => { cerrar(); alElegir(h); } }, ...verHallado(h));
 
   function pintar() {
     ultimo = campo.value;

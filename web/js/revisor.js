@@ -20,7 +20,7 @@ const esDelProyecto = (ruta) => !esBinario(ruta) && !esAjusteDeSonido(ruta) && r
 
 /**
  * @param {Object<string, string|Uint8Array>} archivos
- * @param {(ruta: string, errores: { linea: number, texto: string }[]) => void} alRevisar
+ * @param {(ruta: string, errores: { linea: number, texto: string, aviso: boolean }[]) => void} alRevisar los avisos son los amarillos de Godot
  */
 export function crearRevisor(archivos, alRevisar) {
   let motor = null;
@@ -113,7 +113,7 @@ export function crearRevisor(archivos, alRevisar) {
     const errores = respuesta
       .filter(([archivo, , texto]) => archivo === `res://${actual}` &&
         !Object.keys(globales).some((g) => texto === `Compile Error: Identifier not found: ${g}`)) // Solo existen con el juego en marcha.
-      .map(([, linea, texto]) => ({ linea: linea - 1, texto: texto.replace(/^(Parse|Compile) Error: /, "") }));
+      .map(([, linea, texto, aviso]) => ({ linea: linea - 1, texto: texto.replace(/^(Parse|Compile) Error: /, ""), aviso: Boolean(aviso) }));
     // De cada línea, solo el primero: los demás suelen ser consecuencia suya.
     alRevisar(actual, errores.filter((e, i) => errores.findIndex((otro) => otro.linea === e.linea) === i).sort((a, b) => a.linea - b.linea));
   }

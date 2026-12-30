@@ -1,6 +1,6 @@
 import { guardar, guardarProyecto as guardarArchivos, idAbierto, leer } from "./almacen.js";
 import { crearAnimador } from "./animador.js";
-import { borrarArchivo, cruzadas, guionesDe, principalDe, renombrarArchivo, usosDe } from "./archivos.js";
+import { borrarArchivo, cruzadas, guionesDe, principalDe, renombrarArchivo } from "./archivos.js";
 import { icono } from "./clases.js";
 import { crearDocumento } from "./documento.js";
 import { cargarDatos, crearAyudante, paginaDeClase } from "./completar.js";
@@ -34,6 +34,7 @@ import { crearVistaFotogramas } from "./vista_fotogramas.js";
 import { abrirFunciones, crearPestanas } from "./vista_guiones.js";
 import { crearVistaInspector } from "./vista_inspector.js";
 import { crearBotonDeProyecto } from "./vista_proyectos.js";
+import { abrirRenombrar } from "./vista_renombrar.js";
 import { crearVistaRecursos } from "./vista_recursos.js";
 import { crearVistaTemas } from "./vista_temas.js";
 
@@ -73,6 +74,7 @@ function mostrarVista(pestana) {
   boton(pestana).setAttribute("aria-current", "page");
   if (pestana === "salida") boton("salida").classList.remove("con-errores");
   if (pestana === "inspector") inspector?.pintar(); // El script puede tener @export nuevos.
+  if (pestana === "script" && abierto && editor.texto !== archivos[abierto]) abrirScript(abierto); // Lo ha cambiado otra pestaña.
   abrirMotor();
 }
 
@@ -188,6 +190,7 @@ const editor = crearEditor($("editor"), {
   ayudante: () => ayudanteDe(abierto),
   irA: (sitio) => saltar(sitio),
   volver: () => pestanas.volver(),
+  renombrar: renombrarNombre,
   alCambiarLetra: (letra) => guardar("letra", letra),
 });
 let conDatos = false; // Los del autocompletado, que se leen al abrir la pestaña.
@@ -213,6 +216,26 @@ function saltar({ ruta, linea, columna, largo }) {
   editor.resaltar(linea, columna, largo);
 }
 
+/** Cambia el nombre de lo que hay en el cursor, en todo el proyecto. */
+async function renombrarNombre() {
+  await cargarDatos();
+  conDatos = true;
+  const { lugar } = editor;
+  soltarCampo(); // Si no, al cerrarse la hoja el foco vuelve al editor y se pierde el cursor.
+  abrirRenombrar(archivos, abierto, lugar.cursor, (cambios) => {
+    const rutas = Object.keys(cambios);
+    if (rutas.length === 1 && rutas[0] === abierto) return editor.cambiar(cambios[abierto], lugar); // Se puede deshacer.
+    const cambiar = () => Object.assign(archivos, cambios);
+    if (rutas.some((r) => /\.t(scn|res)$/.test(r))) cambiarArchivos(cambiar);
+    else {
+      cambiar();
+      guardarProyecto();
+      abrirScript(abierto);
+    }
+    editor.ponerLugar(lugar);
+  });
+}
+
 /** Tras tocar un error en Salida. Si el juego está en marcha, lo para. */
 async function irAError(ruta, linea) {
   if (juego) {
@@ -234,7 +257,6 @@ function abrirScript(ruta) {
   $("barra-script").hidden = $("editor").hidden = !ruta;
   $("sin-scripts").hidden = Boolean(ruta);
   if (!ruta) return;
-  $("renombrar-shader").hidden = !esShader(ruta);
   editor.abrir(ruta, archivos[ruta], esShader(ruta) ? SHADER : GDSCRIPT);
   revisor.pedir(ruta);
 }
@@ -250,20 +272,25 @@ $("funciones").addEventListener("click", async () => {
   await cargarDatos();
   conDatos = true;
   const linea = archivos[abierto].slice(0, editor.cursor).split("\n").length - 1;
-  abrirFunciones(abierto, ayudanteDe(abierto).indice(archivos[abierto]), linea, (f) => saltar({ ...f, ruta: abierto }));
+  abrirFunciones(abierto, ayudanteDe(abierto).indice(archivos[abierto]), linea, (f) => saltar({ ...f, ruta: abierto }),
+    { plegadas: editor.hayPlegadas, plegar: editor.plegarTodas });
 });
+$("buscar").append(icono("Search"));
+$("buscar").addEventListener("click", editor.buscar);
 $("archivo").addEventListener("change", (e) => abrirScript(e.target.value));
-$("renombrar-shader").append(icono("Rename"));
-$("renombrar-shader").addEventListener("click", async () => {
+$("renombrar-script").append(icono("Rename"));
+$("renombrar-script").addEventListener("click", async () => {
   const ruta = abierto;
-  const nueva = await pedirRuta(archivos, "Renombrar shader", ruta.replace(".gdshader", ""), "Aceptar", ".gdshader", ruta);
+  const [, base, extension] = ruta.match(/^(.*)(\.\w+)$/);
+  const nueva = await pedirRuta(archivos, "Renombrar archivo", base, "Aceptar", extension, ruta);
   if (!nueva) return;
-  const { guiones } = usosDe(archivos, ruta);
+  let guiones = [];
   cambiarArchivos(() => {
-    renombrarArchivo(archivos, ruta, nueva);
+    guiones = renombrarArchivo(archivos, ruta, nueva);
+    pestanas.renombrar(ruta, nueva);
     abierto = nueva;
   });
-  avisarDeNombre(guiones, ruta, nueva);
+  avisarDeNombre(guiones);
 });
 $("borrar-script").append(icono("Remove"));
 $("borrar-script").addEventListener("click", async () => {

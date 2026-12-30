@@ -25,6 +25,23 @@ export const dentroDeTexto = (trozo) => /["]|\/\/|\/\*/.test(trozo.replace(/"[^"
 
 export const sangriaDe = (codigo) => codigo.match(/\{[^\S\n]*(?:\/\/.*)?\n(?:[^\S\n]*(?:\/\/.*)?\n)*([ \t]+)\S/)?.[1] ?? "    ";
 
+/** Las funciones que ocupan varias líneas, como en js/gdscript.js. La llave que la cierra se sigue viendo. */
+function bloques(codigo) {
+  const limpio = limpiar(codigo);
+  const lineaEn = (i) => limpio.slice(0, i).split("\n").length - 1;
+  const lista = [];
+  let fondo = 0;
+  let abierta = -1;
+  for (let i = 0; i < limpio.length; i++) {
+    if (limpio[i] === "{" && fondo++ === 0) abierta = i;
+    if (limpio[i] !== "}" || fondo === 0 || --fondo) continue;
+    const [desde, hasta] = [lineaEn(abierta), lineaEn(i) - 1];
+    const cabecera = limpio.slice(0, abierta).trimEnd();
+    if (hasta > desde && cabecera.endsWith(")")) lista.push({ linea: lineaEn(cabecera.length), desde, hasta });
+  }
+  return lista;
+}
+
 const VACIOS = {
   canvas_item: ["vertex", "Se llama por cada vértice del dibujo.", "fragment", "Se llama por cada píxel del dibujo."],
   spatial: ["vertex", "Se llama por cada vértice de la malla.", "fragment", "Se llama por cada píxel de la malla."],
@@ -98,7 +115,8 @@ function claseDe(nombre, previo, resto) {
 }
 
 /** Cómo se escribe este lenguaje, para js/editor.js. */
-export const SHADER = { colorear, dentroDeTexto, limpiar, sangriaDe, comentario: /\/\//,
+export const SHADER = { colorear, dentroDeTexto, limpiar, sangriaDe, bloques, comentario: /\/\//, marca: "//",
+  comunes: (nombre) => [TIPOS, CONTROL, PALABRAS, PISTAS].some((lista) => lista.has(nombre)),
   simbolos: ["()", ";", "=", ".", ",", "*", "+", "-", "/", "{}", "_", "<", ">", "[]", ":", "//", "+=", "*=", "==", "!", "&&", "||", "?", "#", '""'] };
 
 // ---------- Uniform ----------

@@ -80,14 +80,23 @@ export function crearPestanas(barra, { archivos, leer, guardar, abrir, volver, a
       pintar();
     },
     olvidar() { saltos = []; },
+    /** Un archivo ha cambiado de nombre: su pestaña sigue en su sitio. */
+    renombrar(ruta, nueva) {
+      const rutas = leer();
+      const antes = Object.entries(rutas);
+      for (const [r] of antes) delete rutas[r];
+      for (const [r, cuando] of antes) rutas[r === ruta ? nueva : r] = cuando;
+      saltos = saltos.map((s) => (s.ruta === ruta ? { ...s, ruta: nueva } : s));
+    },
   };
 }
 
-/** Hoja con las funciones de un script. @param {{ nombre: string, linea: number }[]} funciones @param {number} cursor la línea en la que se está */
-export function abrirFunciones(ruta, funciones, cursor, alElegir) {
+/** Hoja con las funciones de un script. @param {{ nombre: string, linea: number }[]} funciones @param {number} cursor la línea en la que se está
+ *  @param {{ plegadas: boolean, plegar: () => void }} pliegues si hay alguna plegada, y lo que las pliega o despliega todas */
+export function abrirFunciones(ruta, funciones, cursor, alElegir, { plegadas, plegar }) {
   const actual = funciones.findLast((f) => f.linea <= cursor);
   const cerrar = abrirHoja(`Funciones de ${ruta}`, [funciones.length
-    ? elemento("div", { className: "lista funciones" }, ...funciones.map((f) => {
+    ? elemento("div", { className: "lista funciones" }, fila("FoldableContainer", plegadas ? "Desplegar todas" : "Plegar todas", () => { cerrar(); plegar(); }), ...funciones.map((f) => {
       const b = fila("MemberMethod", f.nombre, () => { cerrar(); alElegir(f); });
       b.append(elemento("small", { textContent: `línea ${f.linea + 1}` }));
       if (f === actual) b.setAttribute("aria-current", "true");

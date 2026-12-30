@@ -518,6 +518,82 @@ export function crearAyudante(archivos, ruta) {
     return lista;
   }
 
+  // ---------- Qué es cada nombre ----------
+
+  /** El nombre que hay en una posición, lo que lleva delante en su línea y qué línea es. */
+  function nombreEn(texto, cursor) {
+    const inicio = texto.slice(0, cursor).lastIndexOf("\n") + 1;
+    const hasta = texto.slice(inicio, cursor + texto.slice(cursor).match(/^[\p{L}\p{N}_]*/u)[0].length);
+    const nombre = hasta.match(new RegExp(`${NOMBRE}$`, "u"))?.[0] ?? "";
+    return { nombre, antes: hasta.slice(0, hasta.length - nombre.length), linea: texto.slice(0, inicio).split("\n").length - 1 };
+  }
+
+  const esVirtual = (clase, nombre) => {
+    if (/^_(static_)?init$/.test(nombre)) return true;
+    for (let c = clase; G.clases[c]; c = G.clases[c].p) if (G.clases[c].v?.some((f) => f.startsWith(`${nombre}(`))) return true;
+    return false;
+  };
+
+  /** Algo que declara un script o uno de los que hereda. Undefined si no lo tiene ninguno. */
+  function miembroDe(guion, nombre) {
+    const suyos = miembrosDe(`res:${guion}`).filter((m) => m.nombre === nombre);
+    const m = suyos.findLast((s) => s.de); // El de más arriba: los demás son el mismo, escrito otra vez.
+    if (!m) return suyos.length ? { ajeno: true } : undefined;
+    return { clase: m.clase, nombre, ruta: m.de, deGodot: suyos.some((s) => !s.de) || esVirtual(claseBase(guion), nombre),
+      ...localizar(archivos[m.de], m.linea, nombre, m.suelto ? "" : DECLARA) };
+  }
+  const valorDe = (enumeracion, guion, nombre) => ({ clase: "valor", nombre, ruta: guion, ...localizar(archivos[guion], enumeracion.linea, nombre) });
+  const claseDelProyecto = (nombre) => {
+    const r = conNombre.get(nombre);
+    return { clase: "clase", nombre, ruta: r, ...localizar(archivos[r], 0, nombre, "\\bclass_name\\s+") };
+  };
+
+  /** Algo que se crea dentro de una función, o de una clase interior. */
+  function suelto(linea, nombre, tras) {
+    const lineas = archivos[ruta].split("\n");
+    const sangria = (l) => l.match(/^\s*/)[0].length;
+    const fuera = lineas.slice(0, linea).findLast((l) => l.trim() && !/^\s*#/.test(l) && sangria(l) < sangria(lineas[linea]));
+    return { clase: /^\s*class\s/.test(fuera ?? "") && tras === DECLARA ? "interior" : "local", nombre, ruta, ...localizar(archivos[ruta], linea, nombre, tras) };
+  }
+
+  /** ¿Va aquí el nombre de un dato, en la cabecera de una función? */
+  function enParametros(antes) {
+    const t = tapar(antes);
+    const abre = [...t.matchAll(new RegExp(`\\bfunc\\b\\s*(?:${NOMBRE})?\\s*\\(`, "gu"))].at(-1);
+    return Boolean(abre) && cierreDe(t, abre.index + abre[0].length - 1) === t.length && !t.endsWith(")") && /^$|,$|\.\.\.$/.test(sinInterior(t.slice(abre.index + abre[0].length)).trim());
+  }
+
+  /** Si lo que hay en una posición está entre llaves, lo que hay antes de la que se abre. Si no, null. */
+  function llaveDe(texto, cursor) {
+    const t = texto.slice(0, cursor).replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|#.*$/gm, (c) => " ".repeat(c.length));
+    let fondo = 0;
+    for (let i = t.length - 1; i >= 0; i--) {
+      if (")]}".includes(t[i])) fondo++;
+      else if ("([{".includes(t[i]) && fondo-- === 0) return t[i] === "{" ? t.slice(0, i) : null;
+    }
+    return null;
+  }
+
+  /** Qué significa un nombre escrito solo, sin un punto delante. */
+  function plano(nombre, texto, cursor) {
+    const { antes, linea } = nombreEn(texto, cursor);
+    // Una función escrita en la misma línea: `lista.filter(func(e): return e.vivo)`.
+    for (const m of tapar(antes).matchAll(/\bfunc\b\s*(?:[\p{L}_][\p{L}\p{N}_]*)?\s*\(/gu)) {
+      const abre = m.index + m[0].length - 1;
+      const cierra = cierreDe(antes, abre);
+      if (cierra < antes.length && separar(antes.slice(abre + 1, cierra - 1)).some((d) => datoDe(d)?.nombre === nombre)) return suelto(linea, nombre, EN_DATOS);
+    }
+    if (/^\s|\bfunc\b/.test(antes) && new RegExp(`\\b(?:for|var)\\s+${nombre}\\b.*:`, "u").test(antes)) return suelto(linea, nombre, DECLARA); // `for i in 3: print(i)`
+    const local = ambitoEn(texto, cursor).locales.find((l) => l.nombre === nombre && l.linea !== undefined);
+    if (local) return suelto(local.linea, nombre, local.dato ? EN_DATOS : DECLARA);
+    const mio = miembroDe(ruta, nombre);
+    if (mio) return mio;
+    if (conNombre.has(nombre)) return claseDelProyecto(nombre);
+    if (globales.has(nombre)) return { ajeno: "autoload" };
+    if (existeEnGodot(nombre) || [...G.funciones, ...FUNCIONES_PROPIAS].some((f) => f.startsWith(`${nombre}(`))) return { ajeno: true };
+    return { duda: true, probable: true };
+  }
+
   return {
     claseBase,
     hereda(clase) {
@@ -647,6 +723,35 @@ export function crearAyudante(archivos, ruta) {
     },
 
     indice: indiceDe,
+
+    /** Qué es lo que hay en una posición, para cambiarle el nombre. Si es del proyecto, dónde se crea: { clase, nombre, ruta, linea, columna, largo }; si lo
+     *  heredan otros scripts, en el de más arriba. `clase` es la del miembro, o "clase", "valor" (de un enum), "local" o "interior" (de una clase
+     *  interior). Con `deGodot`, Godot lo llama por ese nombre. Si es de otro, { ajeno }. Si no se sabe, { duda, probable }. */
+    simbolo(texto, cursor) {
+      const { nombre, antes, linea } = nombreEn(texto, cursor);
+      if (!nombre || dentroDeTexto(antes) || /@$|\$[\p{L}\p{N}_/%]*$/u.test(antes)) return { ajeno: true };
+      if (/(?:^|[^\p{L}\p{N}_)\]}"'\s])\s*%$|\b(?:return|and|or|not|in|if|await)\s*%$/u.test(antes)) return { ajeno: true }; // Un nodo con nombre único.
+      const creado = antes.match(new RegExp(`${DECLARA}$`))?.[0].trim();
+      if (creado === "class_name") return claseDelProyecto(nombre);
+      if (creado) return /^\s/.test(antes) ? suelto(linea, nombre, DECLARA) : miembroDe(ruta, nombre) ?? { ajeno: true };
+      if (enParametros(antes)) return suelto(linea, nombre, EN_DATOS);
+      const llave = llaveDe(texto, cursor);
+      const [, esEnum, delEnum] = llave?.match(new RegExp(`\\b(enum)\\s*(${NOMBRE})?\\s*$`, "u")) ?? [];
+      if (esEnum) return delEnum ? valorDe(leerGuion(archivos, ruta).miembros.find((m) => m.nombre === delEnum), ruta, nombre) : miembroDe(ruta, nombre);
+      if (llave !== null && /^[\p{L}\p{N}_]*\s*=(?!=)/u.test(texto.slice(cursor))) return { ajeno: true }; // La clave de un diccionario.
+      if (!antes.endsWith(".")) return plano(nombre, texto, cursor);
+      const { tipo, miembro } = cadena(expresionFinal(antes.slice(0, -1)), ambitoEn(texto, cursor));
+      if (tipo.startsWith("=enum:")) return miembro?.valores?.includes(nombre) && miembro.de ? valorDe(miembro, miembro.de, nombre) : { ajeno: true };
+      const suyos = miembrosDe(tipo).filter((m) => m.nombre === nombre);
+      const mio = suyos.findLast((m) => m.de);
+      if (mio) return miembroDe(mio.de, nombre);
+      if (suyos.length || (G.basicos[tipo.replace(/^=|\[.*/g, "")] && !tipo.startsWith("Dictionary"))) return { ajeno: true };
+      return { duda: true, probable: !tipo.startsWith("Dictionary") }; // Un nodo cualquiera puede llevar cualquier script.
+    },
+
+    /** ¿Significa ya algo este nombre en una posición? Entonces no se le puede poner a otra cosa que se use ahí. */
+    ocupado: (texto, cursor, nombre) => !plano(nombre, texto, cursor).duda,
+    tieneMiembro: (nombre) => miembrosDe(`res:${ruta}`).some((m) => m.nombre === nombre) || esVirtual(claseBase(), nombre),
 
     /** La función que se está llamando en el cursor: { nombre, datos: ["a: int"], indice, tipo }, o null. */
     firma(texto, cursor) {

@@ -27,7 +27,7 @@ func _ready():
 
 
 # [ruta del script o del shader, JSON {ruta: texto, o null si se ha borrado} de lo que ha cambiado, JSON {nombre: ruta} de los Autoload]
-# → [[archivo, línea, mensaje], ...]
+# → [[archivo, línea, mensaje, y true si es solo un aviso], ...]
 func revisar(a):
     var cambios = JSON.parse_string(a[1])
     # En la web, lo que no está en el .pck se busca en "/", y ahí sí se puede escribir.
@@ -57,4 +57,26 @@ func revisar(a):
     guion.source_code = texto
     guion.take_over_path(ruta)
     guion.reload()
+    # Los de compilar no cuentan: salen siempre con un Autoload, que solo existe con el juego en marcha.
+    if not registro.errores.any(func(e): return e[0] == ruta and not e[2].begins_with("Compile Error")):
+        avisos(guion)
     ventana.respuesta = JSON.stringify(registro.errores)
+
+
+# Godot solo da los avisos si hay un depurador, pero los que se tratan como errores salen siempre.
+# Va en otra pasada, porque un script con uno de estos errores no se puede usar.
+func avisos(guion):
+    var antes = registro.errores
+    registro.errores = []
+    var ajustes = ProjectSettings.get_property_list().map(func(p): return p.name).filter(func(n):
+        return n.begins_with("debug/gdscript/warnings/") and typeof(ProjectSettings.get_setting(n)) == TYPE_INT and ProjectSettings.get_setting(n) == 1)
+    for a in ajustes:
+        ProjectSettings.set_setting(a, 2)
+    ProjectSettings.settings_changed.emit() # Si no, no los lee hasta el fotograma siguiente.
+    guion.reload()
+    for a in ajustes:
+        ProjectSettings.set_setting(a, 1)
+    ProjectSettings.settings_changed.emit()
+    var final = " (Warning treated as error.)"
+    var suyos = registro.errores.filter(func(e): return e[2].ends_with(final))
+    registro.errores = antes + suyos.map(func(e): return [e[0], e[1], e[2].trim_suffix(final), true])
