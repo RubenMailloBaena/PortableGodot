@@ -1,6 +1,6 @@
 // Operaciones sobre los archivos del proyecto (ruta → texto, o bytes en imágenes y sonidos) y las relaciones entre ellos.
 import { conRutas as conNodos } from "./animaciones.js";
-import { conRutaNueva, conRutas, leerAutoload } from "./autoload.js";
+import { conRutas, leerAutoload, sinRuta } from "./autoload.js";
 import { casillasDe, quitarFuentes } from "./casillas.js";
 import { conAjuste, leerAjuste } from "./configuracion.js";
 import { limpiarNombre, recorrer, quitar } from "./escena.js";
@@ -145,38 +145,10 @@ export function borrarArchivo(archivos, ruta) {
     });
     archivos[r] = escribirTscn(raiz);
   }
-  archivos[PROYECTO] = conRutaNueva(archivos[PROYECTO], ruta, null);
+  archivos[PROYECTO] = sinRuta(archivos[PROYECTO], ruta);
   if (leerAjuste(archivos[PROYECTO], ...EN_TODO) === `"res://${ruta}"`) archivos[PROYECTO] = conAjuste(archivos[PROYECTO], ...EN_TODO, null);
   delete archivos[ruta];
   delete archivos[`${ruta}.import`];
-}
-
-/** Cambia el nombre de un archivo y lo corrige en las escenas, las casillas, los recursos y los scripts que lo nombran. Devuelve estos últimos. */
-export function renombrarArchivo(archivos, ruta, nueva) {
-  const { escenas, casillas, recursos } = usosDe(archivos, ruta);
-  for (const r of [...escenas, ...casillas, ...recursos]) {
-    // El uid que escribe el editor es del archivo de antes: en el PC tendrá otro.
-    if (ruta.endsWith(".gd")) archivos[r] = archivos[r].replace(/^\[ext_resource .*$/gm, (l) => (l.includes(` path="res://${ruta}"`) ? l.replace(/ uid="[^"]*"/, "") : l));
-    archivos[r] = archivos[r].replaceAll(`"res://${ruta}"`, () => `"res://${nueva}"`);
-  }
-  const guiones = [];
-  for (const r of guionesDe(archivos)) {
-    const texto = ["'", '"'].reduce((t, c) => t.replaceAll(`${c}res://${ruta}${c}`, () => `${c}res://${nueva}${c}`), archivos[r]);
-    if (texto === archivos[r]) continue;
-    archivos[r] = texto;
-    guiones.push(r === ruta ? nueva : r);
-  }
-  if (principalDe(archivos) === ruta) ponerPrincipal(archivos, nueva);
-  archivos[PROYECTO] = conRutaNueva(archivos[PROYECTO], ruta, nueva);
-  if (leerAjuste(archivos[PROYECTO], ...EN_TODO) === `"res://${ruta}"`) archivos[PROYECTO] = conAjuste(archivos[PROYECTO], ...EN_TODO, `"res://${nueva}"`);
-  archivos[nueva] = archivos[ruta];
-  delete archivos[ruta];
-  const ajustes = archivos[`${ruta}.import`];
-  if (ajustes) { // Se conservan las opciones; las rutas las vuelve a escribir el editor.
-    archivos[`${nueva}.import`] = ajustes.replace(/^path=.*\n/m, "").replace(/^\[deps\][^]*?(?=^\[)/m, "");
-    delete archivos[`${ruta}.import`];
-  }
-  return guiones;
 }
 
 // ---------- Proyectos que vienen de fuera ----------

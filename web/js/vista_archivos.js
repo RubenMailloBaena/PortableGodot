@@ -1,5 +1,5 @@
 // Hojas para ver, añadir, renombrar, borrar y elegir las imágenes, los sonidos, los modelos, las fuentes y las casillas del proyecto.
-import { borrarArchivo, renombrarArchivo, rutaLibre } from "./archivos.js";
+import { borrarArchivo, rutaLibre } from "./archivos.js";
 import { anadirFuente, casillasDe, crearCasillas, fuentesDe, ladoDe } from "./casillas.js";
 import { icono } from "./clases.js";
 import { nombreDeScript } from "./escena.js";
@@ -10,7 +10,7 @@ import { convertirModelos, esModelo, modelosEn } from "./modelos.js";
 import { claseDeSonido, convertirSonido, estaEnBucle, megasDeSonido, ponerBucle, sonidoComoBlob, sonidosEn } from "./sonidos.js";
 import { escribirTres, leerTres } from "./tscn.js";
 import { cortarImagen, ponerColisiones, resumen } from "./vista_casillas.js";
-import { avisarDeNombre, avisosDeBorrado, pedirRuta } from "./vista_escena.js";
+import { avisosDeBorrado, pedirRuta } from "./vista_escena.js";
 
 const LADOS = [512, 1024, 2048]; // A lo que se puede reducir una imagen grande.
 const SIN_PREGUNTAR = 1024;
@@ -45,9 +45,10 @@ export function muestra(archivos, ruta) {
  * @param {Record<string, string | Uint8Array>} archivos
  * @param {() => void} guardar
  * @param {(cambiar: () => void) => void} cambiarArchivos hace un cambio que afecta a las escenas
+ * @param {(nuevas: Map<string, string>) => void} mover cambia la ruta de unos archivos: la de antes → la nueva
  * @param {(hacer: () => Promise<any>) => Promise<any>} sinVista hace algo que necesita el motor para él solo
  */
-export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista) {
+export function crearVistaArchivos(archivos, guardar, cambiarArchivos, mover, sinVista) {
   /** Fila con miniatura, nombre y tamaño. */
   function filaDeImagen(ruta, accion, alMedir) {
     const datos = elemento("small");
@@ -362,11 +363,9 @@ export function crearVistaArchivos(archivos, guardar, cambiarArchivos, sinVista)
       const [, base, extension] = ruta.match(/^(.*)(\.\w+)$/);
       const nueva = await pedirRuta(archivos, "Renombrar archivo", base, "Aceptar", extension, ruta);
       if (!nueva) return;
-      let guiones = [];
-      cambiarArchivos(() => { guiones = renombrarArchivo(archivos, ruta, nueva); });
       cerrar();
+      mover(new Map([[ruta, nueva]]));
       alCambiar();
-      avisarDeNombre(guiones);
     }
 
     async function borrar() {

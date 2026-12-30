@@ -102,12 +102,37 @@ var punta = $Arma/Punta
 var padre = get_parent()
 ```
 
+## Folder | Archivos y carpetas | Ordenar el proyecto cuando crece
+Toca el nombre de la escena, en [Escena], y sale el explorador: todos los archivos del proyecto, por carpetas. Son carpetas de verdad: en el PC, Godot las verá igual.
+### Encontrar algo
+- Escribe parte del nombre, o de su carpeta: `slime`, `niveles 2`.
+- Arriba están las últimas escenas que has abierto.
+- Toca una carpeta para plegarla, y un archivo para abrirlo.
+En la pestaña [Script], toca el nombre del script para ver solo los scripts, los shaders y los `.json`.
+### Hacer carpetas
+1. Toca [Folder|Carpeta nueva] y ponle nombre, por ejemplo `enemigos`.
+2. Deja el dedo en un archivo hasta que salga la marca, y toca los demás.
+3. Toca [Mover] y elige la carpeta.
+Al crear o renombrar un archivo también puedes elegir su carpeta, o escribirla delante: `enemigos/slime`.
+Con [GuiTabMenuHl|] junto a una carpeta la renombras, la metes en otra o, si está vacía, la quitas.
+### Las rutas se corrigen solas
+Al mover o renombrar, la app cambia la ruta en las escenas, los recursos y los scripts que usaban ese archivo.
+> Si un script forma la ruta por trozos, la app no puede saber a qué archivo lleva. Te dice en qué línea está, para que la cambies tú.
+```Node
+func abrir(numero):
+    # Esta ruta se forma al jugar: si mueves los niveles, cámbiala.
+    get_tree().change_scene_to_file("res://niveles/nivel_%d.tscn" % numero)
+```
+> Una carpeta vacía solo la ve la app. No llega a GitHub hasta que lleva algo dentro.
+### Cómo ordenarlo
+Lo más cómodo es una carpeta por cosa, con todo lo suyo junto: en `enemigos/slime`, su escena, su script y su dibujo.
+
 ## PackedScene | Varias escenas | Enemigos, niveles y copias
 Haz una escena por cada cosa que se repite: un enemigo, una moneda, una bala.
 ### Crear y abrir
 1. En [Escena], toca [GuiTabMenuHl|] junto al nombre.
 2. Elige [Add|Escena nueva], escribe el nombre y elige el nodo raíz.
-Para cambiar de una a otra, toca el nombre de la escena. La que pone «(Play)» es la que arranca.
+Para cambiar de una a otra, toca el nombre de la escena: sale el explorador, con todos los archivos y las últimas escenas arriba. La que pone «Arranca con Play» es la primera del juego.
 ### Hacer una escena con un nodo que ya tienes
 1. Elige el nodo en [Escena].
 2. Toca [GuiTabMenuHl|] junto al nombre de la escena y elige [PackedScene|Guardar como escena].

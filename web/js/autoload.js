@@ -35,11 +35,8 @@ export const moverAutoload = (proyecto, nombre, cuanto) => conLineas(proyecto, (
   return lineas;
 });
 
-/** Cambia la ruta de los que cargan un archivo. Con `null`, los quita. */
-export const conRutaNueva = (proyecto, ruta, nueva) => conLineas(proyecto, (lineas) => lineas.flatMap((l) => {
-  if (leerLinea(l).ruta !== ruta) return [l];
-  return nueva === null ? [] : [l.replace(/"(\*?)[^"]*"$/, (_, global) => `"${global}res://${nueva}"`)];
-}));
+/** Quita los que cargan un archivo. */
+export const sinRuta = (proyecto, ruta) => conLineas(proyecto, (lineas) => lineas.filter((l) => leerLinea(l).ruta !== ruta));
 
 /** El editor los nombra por su uid, y aquí se usan rutas. Uno que no se conozca se deja como está.
  *  @param {(uid: string) => string | undefined} rutaDe */

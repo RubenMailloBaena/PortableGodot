@@ -81,13 +81,13 @@ export function crearPestanas(barra, { archivos, leer, guardar, abrir, volver, a
       pintar();
     },
     olvidar() { saltos = []; },
-    /** Un archivo ha cambiado de nombre: su pestaña sigue en su sitio. */
-    renombrar(ruta, nueva) {
+    /** Han cambiado de ruta (Map de la de antes a la nueva): sus pestañas siguen en su sitio. */
+    renombrar(nuevas) {
       const rutas = leer();
       const antes = Object.entries(rutas);
       for (const [r] of antes) delete rutas[r];
-      for (const [r, cuando] of antes) rutas[r === ruta ? nueva : r] = cuando;
-      saltos = saltos.map((s) => (s.ruta === ruta ? { ...s, ruta: nueva } : s));
+      for (const [r, cuando] of antes) rutas[nuevas.get(r) ?? r] = cuando;
+      saltos = saltos.map((s) => ({ ...s, ruta: nuevas.get(s.ruta) ?? s.ruta }));
     },
   };
 }

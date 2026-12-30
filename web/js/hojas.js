@@ -56,8 +56,9 @@ export const fila = (nombreIcono, texto, accion, detalle) =>
     elemento("span", {}, texto, ...(detalle ? [elemento("small", { textContent: detalle })] : [])));
 
 /** Pide un texto. Devuelve null si se cierra sin aceptar.
- *  @param {(texto: string) => string | null} [revisar] dice por qué no vale, y entonces se sigue pidiendo */
-export function pedirTexto(titulo, valor, boton, revisar) {
+ *  @param {(texto: string) => string | null} [revisar] dice por qué no vale, y entonces se sigue pidiendo
+ *  @param {HTMLElement[]} [debajo] lo que va debajo del campo */
+export function pedirTexto(titulo, valor, boton, revisar, debajo = []) {
   return new Promise((resolver) => {
     let resultado = null;
     const campo = elemento("input", { value: valor, autocomplete: "off", spellcheck: false, enterKeyHint: "done" });
@@ -66,7 +67,7 @@ export function pedirTexto(titulo, valor, boton, revisar) {
     campo.setAttribute("aria-label", titulo);
     const formulario = elemento("form", {}, campo, elemento("button", { textContent: boton, className: "principal" }));
     const error = elemento("p", { className: "error", hidden: true });
-    const cerrar = abrirHoja(titulo, [formulario, error], () => resolver(resultado));
+    const cerrar = abrirHoja(titulo, [formulario, error, ...debajo], () => resolver(resultado));
     formulario.onsubmit = (e) => {
       e.preventDefault();
       error.textContent = revisar?.(campo.value) ?? "";

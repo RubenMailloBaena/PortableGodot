@@ -933,6 +933,13 @@ export function crearEditor(contenedor, { alCambiar, clases, alCambiarLetra, ayu
     },
     /** ¿Hay algún sitio al que volver? */
     ponerVuelta(si) { hayVuelta = si; ayudar(); },
+    /** Han cambiado de ruta: Map de la de antes a la nueva. */
+    renombrar(nuevas) {
+      const antes = [...dejados];
+      dejados.clear();
+      for (const [ruta, suyo] of antes) dejados.set(nuevas.get(ruta) ?? ruta, suyo);
+      abierto = nuevas.get(abierto) ?? abierto;
+    },
     /** Al cambiar de proyecto. */
     olvidar() { dejados.clear(); historial = []; },
     /** Los errores que se están señalando. */

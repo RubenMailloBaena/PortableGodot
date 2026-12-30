@@ -1,6 +1,9 @@
 import { guardar, guardarProyecto as guardarArchivos, idAbierto, leer } from "./almacen.js";
 import { crearAnimador } from "./animador.js";
-import { borrarArchivo, cruzadas, guionesDe, principalDe, renombrarArchivo } from "./archivos.js";
+import { borrarArchivo, cruzadas, guionesDe, principalDe, recursosDe, temasDe } from "./archivos.js";
+import { archivoDe as archivoDeBuses } from "./buses.js";
+import { carpetaDe, estaEn, moverArchivos, recordarCon } from "./carpetas.js";
+import { casillasDe } from "./casillas.js";
 import { icono } from "./clases.js";
 import { crearDocumento } from "./documento.js";
 import { cargarDatos, crearAyudante, paginaDeClase } from "./completar.js";
@@ -32,9 +35,13 @@ import { abrirBuscar } from "./vista_buscar.js";
 import { abrirConfiguracion } from "./vista_configuracion.js";
 import { crearVistaArchivos } from "./vista_archivos.js";
 import { lineaDe } from "./senales.js";
-import { sonidosEn } from "./sonidos.js";
+import { claseDeSonido, sonidosEn } from "./sonidos.js";
+import { esFuente } from "./fuentes.js";
+import { esImagen } from "./imagenes.js";
+import { esModelo } from "./modelos.js";
 import { abrirCopia } from "./vista_copia.js";
-import { avisarDeNombre, avisosDeBorrado, crearVistaEscena, pedirRuta } from "./vista_escena.js";
+import { avisarDeRutas, avisosDeBorrado, crearVistaEscena, pedirRuta, ponerArchivo } from "./vista_escena.js";
+import { crearExplorador } from "./vista_explorador.js";
 import { crearVistaFotogramas } from "./vista_fotogramas.js";
 import { abrirFunciones, crearPestanas } from "./vista_guiones.js";
 import { crearVistaInspector } from "./vista_inspector.js";
@@ -119,6 +126,7 @@ let doc = null; // La escena abierta.
 let abiertos = {}; // Las pestañas de la pestaña Script: id del proyecto → ruta → cuándo se vio.
 let mandos = {}; // Lo elegido para el mando y los mensajes de Play: id del proyecto → sus opciones.
 let plegados = {}; // Los nodos plegados en Escena: id del proyecto → escena → rutas.
+let exploradores = {}; // Lo que recuerda el explorador: id del proyecto → { carpetas (las vacías), plegadas, recientes (escenas) }.
 let guardando = null; // Escritura en curso, si la hay.
 let hayCambios = false;
 let sinGuardar = null; // Por qué no se ha podido guardar lo último.
@@ -153,11 +161,11 @@ async function acabarDeGuardar() {
 
 /** Hace un cambio en los archivos que afecta a las escenas. La vista se vuelve a abrir,
  *  porque lleva dentro las imágenes y el tamaño de la pantalla. */
-function cambiarArchivos(cambiar, desdeElPrincipio = false) {
+function cambiarArchivos(cambiar, desdeElPrincipio = false, escena = doc.ruta) {
   cerrarMotores();
   cambiar();
   const guardado = guardarProyecto();
-  doc.reabrir(!desdeElPrincipio && doc.ruta in archivos ? doc.ruta : principalDe(archivos));
+  doc.reabrir(!desdeElPrincipio && escena in archivos ? escena : principalDe(archivos));
   if (desdeElPrincipio) {
     editor.olvidar();
     pestanas.olvidar();
@@ -165,6 +173,38 @@ function cambiarArchivos(cambiar, desdeElPrincipio = false) {
   abrirScript(!desdeElPrincipio && abierto in archivos ? abierto : pestanas.ultimo ?? codigosDe()[0] ?? null);
   mostrarVista(vistaActual);
   return guardado;
+}
+
+const delExplorador = () => (exploradores[idAbierto()] ??= { carpetas: [], plegadas: [], recientes: [] });
+recordarCon(() => delExplorador().carpetas);
+const guardarExplorador = () => { guardar("explorador", exploradores).catch(() => {}); }; // Si no se pudiera, solo se perdería cómo se ve.
+
+/** Cambia la ruta de unos archivos, y con ella todo lo que la recuerda.
+ *  @param {Map<string, string>} nuevas la de antes → la nueva
+ *  @param {[string, string]} [carpeta] si lo que se mueve o se renombra es una entera: su ruta de antes y la nueva */
+function mover(nuevas, carpeta) {
+  const nueva = (ruta) => nuevas.get(ruta) ?? ruta;
+  let hecho = { guiones: [], dudosos: [] };
+  if (nuevas.size) {
+    cambiarArchivos(() => {
+      hecho = moverArchivos(archivos, nuevas);
+      pestanas.renombrar(nuevas);
+      editor.renombrar(nuevas);
+      abierto = nueva(abierto);
+      const suyos = Object.entries(plegados[idAbierto()] ?? {});
+      if (suyos.length) plegados[idAbierto()] = Object.fromEntries(suyos.map(([ruta, nodos]) => [nueva(ruta), nodos]));
+      guardar("plegados", plegados).catch(() => {});
+    }, false, nueva(doc.ruta));
+  }
+  const suyo = delExplorador();
+  suyo.recientes = [...new Set(suyo.recientes.map(nueva))];
+  if (carpeta) {
+    const [antes, ahora] = carpeta;
+    for (const lista of ["carpetas", "plegadas"]) suyo[lista] = suyo[lista].map((c) => (estaEn(c, antes) ? ahora + c.slice(antes.length) : c));
+  } else for (const ruta of nuevas.keys()) if (carpetaDe(ruta)) suyo.carpetas.push(carpetaDe(ruta)); // Que no desaparezca al quedarse vacía.
+  suyo.carpetas = [...new Set(suyo.carpetas)];
+  guardarExplorador();
+  avisarDeRutas(carpeta ? "Carpeta cambiada" : "Archivos cambiados", hecho);
 }
 
 /** Hace algo que abre otro motor. */
@@ -274,10 +314,11 @@ async function irAError(ruta, linea) {
 function abrirScript(ruta) {
   abierto = ruta;
   pestanas.usar(ruta);
-  $("archivo").replaceChildren(...codigosDe().map((s) => new Option(s, s, false, s === ruta)));
   $("barra-script").hidden = $("editor").hidden = !ruta;
   $("sin-scripts").hidden = Boolean(ruta);
   if (!ruta) return;
+  ponerArchivo($("archivo"), esShader(ruta) ? "Shader" : esJson(ruta) ? "FileList" : "Script", ruta);
+  $("archivo").setAttribute("aria-label", `${ruta}. Abrir otro`);
   $("funciones").hidden = esJson(ruta);
   $("ordenar").hidden = esJson(ruta) || esShader(ruta);
   editor.abrir(ruta, archivos[ruta], esShader(ruta) ? SHADER : esJson(ruta) ? DATOS : GDSCRIPT);
@@ -303,20 +344,13 @@ $("ordenar").append(icono("Clear"));
 $("ordenar").addEventListener("click", editor.ordenar);
 $("buscar").append(icono("Search"));
 $("buscar").addEventListener("click", editor.buscar);
-$("archivo").addEventListener("change", (e) => abrirScript(e.target.value));
+$("archivo").addEventListener("click", () => explorar(true));
 $("renombrar-script").append(icono("Rename"));
 $("renombrar-script").addEventListener("click", async () => {
   const ruta = abierto;
   const [, base, extension] = ruta.match(/^(.*)(\.\w+)$/);
   const nueva = await pedirRuta(archivos, "Renombrar archivo", base, "Aceptar", extension, ruta);
-  if (!nueva) return;
-  let guiones = [];
-  cambiarArchivos(() => {
-    guiones = renombrarArchivo(archivos, ruta, nueva);
-    pestanas.renombrar(ruta, nueva);
-    abierto = nueva;
-  });
-  avisarDeNombre(guiones);
+  if (nueva) mover(new Map([[ruta, nueva]]));
 });
 $("borrar-script").append(icono("Remove"));
 $("borrar-script").addEventListener("click", async () => {
@@ -324,6 +358,34 @@ $("borrar-script").addEventListener("click", async () => {
   if (!await confirmar(`Borrar ${ruta}`, avisosDeBorrado(archivos, ruta), "Borrar")) return;
   cambiarArchivos(() => borrarArchivo(archivos, ruta));
 });
+
+// ---------- Explorador ----------
+
+let explorar = null; // Abre su hoja. Con `true`, solo con lo que se edita en la pestaña Script.
+
+/** Abre un archivo del explorador donde se edita. Devuelve si hay que cerrar el explorador: los que tienen su propia hoja salen encima. */
+function abrirArchivo(ruta, alCambiar) {
+  if (ruta.endsWith(".tscn")) {
+    doc.abrir(ruta);
+    mostrarVista("escena");
+    return true;
+  }
+  if (codigosDe().includes(ruta)) {
+    abrirScript(ruta);
+    mostrarVista("script");
+    return true;
+  }
+  const clase = esImagen(ruta) ? "Texture2D" : claseDeSonido(ruta) ? "AudioStream" : esModelo(ruta) ? "PackedScene" : esFuente(ruta) ? "Font"
+    : casillasDe(archivos).includes(ruta) ? "TileSet" : null;
+  if (clase) recursos.ver(clase, ruta, alCambiar);
+  else if (temasDe(archivos).includes(ruta)) temas.ver(ruta, alCambiar);
+  else if (recursosDe(archivos).includes(ruta)) propios.ver(ruta, alCambiar);
+  else if (ruta === archivoDeBuses(archivos)) verBuses();
+  else {
+    const cerrar = abrirHoja(ruta, [elemento("p", { textContent: "La app lo conserva y lo usa al jugar, pero no lo edita." }), ...recursos.acciones(ruta, () => cerrar(), alCambiar)]);
+  }
+  return false;
+}
 
 // ---------- Play y Stop ----------
 
@@ -647,8 +709,8 @@ async function empezar() {
       acabarDeGuardar, guardar: guardarProyecto, sustituir: sustituirProyecto, sinVista, alCambiar: () => pintarProyecto(),
     });
     editor.ponerLetra(await leer("letra") ?? 16);
-    [plegados, abiertos, mandos] = [await leer("plegados") ?? {}, await leer("abiertos") ?? {}, await leer("mandos") ?? {}];
-    for (const datos of [plegados, abiertos, mandos]) for (const id of Object.keys(datos)) if (!proyectos.lista.some((p) => p.id === id)) delete datos[id];
+    [plegados, abiertos, mandos, exploradores] = [await leer("plegados") ?? {}, await leer("abiertos") ?? {}, await leer("mandos") ?? {}, await leer("explorador") ?? {}];
+    for (const datos of [plegados, abiertos, mandos, exploradores]) for (const id of Object.keys(datos)) if (!proyectos.lista.some((p) => p.id === id)) delete datos[id];
     for (const [clave, informe] of Object.entries(INFORMES)) {
       const ultimo = await leer(clave);
       if (ultimo) escribir(informe(ultimo));
@@ -663,7 +725,7 @@ async function empezar() {
   doc = crearDocumento(archivos, principalDe(archivos), guardarProyecto);
   revisor = crearRevisor(archivos, (ruta, errores) => { if (ruta === abierto) editor.marcar(errores); });
   const animador = crearAnimador(doc); // Antes que las vistas: cuando ellas se dibujen, ya estará al día.
-  recursos = crearVistaArchivos(archivos, guardarProyecto, cambiarArchivos, sinVista);
+  recursos = crearVistaArchivos(archivos, guardarProyecto, cambiarArchivos, mover, sinVista);
   const abrirFotogramas = crearVistaFotogramas(doc, archivos, recursos);
   const guiones = {
     abrir: abrirFuncion,
@@ -699,6 +761,17 @@ async function empezar() {
       if (!si) mostrarVista(vistaActual);
     },
   });
+  explorar = crearExplorador(archivos, {
+    estado: delExplorador, guardar: guardarExplorador, abierto: (soloCodigo) => (soloCodigo ? abierto : doc.ruta), abrir: abrirArchivo, mover,
+  });
+  const apuntarEscena = () => {
+    const { recientes } = delExplorador();
+    if (recientes[0] === doc.ruta) return;
+    recientes.splice(0, Infinity, doc.ruta, ...recientes.filter((r) => r !== doc.ruta).slice(0, 9));
+    guardarExplorador();
+  };
+  apuntarEscena();
+  doc.alCambiar(apuntarEscena);
   crearVistaEscena(doc, {
     barra: $("escenas"),
     arbol: $("arbol"),
@@ -711,6 +784,8 @@ async function empezar() {
     },
     verModelo: recursos.verModelo,
     verInspector: () => mostrarVista("inspector"),
+    verArchivos: () => explorar(),
+    cambiarRutas: mover,
     // Si no se pudiera guardar, solo se perdería cómo se ve el árbol.
     plegados: { leer: () => (plegados[idAbierto()] ??= {}), guardar: () => { guardar("plegados", plegados).catch(() => {}); } },
   });

@@ -2,6 +2,7 @@
 import * as proyecto from "./archivos.js";
 import { conRutas } from "./animaciones.js";
 import { ambienteDe, crearCielo } from "./ambiente.js";
+import { carpetaDe, carpetasDe, limpiarCarpeta, nombreEn, unir } from "./carpetas.js";
 import { CREABLES, HABITUALES, hereda, icono } from "./clases.js";
 import { colisionesPara, ponerColision } from "./colisiones.js";
 import { escenasYModelos, figuras3D } from "./colocar.js";
@@ -49,14 +50,18 @@ const sinTildes = (t) => t.normalize("NFD").replace(/\p{M}/gu, "");
  *   verModelo: (ruta: string) => void,
  *   verInspector: () => void,
  *   plegados: { leer: () => Record<string, string[][]>, guardar: () => void },
+ *   verArchivos: () => void,
+ *   cambiarRutas: (nuevas: Map<string, string>) => void,
  * }} opciones
  */
-export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guardar, abrirScript, verModelo, verInspector, plegados }) {
+export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guardar, abrirScript, verModelo, verInspector, plegados, verArchivos, cambiarRutas }) {
   // ---------- Escenas del proyecto ----------
 
-  const selector = elemento("select", { onchange: () => doc.abrir(selector.value) });
-  selector.setAttribute("aria-label", "Escena abierta");
+  const selector = elemento("button", { className: "elegir-archivo", onclick: () => verArchivos() });
   barra.replaceChildren(selector, botonIcono("GuiTabMenuHl", "Acciones de la escena", menuDeEscena));
+
+  /** Lo nuevo se propone en la carpeta de la escena abierta, como en Godot. */
+  const alLado = (nombre) => unir(carpetaDe(doc.ruta), nombre);
 
   function menuDeEscena() {
     const esPrincipal = proyecto.principalDe(archivos) === doc.ruta;
@@ -87,7 +92,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
 
   async function guardarNodo(nodo) {
     const { raiz } = doc;
-    const ruta = await pedirRuta(archivos, `Guardar ${nodo.nombre} como escena`, escena.nombreDeScript(nodo.nombre, "escena"), "Guardar", ".tscn");
+    const ruta = await pedirRuta(archivos, `Guardar ${nodo.nombre} como escena`, alLado(escena.nombreDeScript(nodo.nombre, "escena")), "Guardar", ".tscn");
     if (!ruta || doc.raiz !== raiz) return;
     const { copia, avisos } = varios.guardarComoEscena(archivos, raiz, nodo, ruta);
     doc.elegir(copia);
@@ -98,10 +103,10 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   }
 
   async function nuevaEscena() {
-    const ruta = await pedirRuta(archivos, "Nombre de la escena", "enemigo", "Siguiente", ".tscn");
+    const ruta = await pedirRuta(archivos, "Nombre de la escena", alLado("enemigo"), "Siguiente", ".tscn");
     if (!ruta) return;
     elegirNodo(`Nodo raíz de ${ruta}`, (clase) => {
-      const raiz = escena.crearNodo(clase, escena.nombreDeNodo(ruta.replace(".tscn", "")));
+      const raiz = escena.crearNodo(clase, escena.nombreDeNodo(nombreEn(ruta).replace(".tscn", "")));
       if (clase === "Control") aplicarAjuste(raiz, "15", false); // Ocupa la pantalla, como en Godot.
       else if (hereda(clase, "Control")) darTamano(raiz);
       ordenar(raiz);
@@ -121,17 +126,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   async function renombrarEscena() {
     const antes = doc.ruta;
     const ruta = await pedirRuta(archivos, "Renombrar escena", antes.replace(".tscn", ""), "Aceptar", ".tscn", antes);
-    if (!ruta) return;
-    const guiones = proyecto.renombrarArchivo(archivos, antes, ruta);
-    guardar();
-    const guardados = plegados.leer();
-    if (antes in guardados) {
-      guardados[ruta] = guardados[antes];
-      delete guardados[antes];
-      plegados.guardar();
-    }
-    doc.reabrir(ruta);
-    avisarDeNombre(guiones);
+    if (ruta) cambiarRutas(new Map([[antes, ruta]]));
   }
 
   async function borrarEscena() {
@@ -143,9 +138,8 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   }
 
   function pintarEscenas() {
-    const principal = proyecto.principalDe(archivos);
-    selector.replaceChildren(...proyecto.escenasDe(archivos).map((r) =>
-      new Option(r === principal ? `${r} (Play)` : r, r, false, r === doc.ruta)));
+    ponerArchivo(selector, "PackedScene", doc.ruta, doc.ruta === proyecto.principalDe(archivos) ? "Arranca con Play" : "");
+    selector.setAttribute("aria-label", `Escena ${doc.ruta}. Abrir otra`);
   }
 
   // ---------- Acciones ----------
@@ -392,7 +386,7 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
     }
     lista.append(fila("ScriptCreate", "Crear un script nuevo", async () => {
       cerrar();
-      const ruta = await pedirRuta(archivos, "Nombre del script", escena.nombreDeScript(nodo.nombre) + ".gd", "Crear", ".gd");
+      const ruta = await pedirRuta(archivos, "Nombre del script", alLado(escena.nombreDeScript(nodo.nombre) + ".gd"), "Crear", ".gd");
       if (!ruta) return;
       archivos[ruta] = plantillaScript(nodo.tipo);
       nodo.script = ruta;
@@ -531,18 +525,36 @@ export function crearVistaEscena(doc, { barra, arbol, acciones, archivos, guarda
   pintar();
 }
 
-/** Pide un nombre de archivo y devuelve una ruta libre, o null si no cambia. */
+/** Pide el nombre de un archivo y, si hay carpetas, en cuál va. Devuelve una ruta sin usar, o null si se cierra o es la que ya tenía.
+ *  @param {string} valor el que se propone; puede llevar su carpeta delante
+ *  @param {string} [actual] su ruta, si solo se le cambia el nombre */
 export async function pedirRuta(archivos, titulo, valor, boton, extension, actual) {
-  const escrito = await pedirTexto(titulo, valor, boton);
+  const carpetas = carpetasDe(archivos);
+  const donde = elemento("select", {}, ...["", ...carpetas].map((c) => new Option(c || "Carpeta principal", c, false, c === carpetaDe(valor))));
+  donde.setAttribute("aria-label", "Carpeta");
+  const escrito = await pedirTexto(titulo, nombreEn(valor), boton, undefined,
+    carpetas.length ? [elemento("label", { className: "en-carpeta" }, icono("Folder"), donde)] : []);
   if (escrito === null) return null;
-  const base = escrito.endsWith(extension) ? escrito.slice(0, -extension.length) : escrito;
-  const nombre = escena.nombreDeScript(base);
-  return nombre + extension === actual ? null : proyecto.rutaLibre(archivos, nombre, extension);
+  const entera = unir(donde.value, escrito.endsWith(extension) ? escrito.slice(0, -extension.length) : escrito);
+  const nombre = nombreEn(entera);
+  // Uno del PC puede llevar mayúsculas: si solo se le cambia la carpeta, su nombre se queda como está.
+  const ruta = unir(limpiarCarpeta(archivos, carpetaDe(entera)), nombre + extension === nombreEn(actual ?? "") ? nombre : escena.nombreDeScript(nombre));
+  return ruta + extension === actual ? null : proyecto.rutaLibre(archivos, ruta, extension);
 }
 
-/** Tras renombrar un archivo: qué scripts se han tocado. */
-export function avisarDeNombre(guiones) {
-  if (guiones.length) abrirHoja("Nombre cambiado", [elemento("p", { textContent: `También se ha cambiado su ruta en: ${guiones.join(", ")}.` })]);
+/** Pone en un botón el archivo que está abierto: su nombre, y en pequeño su carpeta o lo que se diga. */
+export function ponerArchivo(boton, dibujo, ruta, detalle = "") {
+  const debajo = [carpetaDe(ruta), detalle].filter(Boolean).join(" · ");
+  boton.replaceChildren(icono(dibujo), elemento("span", {}, nombreEn(ruta), ...(debajo ? [elemento("small", { textContent: debajo })] : [])), icono("GuiTreeArrowDown"));
+}
+
+/** Tras mover o renombrar archivos: qué se ha corregido en lo que ha escrito el usuario, y qué tiene que mirar él. */
+export function avisarDeRutas(titulo, { guiones, dudosos }) {
+  if (!guiones.length && !dudosos.length) return;
+  abrirHoja(titulo, [
+    ...(guiones.length ? [elemento("p", { textContent: `También se ha corregido la ruta en: ${guiones.slice(0, 8).join(", ")}${guiones.length > 8 ? ` y ${guiones.length - 8} más` : ""}.` })] : []),
+    ...(dudosos.length ? [elemento("p", { className: "error", textContent: `Revisa estas líneas: forman la ruta por trozos, y eso no se puede corregir solo. ${
+      dudosos.map(({ ruta, linea }) => `${ruta}, línea ${linea + 1}`).join("; ")}.` })] : [])]);
 }
 
 /** Lo que hay que saber antes de borrar un archivo. */

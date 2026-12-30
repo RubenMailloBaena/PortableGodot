@@ -82,6 +82,9 @@ main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; 
 .proyectos .fila > :first-child, .efectos .fila > :first-child { flex: 1; min-width: 0; }
 .proyectos .fila > .cuadrado, .efectos .fila > .cuadrado { flex: 0 0 52px; width: 52px; padding: 0; justify-content: center; }
 .fila select { flex: 1; min-width: 0; }
+.elegir-archivo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 10px; text-align: left; background: var(--hueco); }
+.elegir-archivo span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.elegir-archivo small { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--tenue); }
 #arbol { flex: 1; min-height: 0; overflow: auto; border-radius: 10px; background: var(--hueco); padding: 6px 0; }
 .nodo { display: flex; align-items: center; }
 .nodo button { background: none; border-radius: 0; font-weight: 400; min-height: 46px; }
@@ -276,6 +279,9 @@ textarea:focus { outline: 2px solid var(--acento); outline-offset: -2px; }
 /* ---------- Editor ---------- */
 #barra-script { gap: 6px; }
 #barra-script .cuadrado { flex-basis: 44px; }
+/* Aquí hay poco sitio: solo el nombre. Su dibujo está en las pestañas. */
+#barra-script .elegir-archivo { gap: 2px; padding: 0 4px 0 10px; }
+#barra-script .elegir-archivo .icono:first-child { display: none; }
 #editor { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 #pestanas .volver { flex: 0 0 44px; min-height: 40px; }
 .pestanas { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
@@ -585,6 +591,21 @@ dialog p.error { color: var(--error); }
 .lista button span { min-width: 0; overflow-wrap: anywhere; }
 .lista small { display: block; color: var(--tenue); }
 .archivo > svg { flex: none; }
+/* El explorador. La sangría va en cada fila, para que se pueda tocar a todo lo ancho. */
+.lista.archivos { flex: 1; }
+.lista.archivos > button { min-height: 46px; padding-left: calc(32px + var(--nivel) * 18px); }
+.lista.archivos .miniatura { width: 26px; height: 26px; margin: 4px -3px; }
+.lista.archivos .carpeta { display: flex; border-top: 1px solid var(--linea); }
+.lista.archivos .carpeta button { min-height: 46px; border-top: 0; }
+.lista.archivos .carpeta button:first-child { flex: 1; min-width: 0; gap: 8px; padding-left: calc(6px + var(--nivel) * 18px); }
+.lista.archivos .carpeta .cuadrado { flex: 0 0 46px; justify-content: center; padding: 0; }
+.lista.archivos button[aria-current] { background: var(--elegido); }
+.lista.archivos button[aria-pressed=true]::after { content: "✓"; margin-left: auto; color: var(--acento); font-weight: 700; }
+.lista.archivos > p { padding: 14px 12px; }
+.pie-de-archivos { flex: none; }
+.pie-de-archivos button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 8px; }
+.en-carpeta { display: flex; align-items: center; gap: 10px; }
+.en-carpeta select { flex: 1; min-width: 0; }
 label.propiedad small { display: block; }
 .configuracion h3 { margin: 6px 0 0; font-size: 14px; color: var(--tenue); }
 .configuracion code { overflow-wrap: anywhere; }

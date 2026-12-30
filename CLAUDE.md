@@ -46,6 +46,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 16. Tres entregas. Editar escenas más rápido (varios nodos a la vez en Escena y en Vista, copiar y pegar entre escenas, guardar un nodo como escena,
     cambiar de padre sin moverse de sitio): hecho. Pistas de `AnimationPlayer` que llaman a funciones y que suenan: hecho. Buses de audio con efectos,
     partidas guardadas y archivos `.json`: hecho. Fuera: girar o escalar varios a la vez, y los `.csv`.
+17. Tener muchas cosas ordenadas. Explorador de archivos, con carpetas, buscador y últimas escenas: hecho. Dentro de una escena (buscar un nodo, ojo, candado y
+    agrupar): pendiente de que el usuario dé el visto bueno.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -60,8 +62,13 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   operaciones de `js/escena.js`) e Inspector. `js/hojas.js`, los diálogos.
 - Plegar nodos en Escena (`repasarPlegados`, en `js/vista_escena.js`): no toca la escena. Se guarda aparte, en la clave `plegados`, por proyecto y escena. El nodo
   elegido siempre está a la vista: elegir uno escondido despliega lo que lo contiene. La flecha pliega; abrir un modelo por dentro es el lápiz.
-- `js/archivos.js`: escena principal, usos, renombrar y borrar. Un nodo que es copia de otra
+- `js/archivos.js`: escena principal, usos y borrar. Un nodo que es copia de otra
   escena lleva `{ instancia, base, guion }`; lo que no guarda sale de `base` (`heredado`).
+- Mover y renombrar archivos: `moverArchivos` (`js/carpetas.js`) cambia varias rutas a la vez y las corrige en todo lo que las nombra; en `dudosos` devuelve las
+  líneas que forman una ruta por trozos. Todo pasa por `mover` (`js/app.js`), que además lleva las pestañas, los plegados, el cursor y las últimas escenas. Las carpetas
+  solo existen por sus archivos: de las vacías se acuerda la clave `explorador`, por proyecto. `default_bus_layout.tres` no se mueve: Godot lo busca ahí.
+- Explorador: `js/vista_explorador.js`. Lo abren el nombre de la escena y el del script (este, solo con lo que se edita en esa pestaña). Un archivo se abre con
+  `abrirArchivo` (`js/app.js`). Los nombres nuevos se piden con `pedirRuta` (`js/vista_escena.js`), que pregunta la carpeta si hay alguna.
 - Copia en GitHub: `js/github.js` habla con la API (un commit por copia; no toca los archivos
   que no son del proyecto) y `js/vista_copia.js` es la hoja. Hay un repositorio para todos
   y una carpeta por proyecto; en la raíz puede haber uno (el de antes, o hecho en el PC). `conocidos`, de cada proyecto, son los identificadores
@@ -141,7 +148,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Buscar y reemplazar en el archivo: `js/buscador.js`. Mientras el foco está en su barra no se toca la selección del editor: en iOS, eso le quitaría el foco.
 - Renombrar: `simbolo` (`js/completar.js` y `js/completar_shader.js`) dice qué es lo que hay en el cursor; `js/renombrar.js` busca sus usos en el código, las escenas y
   los `.tres`, y `js/vista_renombrar.js` los enseña antes de cambiar nada. Un uso del que no se sabe el tipo es dudoso, y decide el usuario. Si solo cambia el
-  script abierto, se deshace como cualquier cambio. Renombrar un archivo (`renombrarArchivo`) corrige también su ruta entre comillas en los scripts.
+  script abierto, se deshace como cualquier cambio. Los archivos se renombran aparte, con `mover`.
 - Errores que se tocan: `js/panel.js` busca `res://archivo.gd:línea`. Godot lo dice después del mensaje, así que también se enlazan las líneas de antes.
 - Autocompletado: `js/completar.js` deduce de qué tipo es lo que hay antes del cursor y dice qué se puede poner (y qué datos
   pide la función que se está llamando), leyendo solo el texto de los scripts y las escenas, sin motor. Si no sabe el tipo, sugiere

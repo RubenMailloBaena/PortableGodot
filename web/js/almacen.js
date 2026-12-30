@@ -8,6 +8,7 @@
 //   "letra" y "letraGuia": el tamaño de la del editor y la de la guía. "cuadriculas": el paso de la de cada vista
 //   "abiertos": las pestañas de la pestaña Script, por proyecto
 //   "mandos": qué pulsa el mando de Play, si está encendido, y si salen los mensajes, por proyecto
+//   "explorador": las carpetas vacías, las plegadas y las últimas escenas, por proyecto
 //   "plegados": los nodos plegados en Escena, por proyecto y escena
 //   "memoria" y "prueba3d": el último resultado de cada test
 //   "script": de la primera versión, que solo tenía uno

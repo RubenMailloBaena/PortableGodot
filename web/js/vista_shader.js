@@ -1,5 +1,6 @@
 // El shader de un material en el Inspector: elegirlo, crearlo y abrirlo. Sus uniform son filas corrientes.
 import { hereda, icono } from "./clases.js";
+import { carpetaDe, unir } from "./carpetas.js";
 import { nombreDeScript } from "./escena.js";
 import { abrirHoja, botonIcono, elemento, fila } from "./hojas.js";
 import { ordenar } from "./propiedades.js";
@@ -41,7 +42,7 @@ export function filaDeShader(doc, archivos, material, tipo, abrirScript) {
     if (ruta in archivos) lista.append(fila("Shader", `Abrir ${ruta}`, () => { cerrar(); abrirScript(ruta); }));
     lista.append(fila("Add", "Crear un shader nuevo", async () => {
       cerrar();
-      const nueva = await pedirRuta(archivos, "Nombre del shader", `${nombreDeScript(doc.elegido.nombre)}.gdshader`, "Crear", ".gdshader");
+      const nueva = await pedirRuta(archivos, "Nombre del shader", unir(carpetaDe(doc.ruta), `${nombreDeScript(doc.elegido.nombre)}.gdshader`), "Crear", ".gdshader");
       if (!nueva) return;
       archivos[nueva] = plantilla(tipo);
       poner(nueva);
