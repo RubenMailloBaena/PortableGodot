@@ -7,6 +7,7 @@ import { abrirEscena, dependencias } from "./archivos.js";
 import { hereda, icono } from "./clases.js";
 import { pantallaDe } from "./configuracion.js";
 import { elegirQueColocar } from "./colocar.js";
+import { cartelesDe } from "./carteles.js";
 import { ponerCasillas } from "./casillas.js";
 import { ejecutar } from "./ejecutor.js";
 import { bloqueadoPor, buscarRuta, conCandado, ponerCandado, recorrer, rutaDe } from "./escena.js";
@@ -324,6 +325,7 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
       cargada = texto;
     }
     animar();
+    pasarCarteles();
     pasarElegidos();
     if (modo === vistas["2D"]) pintor.alCargar(conZoom);
     trazador.alCargar();
@@ -334,6 +336,24 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
     }
     pintarMontaje();
   }
+
+  // El nombre y las variables con #vista, encima de cada nodo (ver carteles.js).
+  let conCarteles = true;
+  let carteles = [];
+  function pasarCarteles() {
+    try {
+      carteles = cartelesDe(archivos, doc.raiz);
+    } catch { // Falta una de las escenas que lleva dentro: ya se avisa al cargarla.
+      carteles = [];
+    }
+    pedir("rotular", JSON.stringify(conCarteles ? carteles : []));
+  }
+  const bCarteles = elemento("button", { onclick: () => {
+    conCarteles = !conCarteles;
+    if (lista && cargada) pasarCarteles();
+    pintarMontaje();
+  } }, icono("GuiVisibilityVisible"), "Carteles");
+
   let conZoom = false; // Si hay que acercar la vista para poder pintar.
   doc.alCambiar(actualizar);
   animador.alCambiar(() => {
@@ -649,11 +669,13 @@ export function crearVista(contenedor, doc, archivos, animador, recursos, crearI
       pintarMontaje();
     });
   } }, icono("Add"), "Colocar");
-  montaje.append(bPintar, bPuntos, bCalcular, bApoyar, bColocar, bParticulas, bAspecto, bShader);
+  montaje.append(bCarteles, bPintar, bPuntos, bCalcular, bApoyar, bColocar, bParticulas, bAspecto, bShader);
 
   function pintarMontaje() {
     if (colocando && (colocando.escena !== doc.ruta || animador.jugador)) return terminar();
     const en3D = modo === vistas["3D"];
+    bCarteles.hidden = !carteles.length || pintor.activo || trazador.activo;
+    bCarteles.setAttribute("aria-pressed", conCarteles);
     montaje.hidden = Boolean(animador.jugador) || variosMarcados();
     bPuntos.hidden = !trazador.sePuede();
     bPuntos.lastChild.data = trazador.activo ? "Terminar" : "Puntos";

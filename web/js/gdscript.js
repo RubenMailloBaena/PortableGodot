@@ -44,6 +44,14 @@ export function separar(texto) {
   return partes.map((p) => p.trim().replace(/\s+/g, " ")).filter(Boolean);
 }
 
+// ---------- Lo que se enseña en Vista (js/carteles.js) ----------
+
+export const MARCA = "#vista";
+/** Dónde está la marca en un comentario, o -1. */
+export const marcaEn = (comentario) => comentario.search(/#vista(?![\p{L}\p{N}_])/u);
+/** ¿Hay en esta línea una variable con @export? La anotación puede estar en la de antes. */
+export const llevaExport = (linea, anterior = "") => /^\s*(@export.*\s)?var\s/.test(linea) && (/^\s*@export/.test(linea) || /^\s*@export(?!.*\bvar\s)/.test(anterior));
+
 // ---------- Colores ----------
 
 const conjunto = (texto) => new Set(texto.split(" "));
@@ -96,7 +104,7 @@ function finDeTexto(linea, desde, comillas) {
 export function colorear(lineas, propias = new Set()) {
   const internas = new Set(lineas.map((l) => l.match(/^\s*(?:class|enum|class_name)\s+([\p{L}_][\p{L}\p{N}_]*)/u)?.[1]));
   let abierto = ""; // Las tres comillas de un texto que ocupa varias líneas.
-  return lineas.map((linea) => {
+  return lineas.map((linea, numero) => {
     let html = "";
     let i = 0;
     if (abierto) {
@@ -130,7 +138,8 @@ export function colorear(lineas, propias = new Set()) {
       else if (g.nombre) clase = claseDeNombre(trozo, previo, linea.slice(i + largo), propias, internas);
       else if (g.signo) clase = "g-signo";
       const pieza = linea.slice(i, i + largo);
-      html += pintar(clase, pieza);
+      const marca = g.comentario && llevaExport(linea, lineas[numero - 1]) ? marcaEn(pieza) : -1; // Enseña la variable en Vista: no es un comentario más.
+      html += marca < 0 ? pintar(clase, pieza) : pintar(clase, pieza.slice(0, marca)) + pintar("g-vista", MARCA) + pintar(clase, pieza.slice(marca + MARCA.length));
       if (!g.espacio) previo = pieza;
       i += largo;
     }

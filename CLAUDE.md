@@ -50,6 +50,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
     agrupar): hecho.
 18. Ver el juego por dentro mientras corre. El árbol en marcha, con las variables y propiedades de cada nodo, y elegir uno tocándolo en el
     juego, con su recuadro: hecho. Fuera: añadir, borrar o mover nodos en marcha, y las variables locales.
+19. Ver en Vista las variables marcadas con `#vista`, con flechas para los vectores: hecho.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -218,6 +219,9 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   `datos/visor_2d.gd` y `datos/visor_3d.gd`, que heredan de `datos/visor.gd`. El visor calcula y aplica cada
   arrastre; al soltar, JavaScript guarda el resultado. Se llaman por funciones en `window`. Solo existe
   mientras se ve la pestaña: nunca dos motores a la vez (memoria).
+- Carteles de Vista: `js/carteles.js` dice el nombre y los valores de los `@export` que llevan `#vista` detrás (y de los `Marker2D` y `Marker3D`, sin nada), también dentro
+  de las copias. Para Godot es un comentario: una anotación propia, como `@vista`, daría error. Los dibuja el visor (`rotular` y `dibujar_carteles`), los vectores como flechas
+  de largo fijo. `marcaEn` y `llevaExport` (`js/gdscript.js`) deciden cuándo vale; los usan también los colores y el autocompletado.
 - Vista 3D: la cámara la lleva JavaScript; el visor traza un rayo contra los triángulos para saber qué se
   toca. Las mallas con huesos se hornean en su postura: sus vértices no están donde dice la malla.
   Se mueve y se gira según los ejes de la escena, y se escala según los del nodo.

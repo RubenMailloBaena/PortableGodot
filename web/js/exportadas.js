@@ -281,7 +281,7 @@ export function comentarioDe(codigo, nombre) {
   while (/^@(?!.*\bvar\s)/.test(lineas[i] ?? "")) i--; // Una anotación en su propia línea.
   const encima = [];
   for (; lineas[i]?.startsWith("##"); i--) encima.unshift(lineas[i].slice(2).trim());
-  return encima.join("\n") || (lineas[donde].match(/\s##\s*([^"']*)$/)?.[1].trim() ?? "");
+  return encima.join("\n") || (lineas[donde].match(/\s##\s*([^"']*)$/)?.[1].replace(/#vista(?![\p{L}\p{N}_])/u, "").trim() ?? "");
 }
 
 /** Las variables @export de un script y de los que hereda, como las secciones de `seccionesDe` (js/propiedades.js). */

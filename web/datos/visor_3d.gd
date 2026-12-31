@@ -851,7 +851,22 @@ func dibujar():
             lienzo.draw_texture(icono, lugar - icono.get_size() / 2)
     if editado:
         dibujar_edicion()
+    dibujar_carteles()
     dibujar_tiradores()
+
+
+func origen_en_pantalla(n):
+    return null if camara.is_position_behind(n.global_position) else camara.unproject_position(n.global_position)
+
+
+# Según los ejes de la escena, como se usa al mover algo.
+func punta_de(n, hacia):
+    if hacia.size() != 3:
+        return null
+    var lejos = (n.global_position - camara.global_position).dot(-camara.global_basis.z)
+    var largo = FLECHA * punto * 2 * lejos * tan(deg_to_rad(camara.fov / 2)) / get_viewport().get_visible_rect().size.y
+    var punta = n.global_position + Vector3(hacia[0], hacia[1], hacia[2]).normalized() * largo
+    return null if camara.is_position_behind(punta) else camara.unproject_position(punta)
 
 
 func dibujar_tiradores():

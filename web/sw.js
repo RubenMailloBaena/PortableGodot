@@ -44,6 +44,7 @@ const APP = [
   "js/bytes.js",
   "js/buses.js",
   "js/campos.js",
+  "js/carteles.js",
   "js/clases.js",
   "js/carpetas.js",
   "js/casillas.js",

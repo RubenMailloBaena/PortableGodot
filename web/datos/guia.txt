@@ -295,6 +295,21 @@ func entrar():
 X es rojo, Y es verde y Z es azul. En 3D, Y es hacia arriba y el frente de un nodo es -Z. En 2D, Y es hacia abajo.
 > Si una escena 3D no tiene luz, Vista pone una de prueba. En el juego hace falta añadir una, por ejemplo `DirectionalLight3D`.
 
+### Ver tus variables en la escena
+Escribe `#vista`, todo junto, detrás de una variable con `@export`. En Vista, cada nodo enseña encima su nombre y lo que vale. Sirve para saber qué puerta lleva a cuál:
+```Area2D
+@export var id := 1 #vista
+@export_file("*.tscn") var nivel: String #vista
+@export var id_destino := 1 #vista
+@export var salida := Vector2.DOWN #vista
+```
+- Puedes ponerlo en todas las que quieras: sale una en cada línea.
+- Un `Vector2` en 2D, o un `Vector3` en 3D, sale además como una flecha. Dice hacia dónde apunta, según los ejes de la escena, no cuánto mide.
+- Un `Marker2D` o `Marker3D` enseña su nombre sin código. Sirve para marcar dónde aparece el jugador.
+- También salen los nodos que van dentro de una copia de otra escena.
+- [GuiVisibilityVisible|Carteles] los esconde cuando molesten.
+> Al escribir `#` detrás de la variable, la app te lo sugiere, y sale en amarillo si vale. Con un espacio, `# vista`, es un comentario normal.
+> Solo se ve en Vista: ni en el juego ni en Godot en el PC, donde es un comentario.
 ## Path3D | Caminos, líneas y polígonos | Puntos que se ponen con el dedo
 Cinco nodos están hechos de puntos: `Path2D` y `Path3D` (caminos), `Line2D` (una línea), `Polygon2D` (una figura con color o imagen) y `CollisionPolygon2D` (una colisión con la forma que quieras).
 ### Dibujarlos

@@ -10,7 +10,7 @@ import { leerDatos } from "./clases.js";
 import { recorrer } from "./escena.js";
 import { leerAnimaciones } from "./fotogramas.js";
 import { gruposEn } from "./grupos.js";
-import { CONTROL, dentroDeTexto, limpiar, PALABRAS, separar } from "./gdscript.js";
+import { CONTROL, dentroDeTexto, limpiar, llevaExport, MARCA, PALABRAS, separar } from "./gdscript.js";
 import { tipoDeRecurso } from "./propios.js";
 import { tipoDe as tipoDeArchivo } from "./recursos.js";
 import { guionDe } from "./senales.js";
@@ -613,7 +613,11 @@ export function crearAyudante(archivos, ruta) {
       let m;
       if (dentroDeTexto(linea)) {
         const dentro = dentroDeComillas(linea, ambito);
-        return dentro ? listo(dentro.prefijo, dentro.lista) : null;
+        if (dentro) return listo(dentro.prefijo, dentro.lista);
+        const nota = linea.match(/#\w*$/)?.[0]; // Justo detrás de una variable: puede ser para enseñarla en Vista.
+        const anterior = texto.slice(0, cursor - linea.length).split("\n").at(-2);
+        return nota && !dentroDeTexto(linea.slice(0, -nota.length)) && llevaExport(linea, anterior)
+          ? listo(nota, [{ nombre: MARCA, clase: "palabra", tipo: "", nivel: 0 }]) : null;
       }
       if ((m = linea.match(/\$([\p{L}\p{N}_/%]*)$/u))) return listo(m[1], nodos(false));
       if ((m = linea.match(/(?:^|[^\p{L}\p{N}_)\]"'\s]\s*|\b(?:in|and|or|not|return|if|await)\s+)%([\p{L}\p{N}_]*)$/u))) {

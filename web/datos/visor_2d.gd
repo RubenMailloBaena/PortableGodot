@@ -705,6 +705,20 @@ func dibujar():
             if n.scene_file_path:
                 contorno_de_copia(n, p)
             cruz(a_escena(n).origin, 9 * p, NARANJA, 2 * p)
+    lienzo.draw_set_transform_matrix(encuadre.affine_inverse())
+    dibujar_carteles()
+    lienzo.draw_set_transform_matrix(Transform2D())
+
+
+func origen_en_pantalla(n):
+    return encuadre * a_escena(n).origin
+
+
+# Según los ejes de la escena, como se usa al mover algo.
+func punta_de(n, hacia):
+    if hacia.size() != 2:
+        return null
+    return origen_en_pantalla(n) + Vector2(hacia[0], hacia[1]).normalized() * FLECHA * punto
 
 
 func contorno_de_copia(copia, grosor):

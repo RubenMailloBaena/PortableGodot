@@ -9,6 +9,8 @@ const ROJO = Color(0.96, 0.2, 0.32)
 const VERDE = Color(0.53, 0.84, 0.01)
 const AZUL = Color(0.16, 0.55, 0.96)
 const CELESTE = Color(0.44, 0.73, 0.98)
+const AMARILLO = Color(1, 0.85, 0.35)
+const FLECHA = 48 # Puntos que mide la de un vector: enseña hacia dónde va, no cuánto vale.
 
 var ventana = JavaScriptBridge.get_interface("window")
 var llamadas = [] # Si no se guardan, Godot las libera.
@@ -25,6 +27,7 @@ var vuelta = 0 # Cambia cada vez que se empieza de nuevo.
 var arrastre = {} # Estado del nodo al empezar a arrastrar.
 var punto = 1.0 # Píxeles del canvas por cada punto de la pantalla del móvil.
 var editado = null # Los puntos que se están editando: {nodo, elegido (o -1), asa ("", "entra" o "sale"), flechas}.
+var carteles = [] # {nodo, nombre, datos, flechas}: ver js/carteles.js.
 var region = null # La NavigationRegion elegida: se enseña por dónde se puede andar.
 
 
@@ -39,7 +42,7 @@ func _ready():
     add_child(capa)
     lienzo.draw.connect(dibujar)
     iniciar(capa)
-    for nombre in publicas() + ["animar", "leer", "emitir", "editar", "tocar_punto", "llevar", "calcular"]:
+    for nombre in publicas() + ["animar", "leer", "emitir", "rotular", "editar", "tocar_punto", "llevar", "calcular"]:
         var llamada = JavaScriptBridge.create_callback(Callable(self, nombre))
         llamadas.append(llamada)
         ventana[nombre] = llamada
@@ -84,6 +87,7 @@ func cargar(a):
     otros = []
     editado = null
     region = null
+    carteles = []
     jugador = null
     reposo = []
     preparar(escena)
@@ -346,7 +350,76 @@ func dibujar_edicion():
         bola(n, m.lugar, 9 if es else 7, Color.WHITE if es else color, color if es else Color(0.08, 0.12, 0.17))
 
 
+# ---------- Carteles ----------
+
+# [JSON de los carteles, con la ruta de su nodo]
+func rotular(a):
+    carteles = []
+    for c in JSON.parse_string(a[0]):
+        c.nodo = escena.get_node_or_null(NodePath(c.ruta)) if escena else null
+        if c.nodo is CanvasItem or c.nodo is Node3D:
+            carteles.append(c)
+    lienzo.queue_redraw()
+
+
+# En píxeles del canvas.
+func dibujar_carteles():
+    var letra = ThemeDB.fallback_font
+    for c in carteles:
+        if not c.nodo.is_visible_in_tree():
+            continue
+        var centro = origen_en_pantalla(c.nodo)
+        if centro == null:
+            continue
+        var sube = false
+        for f in c.flechas:
+            var punta = punta_de(c.nodo, f.hacia)
+            if punta == null:
+                continue
+            sube = sube or punta.y < centro.y - 12 * punto
+            flecha(centro, punta)
+            if c.flechas.size() > 1: # Con una sola, ya se sabe cuál es.
+                escribir(letra, punta + (punta - centro).normalized() * 12 * punto, [f.nombre])
+        var lineas = [c.nombre] + c.datos
+        escribir(letra, centro + Vector2(0, (14 + lineas.size() * 7) * punto * (1 if sube else -1)), lineas) # Donde no estorbe a las flechas.
+
+
+func flecha(desde, hasta):
+    var largo = desde.distance_to(hasta)
+    if largo < 4 * punto: # En 3D, viene hacia la cámara o se aleja de ella.
+        lienzo.draw_circle(desde, 5 * punto, AMARILLO)
+        return
+    var hacia = (hasta - desde) / largo * minf(9 * punto, largo)
+    var cola = hasta - hacia
+    lienzo.draw_line(desde, cola, Color(0, 0, 0, 0.5), 5 * punto, true)
+    lienzo.draw_line(desde, cola, AMARILLO, 3 * punto, true)
+    lienzo.draw_colored_polygon(PackedVector2Array([hasta, cola + hacia.orthogonal() * 0.7, cola - hacia.orthogonal() * 0.7]), AMARILLO)
+
+
+# La primera línea es el nombre; las otras, lo que vale cada variable.
+func escribir(letra, centro, lineas):
+    var cuerpo = int(11 * punto)
+    var medidas = lineas.map(func(l): return letra.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, cuerpo))
+    var ancho = medidas.map(func(m): return m.x).max()
+    var alto = 14 * punto
+    var caja = Rect2(centro - Vector2(ancho / 2 + 5 * punto, lineas.size() * alto / 2 + punto), Vector2(ancho + 10 * punto, lineas.size() * alto + 2 * punto))
+    lienzo.draw_rect(caja, Color(0.08, 0.12, 0.17, 0.85))
+    for i in lineas.size():
+        lienzo.draw_string(letra, Vector2(centro.x - medidas[i].x / 2, caja.position.y + alto * (i + 0.8) + punto), lineas[i], HORIZONTAL_ALIGNMENT_LEFT, -1, cuerpo,
+            AMARILLO if i or lineas.size() == 1 else Color(1, 1, 1, 0.8))
+
+
 # ---------- Lo que pone cada vista ----------
+
+# El sitio de un nodo en píxeles del canvas, o null si no se ve.
+func origen_en_pantalla(_n):
+    return null
+
+
+# Dónde acaba la flecha de un vector que sale de él, o null si no es de esta vista.
+func punta_de(_n, _hacia):
+    return null
+
 
 func publicas():
     return []
