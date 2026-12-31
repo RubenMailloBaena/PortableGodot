@@ -1,14 +1,16 @@
 // Apartado Grupos del Inspector: a cuáles pertenece el nodo elegido.
 import { icono } from "./clases.js";
 import { gruposEn, heredados, ponerGrupo, propios } from "./grupos.js";
-import { elemento, pedirTexto } from "./hojas.js";
+import { botonIcono, elemento, pedirTexto } from "./hojas.js";
+import { abrirRenombrarGrupo } from "./vista_renombrar.js";
 
 /**
  * @param {ReturnType<import("./documento.js").crearDocumento>} doc
  * @param {Record<string, string | Uint8Array>} archivos
+ * @param {(cambios: Record<string, string>) => void} cambiar pone unos archivos ya cambiados
  * @returns {(nodo: object) => HTMLElement[]} dibuja los de un nodo
  */
-export function crearGrupos(doc, archivos) {
+export function crearGrupos(doc, archivos, cambiar) {
   const poner = (nodo, grupo, si) => { ponerGrupo(nodo, grupo, si); doc.cambio(); };
 
   return (nodo) => {
@@ -24,7 +26,8 @@ export function crearGrupos(doc, archivos) {
       casilla.onchange = () => poner(nodo, grupo, casilla.checked);
       const detalle = fijo ? `Viene de ${nodo.instancia}: quítalo allí` : rutas.join(", ");
       const f = elemento("label", { className: "propiedad" },
-        elemento("span", { className: "etiqueta" }, grupo, elemento("small", { textContent: detalle })), casilla);
+        elemento("span", { className: "etiqueta" }, grupo, elemento("small", { textContent: detalle })),
+        botonIcono("Rename", `Cambiar el nombre de ${grupo}`, () => abrirRenombrarGrupo(archivos, grupo, cambiar), "restaurar"), casilla);
       f.dataset.busqueda = grupo.toLowerCase();
       return f;
     });

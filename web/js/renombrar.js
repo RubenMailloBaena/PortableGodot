@@ -162,7 +162,12 @@ export function revisarNombre(archivos, simbolo, usos, nuevo) {
 
 /** Los archivos que cambian, ya cambiados: ruta → texto. */
 export function renombrar(archivos, simbolo, usos, nuevo) {
-  const cambios = Object.fromEntries(usosEnDatos(archivos, simbolo, nuevo).map((d) => [d.ruta, d.texto]));
+  return conUsos(archivos, usosEnDatos(archivos, simbolo, nuevo), usos, nuevo);
+}
+
+/** Junta los datos ya cambiados con los usos marcados del código. */
+export function conUsos(archivos, datos, usos, nuevo) {
+  const cambios = Object.fromEntries(datos.map((d) => [d.ruta, d.texto]));
   for (const [ruta, suyos] of Map.groupBy(usos.filter((u) => u.marcado), (u) => u.ruta)) {
     cambios[ruta] = suyos.reduceRight((texto, { i, largo }) => texto.slice(0, i) + nuevo + texto.slice(i + largo), archivos[ruta]);
   }

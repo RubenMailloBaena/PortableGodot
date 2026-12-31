@@ -174,6 +174,7 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
   señales y las funciones. Una conexión está en el nodo que la envía y apunta al nodo que la recibe, no a su
   ruta (`conexiones`, en `js/tscn.js`). Godot no avisa si falta la función; la app sí.
 - Grupos: `js/grupos.js` y `js/vista_grupos.js`. Los propios de un nodo están en `otros.groups`; los que toma de su escena original, en `grupos`.
+  Cambiarle el nombre a uno (`usosDeGrupo` y `grupoEnDatos`) usa la misma hoja que renombrar en el código.
 - Autoload: `js/autoload.js` es lo único que lee y cambia la sección `[autoload]`, sin tocar lo demás; las hojas, en `js/vista_autoload.js`. El editor
   los guarda por su uid, y el de un script está en su `.gd.uid`: al recuperar de GitHub se bajan para cambiarlos por rutas, y no se guardan.
 - Ajustes del proyecto: `js/configuracion.js` cambia una línea de `project.godot` sin tocar las demás, y la borra si vuelve a lo normal de Godot (el

@@ -60,7 +60,7 @@ export function crearVistaInspector(contenedor, doc, archivos, elegirArchivo, gu
   let filas = []; // Para refrescar los valores sin volver a dibujar (y sin cerrar el teclado).
 
   const cabecera = elemento("div", { className: "cabecera" });
-  const apartados = { Propiedades: pintarPropiedades, Señales: crearSenales(doc, archivos, guiones), Grupos: crearGrupos(doc, archivos) };
+  const apartados = { Propiedades: pintarPropiedades, Señales: crearSenales(doc, archivos, guiones), Grupos: crearGrupos(doc, archivos, guiones.cambiar) };
   let modo = "Propiedades";
   const modos = elemento("div", { className: "modos" }, ...Object.keys(apartados).map((textContent) =>
     elemento("button", { textContent, onclick: () => { modo = textContent; filtro.value = ""; pintar(); } })));

@@ -633,6 +633,9 @@ Un grupo es una etiqueta. Sirve para reconocer un nodo, o para encontrar todos l
 1. Elige el nodo y ve a [Inspector], apartado **Grupos**.
 2. Marca uno, o toca [Add|Grupo nuevo].
 > Para que lo tengan todas las copias de un enemigo, ponlo en la raíz de su escena. Desde una copia no se puede quitar.
+### Cambiarle el nombre
+Toca [Rename|] al lado del grupo. Cambia en todas las escenas y en los scripts que lo usan, como en `is_in_group("enemigos")`. Antes te enseña dónde.
+> Si el mismo texto sale en otro sitio, por ejemplo en una lista, tú decides si se cambia: tócalo para marcarlo o quitarlo.
 ### Usarlo en un script
 ```Node2D
 func _on_area_body_entered(body):

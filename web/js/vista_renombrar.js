@@ -1,6 +1,7 @@
 // La hoja para cambiar un nombre en todo el proyecto (js/renombrar.js): antes de hacerlo, enseña dónde.
+import { grupoEnDatos, revisarGrupo, usosDeGrupo } from "./grupos.js";
+import { conUsos, renombrar, revisarNombre, simboloEn, usosEnCodigo, usosEnDatos } from "./renombrar.js";
 import { abrirHoja, elemento } from "./hojas.js";
-import { renombrar, revisarNombre, simboloEn, usosEnCodigo, usosEnDatos } from "./renombrar.js";
 import { verHallado } from "./vista_buscar.js";
 
 const cuantos = (n, uno, varios) => (n ? [`${n} ${n === 1 ? uno : varios}`] : []);
@@ -12,9 +13,20 @@ export function abrirRenombrar(archivos, ruta, cursor, alCambiar) {
     abrirHoja("Renombrar", [elemento("p", { textContent: motivo })]);
     return;
   }
-  const { nombre } = simbolo;
   const usos = usosEnCodigo(archivos, simbolo);
-  const datos = usosEnDatos(archivos, simbolo, nombre + "_");
+  hojaDeUsos(simbolo.nombre, usos, usosEnDatos(archivos, simbolo, simbolo.nombre + "_"), (nuevo) => revisarNombre(archivos, simbolo, usos, nuevo),
+    (nuevo) => alCambiar(renombrar(archivos, simbolo, usos, nuevo), nuevo));
+}
+
+/** Lo mismo, con un grupo. */
+export function abrirRenombrarGrupo(archivos, nombre, alCambiar) {
+  const usos = usosDeGrupo(archivos, nombre);
+  hojaDeUsos(nombre, usos, grupoEnDatos(archivos, nombre, nombre + "_"), (nuevo) => revisarGrupo(archivos, nombre, nuevo),
+    (nuevo) => alCambiar(conUsos(archivos, grupoEnDatos(archivos, nombre, nuevo), usos, nuevo), nuevo));
+}
+
+/** @param {(nuevo: string) => string | null} revisar por qué no vale un nombre */
+function hojaDeUsos(nombre, usos, datos, revisar, cambiar) {
   const seguros = usos.filter((u) => u.seguro);
   const dudosos = usos.filter((u) => !u.seguro);
 
@@ -47,18 +59,17 @@ export function abrirRenombrar(archivos, ruta, cursor, alCambiar) {
     ...(dudosos.length ? [elemento("p", { textContent: "No está claro si estos son lo mismo. Toca para marcarlos o quitarlos:" }), ...porArchivo(dudosos, dudoso),
       elemento("p", { textContent: "Seguros:" })] : []),
     ...porArchivo(seguros, (u) => elemento("div", {}, ...verHallado(u))),
-    ...datos.flatMap((d) => [elemento("h3", { textContent: d.ruta }), elemento("div", {}, [...cuantos(d.conexiones, "conexión", "conexiones"),
-      ...cuantos(d.valores, "valor", "valores"), ...cuantos(d.animaciones, "pista de animación", "pistas de animación")].join(", "))]))]);
+    ...datos.flatMap((d) => [elemento("h3", { textContent: d.ruta }), elemento("div", {}, [...cuantos(d.nodos, "nodo", "nodos"), ...cuantos(d.conexiones, "conexión", "conexiones"),
+      ...cuantos(d.valores, "valor", "valores"), ...cuantos(d.animaciones, "pista de animación", "pistas de animación")].join(", ") || "En los grupos globales")]))]);
   contar();
   formulario.onsubmit = (e) => {
     e.preventDefault();
     const nuevo = campo.value.trim();
-    error.textContent = revisarNombre(archivos, simbolo, usos, nuevo) ?? "";
+    error.textContent = revisar(nuevo) ?? "";
     error.hidden = !error.textContent;
     if (error.textContent) return;
-    const cambios = renombrar(archivos, simbolo, usos, nuevo);
     cerrar();
-    alCambiar(cambios, nuevo);
+    cambiar(nuevo);
   };
   campo.focus();
   campo.select();

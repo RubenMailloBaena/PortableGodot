@@ -19,6 +19,7 @@ import { archivosIniciales, empaquetar } from "./proyecto.js";
 import { crearProyectos, leerAbierto } from "./proyectos.js";
 import { abrirModoIA } from "./modo_ia.js";
 import { describirPaso, informe3D, PASOS, SCRIPT_3D } from "./prueba3d.js";
+import { buscarRuta, rutaDe } from "./escena.js";
 import { crearRevisor } from "./revisor.js";
 import { esShader, SHADER, shadersDe } from "./shader.js";
 import { DATOS, esJson, jsonDe, revisarJson } from "./json.js";
@@ -734,6 +735,11 @@ async function empezar() {
       guardarProyecto();
     },
     abrirArchivo(ruta) { abrirScript(ruta); mostrarVista("script"); },
+    cambiar(cambios) {
+      const donde = rutaDe(doc.raiz, doc.elegido);
+      cambiarArchivos(() => Object.assign(archivos, cambios));
+      doc.elegir(buscarRuta(doc.raiz, donde) ?? doc.raiz);
+    },
     propios: () => propios,
     temas: () => temas,
   };
