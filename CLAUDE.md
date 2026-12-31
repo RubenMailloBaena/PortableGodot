@@ -48,6 +48,8 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
     partidas guardadas y archivos `.json`: hecho. Fuera: girar o escalar varios a la vez, y los `.csv`.
 17. Tener muchas cosas ordenadas. Explorador de archivos, con carpetas, buscador y últimas escenas: hecho. Dentro de una escena (buscar un nodo, ojo, candado y
     agrupar): hecho.
+18. Ver el juego por dentro mientras corre. El árbol en marcha, con las variables y propiedades de cada nodo: hecho. Falta: elegir un nodo tocándolo en el
+    juego y su recuadro. Fuera: añadir, borrar o mover nodos en marcha, y las variables locales.
 
 ## Cómo funciona
 - `web/` es lo que se publica. HTML, CSS y JavaScript sin dependencias ni compilación.
@@ -250,6 +252,9 @@ añadas funciones no pedidas. Si algo no es viable, dilo en vez de simularlo.
 - Mientras se juega: `empaquetar` añade `datos/ajustes.gd` como último Autoload, solo al `.pck` de Play (ni al proyecto ni a los tests). La barra y el
   panel están en `js/vista_ajustes.js`. `js/ajustes.js` decide dónde está escrito cada valor: en la escena de fuera, si la copia tiene el suyo, o en
   la original, y entonces cambian todas las copias. `ajustes.gd` recuerda lo puesto para los nodos que salgan después.
+- Árbol del juego: `js/vista_arbol.js`, la pestaña Árbol de Ajustar, con `arbol`, `ficha`, `leer` y `asignar` (`datos/ajustes.gd`). Solo lee con el panel a la vista, y de
+  un nodo, solo los apartados abiertos; `repasar` (`js/vista_ajustes.js`) espera más si leer cuesta. Lo cambiado no se guarda, como en Godot. Un objeto nunca se
+  pasa con `var_to_str`, que escribe el nodo entero: lo describe `contar`.
 - Debajo del juego: `js/vista_mando.js` lleva las pestañas Controles y Salida, que miden lo mismo para que el juego no cambie de tamaño, y la hoja para elegir
   las acciones (clave `mandos`, por proyecto). `js/mando.js` son los dedos: lo que se ve pulsado y lo que recibe el juego salen de la misma lista (`repasar`), y
   todo lo que lo interrumpa pasa por `soltar`. Llega al juego con `pulsar` (`datos/ajustes.gd`), un `InputEventAction` por `parse_input_event`: las acciones de

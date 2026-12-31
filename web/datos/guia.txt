@@ -1048,7 +1048,7 @@ Si un error está subrayado, tócalo para ir a su línea. Con el juego en marcha
 - En 3D, unos 300 objetos a la vista con sombras, o 800 sin ellas, a 60 fotogramas por segundo.
 - No pases de 300 o 400 MB entre imágenes, sonidos y modelos.
 
-## HSlider | Ajustar mientras juegas | Pausa, cámara lenta y valores en marcha
+## HSlider | Ajustar mientras juegas | Pausa, valores en marcha y el árbol del juego
 Al pulsar Play salen cinco botones debajo del juego.
 ### Mirar con calma
 - [Pause|Pausa]: para el juego. Vuelve a tocarlo para seguir.
@@ -1061,13 +1061,38 @@ Al pulsar Play salen cinco botones debajo del juego.
 @export var velocidad := 300.0
 @export_range(0, 1000) var salto := 450.0
 ```
-2. Pulsa Play y [HSlider|Ajustar], y elige el nodo.
+2. Pulsa Play, [HSlider|Ajustar] y **Mis variables**, y elige el nodo.
 3. Mueve el deslizador. El juego cambia al momento.
 4. Al pulsar Stop, la app enseña lo que has cambiado y pregunta si lo guardas en la escena.
 ### Qué nodos cambian
 - `Enemigo (3)` son tres copias iguales: cambian las tres, y las que salgan después.
 - Una copia con su propio valor en el Inspector va aparte, y solo cambia ella.
 > Si tu script copia el valor en `_ready`, no se enterará del cambio. Usa la variable directamente.
+### Ver el juego por dentro
+En [HSlider|Ajustar], **Árbol** enseña los nodos que hay ahora mismo en el juego, también los que crea tu código y los Autoload.
+- Las copias de tus escenas salen plegadas. La flecha las abre.
+- Arriba puedes buscar por nombre, por tipo o por su `class_name`.
+- Toca un nodo para ver lo que vale todo. Se actualiza solo dos veces por segundo.
+### Qué se ve de un nodo
+- **Su script**: todas sus variables, aunque no lleven `@export`.
+- **En marcha**: lo que solo existe al jugar, como la velocidad (`velocity`) o el tiempo que le queda a un `Timer`.
+- Debajo, las propiedades de cada clase, como en el Inspector. Toca un título para abrirlo o cerrarlo.
+Si una variable guarda otro nodo, tócalo para ir a él.
+### Encontrar un fallo
+1. Pulsa [Pause|Pausa] justo cuando pase algo raro.
+2. En **Árbol**, abre el nodo y mira sus variables. ¿Vale `estado` lo que esperabas?
+3. Avanza con [NextFrame|Paso] y mira cuándo cambia.
+`null` quiere decir que la variable está vacía. «Un nodo u objeto ya borrado», que guardaba algo que ya no existe, y usarlo da error. Para evitarlo:
+```Node2D
+var objetivo: Node2D
+func _process(_delta):
+    if is_instance_valid(objetivo):
+        look_at(objetivo.global_position)
+```
+### Cambiar algo desde el árbol
+Cambia solo en ese nodo, y se pierde al parar. Para guardarlo en la escena, usa **Mis variables**.
+> Si tu código escribe ese valor en cada fotograma, tu cambio dura un instante. Prueba en pausa.
+> Mirar una variable con `get:` ejecuta su código, y cambiar una con `set(valor):`, también.
 > Si tu juego usa su propia pausa o `Engine.time_scale`, estos botones pueden chocar con ellos.
 
 ## FileAccess | Guardar la partida | Que el juego recuerde lo conseguido

@@ -1,4 +1,4 @@
-// La barra que hay bajo el juego: pausa, paso, cámara lenta, colisiones y ajustar los @export.
+// La barra que hay bajo el juego: pausa, paso, cámara lenta, colisiones y ajustar los @export. El árbol, en vista_arbol.js.
 // Quien lo hace es datos/ajustes.gd, dentro del juego.
 import { agrupar, guardarAjustes } from "./ajustes.js";
 import { crearCampo, opciones, unidadDe } from "./campos.js";
@@ -7,9 +7,10 @@ import { nombresDeCapas } from "./configuracion.js";
 import { abrirHoja, botonIcono, elemento } from "./hojas.js";
 import { etiquetar, PISTA } from "./propiedades.js";
 import { leerValor, escribirValor, sonIguales, T } from "./valores.js";
+import { crearArbol } from "./vista_arbol.js";
 
 const LENTO = [[1, "Lento"], [0.5, "A la mitad"], [0.25, "A un cuarto"]];
-const CADA = 500; // Milisegundos entre lecturas de los valores que se ven.
+const CADA = 500; // Milisegundos entre lecturas de lo que se ve. Más, si leer cuesta: que el juego no lo note.
 const GRADOS = 180 / Math.PI;
 
 /** De dónde a dónde va el deslizador de un número: { minimo, maximo, paso }. Sin @export_range, hasta el doble de lo que vale. */
@@ -102,7 +103,7 @@ export function crearAjustes({ barra, zona }, archivos, { alAjustar, alPausar })
   const bPaso = boton("Paso", "NextFrame", () => { pausar(); pedir("avanzar"); });
   const bLento = boton("Lento", "Timer", () => { estado.lento = (estado.lento + 1) % LENTO.length; pedir("velocidad", LENTO[estado.lento][0]); });
   const bColisiones = boton("Colisiones", "CollisionShape2D", () => { estado.colisiones = !estado.colisiones; pedir("colisiones", estado.colisiones); });
-  const bAjustar = boton("Ajustar", "HSlider", () => { estado.ajustar = !estado.ajustar; if (estado.ajustar) pintar(); });
+  const bAjustar = boton("Ajustar", "HSlider", () => { estado.ajustar = !estado.ajustar; if (estado.ajustar) ensenar(); });
   const botones = [bPausa, bPaso, bLento, bColisiones, bAjustar];
   barra.replaceChildren(...botones);
   barra.addEventListener("mousedown", (e) => e.preventDefault()); // El foco se queda en el juego: si lo pierde, Godot suelta las acciones.
@@ -118,16 +119,38 @@ export function crearAjustes({ barra, zona }, archivos, { alAjustar, alPausar })
     bAjustar.setAttribute("aria-pressed", Boolean(estado.ajustar));
     zona.hidden = !estado.ajustar;
     alAjustar(Boolean(estado.ajustar));
-    clearInterval(reloj);
-    if (estado.ajustar) reloj = setInterval(refrescar, CADA);
+    clearTimeout(reloj);
+    if (estado.ajustar) reloj = setTimeout(repasar, CADA);
+  }
+
+  function repasar() {
+    const antes = performance.now();
+    if (!tocando) (enArbol ? arbol : { refrescar }).refrescar();
+    reloj = setTimeout(repasar, Math.max(CADA, (performance.now() - antes) * 20));
   }
 
   // ---------- Ajustar ----------
 
+  let enArbol = false; // Qué pestaña se ve. Vale para el siguiente Play.
+  const pestana = (texto, esArbol) => elemento("button", { textContent: texto, onclick: () => { enArbol = esArbol; ensenar(); } });
+  const pestanas = [pestana("Mis variables", false), pestana("Árbol", true)];
+  const mias = elemento("div", { className: "apartado" });
+  const suArbol = elemento("div", { className: "apartado" });
+  zona.append(elemento("div", { className: "modos" }, ...pestanas), mias, suArbol);
+  const arbol = crearArbol(suArbol, archivos, pedir);
+
+  function ensenar() {
+    pestanas.forEach((b, i) => b.setAttribute("aria-pressed", enArbol === Boolean(i)));
+    mias.hidden = enArbol;
+    suArbol.hidden = !enArbol;
+    if (enArbol) arbol.refrescar();
+    else pintar();
+  }
+
   const cual = elemento("select", { onchange: () => { elegido = cual.selectedIndex; pintarNodo(); } });
   cual.setAttribute("aria-label", "Nodo que se ajusta");
   const lista = elemento("div", { className: "propiedades" });
-  zona.append(elemento("div", { className: "fila" }, cual, botonIcono("ReloadSmall", "Buscar nodos nuevos", () => pintar())), lista);
+  mias.append(elemento("div", { className: "fila" }, cual, botonIcono("ReloadSmall", "Buscar nodos nuevos", () => pintar())), lista);
 
   const nombreDe = (g) => (g.cuantos > 1 ? `${g.nombre} (${g.cuantos})` : g.nombre);
 
@@ -145,7 +168,7 @@ export function crearAjustes({ barra, zona }, archivos, { alAjustar, alPausar })
     const grupo = grupos[elegido];
     filas = [];
     if (!grupo) {
-      lista.replaceChildren(elemento("p", { textContent: "Aquí salen las variables con @export de los nodos del juego, y ahora no hay ninguna. Por ejemplo: @export var velocidad = 300.0" }));
+      lista.replaceChildren(elemento("p", { textContent: "Aquí salen las variables con @export de los nodos del juego, y ahora no hay ninguna. Por ejemplo: @export var velocidad = 300.0. Las demás se ven en Árbol." }));
       return;
     }
     lista.replaceChildren(...grupo.propiedades.map((p) => crearFila(grupo, { ...p, etiqueta: etiquetar(p.nombre), nombres: PISTA.CAPAS.includes(p.pista) ? nombresDeCapas(archivos, p.pista) : null })));
@@ -187,10 +210,10 @@ export function crearAjustes({ barra, zona }, archivos, { alAjustar, alPausar })
   /** El juego también puede cambiar sus variables. No se toca lo que se tiene entre manos. */
   let tocando = false;
   zona.addEventListener("pointerdown", () => { tocando = true; });
-  for (const fin of ["pointerup", "pointercancel"]) addEventListener(fin, () => { tocando = false; });
+  for (const fin of ["pointerup", "pointercancel"]) addEventListener(fin, () => setTimeout(() => { tocando = false; })); // Después del clic.
   function refrescar() {
     const grupo = grupos[elegido];
-    if (!grupo || tocando) return;
+    if (!grupo) return;
     const id = grupo.propiedades[0].ids.at(-1);
     const valores = pedir("valores", id);
     if (!valores) { // Ya no está: puede haber otro igual.
@@ -208,6 +231,7 @@ export function crearAjustes({ barra, zona }, archivos, { alAjustar, alPausar })
       cambios = new Map();
       grupos = [];
       elegido = 0;
+      arbol.empezar();
       barra.hidden = false;
       for (const b of botones) b.disabled = true;
       marcar();

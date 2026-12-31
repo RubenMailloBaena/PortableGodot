@@ -20,7 +20,8 @@ func _init():
 
 func _ready():
     process_mode = Node.PROCESS_MODE_ALWAYS
-    for nombre in ["pulsar", "pausar", "avanzar", "velocidad", "colisiones", "nodos", "valores", "cambiar"]:
+    for nombre in ["pulsar", "pausar", "avanzar", "velocidad", "colisiones", "nodos", "valores", "cambiar",
+            "arbol", "ficha", "leer", "asignar"]:
         var llamada = JavaScriptBridge.create_callback(Callable(self, nombre))
         llamadas.append(llamada)
         ventana[nombre] = llamada
@@ -162,3 +163,85 @@ func al_entrar(n):
         if [p.escena, p.ruta] in de and p.nombre in n and n.get(p.nombre) == type_convert(p.antes, typeof(n.get(p.nombre))):
             poner(n, p.nombre, p.valor)
             p.ids.append(n.get_instance_id())
+
+
+# ---------- El árbol del juego (js/vista_arbol.js) ----------
+
+# → [[id, nombre, clase, class_name del script, nivel, cuántos hijos, si es una copia de escena, visible (null si no lo tiene)]], en orden
+func arbol(_a):
+    var lista = []
+    recorrer(get_tree().root, 0, lista)
+    responder(lista)
+
+
+func recorrer(padre, nivel, lista):
+    for n in padre.get_children(): # Sin los internos, como este.
+        var guion = n.get_script()
+        lista.append([str(n.get_instance_id()), n.name, n.get_class(), guion.get_global_name() if guion else "", nivel, n.get_child_count(),
+            n.scene_file_path != "", n.get("visible")])
+        recorrer(n, nivel + 1, lista)
+
+
+# [id] → {nombre, clase, guion, ruta, variables: [{nombre, tipo, pista, texto}], propiedades: [nombre]}, o null si ya no existe
+func ficha(a):
+    var n = vivo(a[0])
+    if n == null:
+        return responder(null)
+    var guion = n.get_script()
+    var todas = n.get_property_list()
+    responder({"nombre": n.name, "clase": n.get_class(), "guion": guion.resource_path if guion else "", "ruta": str(get_tree().root.get_path_to(n)),
+        "variables": todas.filter(func(p): return p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE).map(func(p):
+            return {"nombre": p.name, "tipo": p.type, "pista": p.hint, "texto": p.hint_string}),
+        "propiedades": todas.filter(func(p): return p.usage & PROPERTY_USAGE_EDITOR and not p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE).map(func(p): return p.name)
+            + ["velocity", "global_position", "time_left"].filter(func(p): return p in n)}) # Las que el editor no enseña, porque solo sirven al jugar.
+
+
+# [id, JSON con los nombres] → {nombre: valor}, o null si ya no existe
+func leer(a):
+    var n = vivo(a[0])
+    if n == null:
+        return responder(null)
+    var valores_de = {}
+    for nombre in JSON.parse_string(a[1]):
+        valores_de[nombre] = contar(n.get(nombre))
+    responder(valores_de)
+
+
+# [id, propiedad, valor]
+func asignar(a):
+    var n = vivo(a[0])
+    if n:
+        poner(n, a[1], str_to_var(a[2]))
+
+
+func vivo(id):
+    var n = instance_from_id(int(id)) if is_instance_id_valid(int(id)) else null
+    return null if n == null or n.is_queued_for_deletion() or not n.is_inside_tree() else n
+
+
+# Un valor, para enseñarlo: {tipo, texto}, y si es un objeto o tiene muchos elementos, lo que haga falta en vez del texto.
+func contar(v):
+    var tipo = typeof(v)
+    if tipo == TYPE_OBJECT:
+        if not is_instance_valid(v):
+            return {"tipo": tipo, "borrado": true}
+        if v is Node:
+            return {"tipo": tipo, "nodo": str(v.get_instance_id()) if vivo(v.get_instance_id()) else "", "nombre": v.name if v.name else v.get_class(), "clase": v.get_class()}
+        return {"tipo": tipo, "clase": v.get_class(), "ruta": v.resource_path if v is Resource else ""}
+    if tipo == TYPE_DICTIONARY or tipo >= TYPE_ARRAY:
+        var cuantos = v.size()
+        var claves = v.keys().slice(0, 10) if tipo == TYPE_DICTIONARY else range(mini(cuantos, 10))
+        return {"tipo": tipo, "cuantos": cuantos, "elementos": claves.map(func(c):
+            return en_corto(v[c]) if tipo != TYPE_DICTIONARY else "%s: %s" % [en_corto(c), en_corto(v[c])])}
+    if tipo in [TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID]:
+        return {"tipo": tipo, "fijo": str(v)}
+    return {"tipo": tipo, "texto": var_to_str(v)}
+
+
+func en_corto(v):
+    if typeof(v) == TYPE_OBJECT:
+        if not is_instance_valid(v):
+            return "ya borrado"
+        if v is Node:
+            return "%s (%s)" % [v.name, v.get_class()]
+    return str(v).left(80)

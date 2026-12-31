@@ -112,6 +112,7 @@ const APP = [
   "js/vista_animacion.js",
   "js/vista_acciones.js",
   "js/vista_archivos.js",
+  "js/vista_arbol.js",
   "js/vista_autoload.js",
   "js/vista_buses.js",
   "js/vista_buscar.js",

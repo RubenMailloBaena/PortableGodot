@@ -463,11 +463,33 @@ dialog > .propiedades { flex: 0 1 auto; padding-bottom: 0; overscroll-behavior: 
 .mando-y-mensajes .cuadrado { flex: 0 0 44px; min-height: 44px; }
 #mando > p { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 0 20px; text-align: center; color: var(--tenue); }
 body.jugando nav { display: none; }
-body.jugando #vista-salida:has(#ajustes:not([hidden])) { flex-basis: 42%; }
+body.jugando #vista-salida:has(#ajustes:not([hidden])) { flex-basis: 48%; }
 #ajustes { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 #ajustes .fila > * { min-height: 44px; }
 #ajustes .propiedades p { margin: 0; padding: 12px; color: var(--tenue); }
 #ajustes .deslizador { flex: 1 0 100%; min-height: 34px; margin: 0 0 6px; background: none; accent-color: var(--acento); touch-action: pan-y; }
+#ajustes .modos { flex: none; }
+#ajustes:has(.apartado:not([hidden]) > .cabecera:not([hidden])) .modos { display: none; }
+#ajustes .modos button { min-height: 34px; }
+#ajustes .apartado { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+#ajustes .apartado[hidden], #ajustes .apartado > [hidden] { display: none; }
+#ajustes input[type=search] { flex: none; min-height: 40px; }
+#ajustes .cabecera .cuadrado { min-height: 40px; }
+.arbol-vivo { flex: 1; min-height: 0; overflow: auto; border-radius: 10px; background: var(--hueco); padding: 4px 0; }
+.arbol-vivo .nodo button { min-height: 42px; }
+.arbol-vivo > p { margin: 0; padding: 12px; color: var(--tenue); }
+.de-nodo .propiedad { min-height: 48px; padding: 2px 12px; }
+.de-nodo .propiedad.ancha > :is(select, input):last-child { flex: 0 0 55%; margin: 0; }
+#ajustes summary .icono { margin-right: 8px; }
+#ajustes .propiedades .grupo { padding: 10px 12px 4px 22px; font-size: 13px; font-weight: 600; border-top: 1px solid var(--linea); }
+#ajustes .propiedades p.error { color: var(--error); }
+#ajustes .se-fue details { opacity: .5; }
+.propiedad .fijo { max-width: 65%; text-align: right; overflow-wrap: anywhere; color: var(--tenue); }
+.propiedad .fijo.error { color: var(--error); }
+.propiedad .a-nodo { flex: 0 1 auto; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; font-weight: 500; color: var(--acento); }
+.propiedad ol { margin: 0 0 6px; padding-left: 34px; color: var(--tenue); font: 13px/1.6 var(--mono); overflow-wrap: anywhere; }
+.propiedad ol.claves, .propiedad ol .mas { list-style: none; }
+.propiedad ol.claves { padding-left: 10px; }
 .valores > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; }
 .valores > div + div { border-top: 1px solid var(--linea); }
 .valores .tono { display: inline-block; width: 22px; height: 22px; border-radius: 5px; vertical-align: middle; box-shadow: inset 0 0 0 1px var(--tenue); }
