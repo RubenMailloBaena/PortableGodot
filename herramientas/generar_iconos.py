@@ -26,7 +26,7 @@ INTERFAZ = ["Add", "Script", "ScriptCreate", "ScriptRemove", "Rename", "Reparent
             "GuiTreeArrowRight", "GuiTreeArrowDown", "MemberMethod", "Back", "Forward", "ExternalLink",
             "ActionCopy", "ActionCut", "ActionPaste", "ListSelect",
             "AudioBusLayout", "AudioBusMute", "AudioEffect", "FileList", "FileAccess", "Clear",
-            "GuiVisibilityVisible", "GuiVisibilityHidden", "Lock", "Unlock", "Group"]
+            "GuiVisibilityVisible", "GuiVisibilityHidden", "Lock", "Unlock", "Group", "ToolSelect"]
 # Recursos que se crean desde el inspector.
 RECURSOS = [c for c, d in json.loads((DATOS / "propiedades.json").read_text("utf-8")).items() if "padre" in d]
 

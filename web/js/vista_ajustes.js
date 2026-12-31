@@ -12,6 +12,7 @@ import { crearArbol } from "./vista_arbol.js";
 const LENTO = [[1, "Lento"], [0.5, "A la mitad"], [0.25, "A un cuarto"]];
 const CADA = 500; // Milisegundos entre lecturas de lo que se ve. Más, si leer cuesta: que el juego no lo note.
 const GRADOS = 180 / Math.PI;
+const MARGEN = 22; // Puntos. Un dedo no acierta en algo más pequeño.
 
 /** De dónde a dónde va el deslizador de un número: { minimo, maximo, paso }. Sin @export_range, hasta el doble de lo que vale. */
 function recorrido(p, valor) {
@@ -64,11 +65,11 @@ function enCorto({ tipo, pista, texto: opcionesDe }, texto) {
 }
 
 /**
- * @param {{ barra: HTMLElement, zona: HTMLElement }} lugares la barra y donde se ajusta
+ * @param {{ barra: HTMLElement, zona: HTMLElement, tocador: HTMLElement }} lugares la barra, donde se ajusta y lo que tapa el juego para elegir un nodo
  * @param {Record<string, string>} archivos
  * @param {{ alAjustar: (si: boolean) => void, alPausar: () => void }} avisar se abre o se cierra el panel de ajustar; se va a pausar
  */
-export function crearAjustes({ barra, zona }, archivos, { alAjustar, alPausar }) {
+export function crearAjustes({ barra, zona, tocador }, archivos, { alAjustar, alPausar }) {
   let juego = null; // { ventana } del que está en marcha.
   let estado = {};
   let cambios = new Map(); // "escena|ruta|propiedad" → la propiedad, con { de, antes, ahora }
@@ -118,6 +119,14 @@ export function crearAjustes({ barra, zona }, archivos, { alAjustar, alPausar })
     bColisiones.setAttribute("aria-pressed", Boolean(estado.colisiones));
     bAjustar.setAttribute("aria-pressed", Boolean(estado.ajustar));
     zona.hidden = !estado.ajustar;
+    if (!estado.pausa || !estado.ajustar || !enArbol) estado.eligiendo = false; // En marcha, los toques son del juego.
+    if (tocador.hidden === Boolean(estado.eligiendo)) {
+      tocador.hidden = !estado.eligiendo;
+      aviso.textContent = "Toca algo del juego";
+      ultimoToque = null;
+    }
+    arbol.marcarTocar(Boolean(estado.eligiendo));
+    senalar();
     alAjustar(Boolean(estado.ajustar));
     clearTimeout(reloj);
     if (estado.ajustar) reloj = setTimeout(repasar, CADA);
@@ -132,12 +141,47 @@ export function crearAjustes({ barra, zona }, archivos, { alAjustar, alPausar })
   // ---------- Ajustar ----------
 
   let enArbol = false; // Qué pestaña se ve. Vale para el siguiente Play.
-  const pestana = (texto, esArbol) => elemento("button", { textContent: texto, onclick: () => { enArbol = esArbol; ensenar(); } });
+  const pestana = (texto, esArbol) => elemento("button", { textContent: texto, onclick: () => { enArbol = esArbol; ensenar(); marcar(); } });
   const pestanas = [pestana("Mis variables", false), pestana("Árbol", true)];
   const mias = elemento("div", { className: "apartado" });
   const suArbol = elemento("div", { className: "apartado" });
   zona.append(elemento("div", { className: "modos" }, ...pestanas), mias, suArbol);
-  const arbol = crearArbol(suArbol, archivos, pedir);
+  const arbol = crearArbol(suArbol, archivos, pedir, {
+    alVer: () => senalar(),
+    alTocar() {
+      estado.eligiendo = !estado.eligiendo;
+      if (estado.eligiendo && !estado.pausa) {
+        pausar();
+        pedir("pausar", true);
+      }
+      marcar();
+    },
+  });
+
+  // ---------- Elegir un nodo en el juego ----------
+
+  const aviso = tocador.querySelector("p");
+  let ultimoToque = null;
+  /** Píxeles del canvas del juego por cada punto. */
+  function densidad() {
+    const canvas = juego?.ventana?.document.getElementById("canvas");
+    return canvas?.clientWidth ? canvas.width / canvas.clientWidth : 1;
+  }
+  /** El recuadro del nodo que se ve en Árbol. Lo dibuja el propio juego. */
+  function senalar() { pedir("senalar", (estado.ajustar && enArbol && arbol.visto) || "", densidad()); }
+
+  tocador.addEventListener("mousedown", (e) => e.preventDefault()); // Como en la barra.
+  tocador.addEventListener("click", (e) => {
+    const { left, top } = tocador.getBoundingClientRect();
+    const [x, y, por] = [e.clientX - left, e.clientY - top, densidad()];
+    const ids = pedir("tocar", x * por, y * por, MARGEN * por) ?? [];
+    // Al volver a tocar en el mismo sitio, el siguiente.
+    const repetido = ultimoToque && Math.hypot(x - ultimoToque.x, y - ultimoToque.y) < MARGEN;
+    ultimoToque = { x, y };
+    const i = repetido ? (ids.indexOf(arbol.visto) + 1) % ids.length : 0;
+    if (ids.length) arbol.abrir(ids[i]);
+    aviso.textContent = !ids.length ? "Ahí no hay nada" : ids.length > 1 ? `${i + 1} de ${ids.length}. Toca otra vez para el siguiente` : "Solo hay este";
+  });
 
   function ensenar() {
     pestanas.forEach((b, i) => b.setAttribute("aria-pressed", enArbol === Boolean(i)));

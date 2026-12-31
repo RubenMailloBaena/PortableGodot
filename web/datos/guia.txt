@@ -1078,9 +1078,18 @@ En [HSlider|Ajustar], **Árbol** enseña los nodos que hay ahora mismo en el jue
 - **En marcha**: lo que solo existe al jugar, como la velocidad (`velocity`) o el tiempo que le queda a un `Timer`.
 - Debajo, las propiedades de cada clase, como en el Inspector. Toca un título para abrirlo o cerrarlo.
 Si una variable guarda otro nodo, tócalo para ir a él.
+### Elegir un nodo tocando el juego
+1. En **Árbol**, pulsa [ToolSelect|Tocar]. El juego se pone en pausa.
+2. Toca algo del juego: se abre y sale un recuadro alrededor. Si es una parte de un cuerpo o de una copia de escena, se abre primero el cuerpo o la copia.
+3. Vuelve a tocar en el mismo sitio para pasar a la parte tocada y a lo que hay detrás.
+Al volver al árbol, el nodo sale señalado en su sitio. Con [Play|Seguir], los toques vuelven a ser del juego y el recuadro sigue al nodo.
+- También al revés: abre un nodo en el árbol y el recuadro te dice cuál es en el juego.
+- Una cruz señala un nodo que no ocupa nada. Un `Timer` no está en ningún sitio, y no se señala.
+- Las zonas y las formas de colisión salen al final, aunque no se vean.
+> Si no ves el recuadro, el nodo está fuera de la pantalla: mira su posición en **En marcha**.
 ### Encontrar un fallo
 1. Pulsa [Pause|Pausa] justo cuando pase algo raro.
-2. En **Árbol**, abre el nodo y mira sus variables. ¿Vale `estado` lo que esperabas?
+2. En **Árbol**, abre el nodo o tócalo en el juego, y mira sus variables. ¿Vale `estado` lo que esperabas?
 3. Avanza con [NextFrame|Paso] y mira cuándo cambia.
 `null` quiere decir que la variable está vacía. «Un nodo u objeto ya borrado», que guardaba algo que ya no existe, y usarlo da error. Para evitarlo:
 ```Node2D

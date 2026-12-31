@@ -748,7 +748,7 @@ async function empezar() {
   temas = crearVistaTemas(archivos, doc, comunes);
   inspector = nuevoInspector($("vista-inspector"));
   vista = crearVista($("vista-vista"), doc, archivos, animador, recursos, (contenedor) => nuevoInspector(contenedor, true), temas, guiones);
-  ajustes = crearAjustes({ barra: $("mandos"), zona: $("ajustes") }, archivos, { alAjustar: (si) => zona.ajustar(si), alPausar: () => zona.soltar() });
+  ajustes = crearAjustes({ barra: $("mandos"), zona: $("ajustes"), tocador: $("tocador") }, archivos, { alAjustar: (si) => zona.ajustar(si), alPausar: () => zona.soltar() });
   zona = crearZonaDeJuego({ pestanas: $("pestanas-juego"), mando: $("mando"), panel: $("panel"), mensajes: $("mensajes"), colocador: $("colocador") }, {
     archivos: () => archivos,
     leer: () => (mandos[idAbierto()] ??= {}),

@@ -21,14 +21,16 @@ const DE_ENTRADA = ["Su script", "En marcha", "Node2D", "Node3D"]; // Los aparta
  * @param {HTMLElement} zona
  * @param {Record<string, string>} archivos
  * @param {(funcion: string, ...datos: any[]) => any} pedir llama a datos/ajustes.gd
+ * @param {{ alVer: () => void, alTocar: () => void }} avisar se ve otro nodo, o ninguno; se quiere elegir uno tocando el juego
  */
-export function crearArbol(zona, archivos, pedir) {
+export function crearArbol(zona, archivos, pedir, { alVer, alTocar }) {
   let nodos = []; // Lo último que ha dicho `arbol`, ya con nombres.
   let leido = ""; // Lo mismo, para no dibujar si no ha cambiado.
   let elegido = null; // id
   let ficha = null; // Lo que ha dicho `ficha` del nodo que se ve, o null si se ve el árbol.
   let apartados = []; // [{ detalles, filas: Map(nombre → { f, mostrar }) }]
   let altura = 0; // Por dónde iba el árbol.
+  let porOtroLado = false; // El nodo que se ve no se ha elegido en el árbol: al volver, hay que buscarlo en él.
   const plegados = new Map(); // id → si está plegado. Las copias de escenas, de entrada, sí.
   const abiertos = new Map(); // título → si está abierto
 
@@ -43,7 +45,12 @@ export function crearArbol(zona, archivos, pedir) {
   const lista = elemento("div", { className: "arbol-vivo" });
   const deNodo = elemento("div", { className: "propiedades de-nodo", hidden: true });
   const cabecera = elemento("div", { className: "cabecera", hidden: true });
-  zona.append(buscador, cabecera, lista, deNodo);
+  const nombreDeTocar = "Elegir un nodo tocando el juego";
+  const tocar = elemento("button", { className: "elegir-tocando", onclick: () => alTocar() }, icono("ToolSelect"), "Tocar");
+  tocar.setAttribute("aria-label", nombreDeTocar);
+  const tocarOtro = botonIcono("ToolSelect", nombreDeTocar, () => alTocar(), "elegir-tocando");
+  const arriba = elemento("div", { className: "fila" }, buscador, tocar);
+  zona.append(arriba, cabecera, lista, deNodo);
 
   const estaPlegado = (n) => n.hijos > 0 && (plegados.get(n.id) ?? (n.copia && n.nivel > 0));
   const filas = new Map(); // id → su fila, para no volver a crearla: puede haber un dedo encima.
@@ -87,7 +94,7 @@ export function crearArbol(zona, archivos, pedir) {
         flecha.setAttribute("aria-expanded", String(!plegado));
         f.append(flecha);
       }
-      f.append(elemento("button", { className: "nombre", onclick: () => abrir(n.id) }, icono(n.clase), texto));
+      f.append(elemento("button", { className: "nombre", onclick: () => abrir(n.id, true) }, icono(n.clase), texto));
       filas.set(n.id, f);
     }
     f.classList.toggle("oculto", n.oculto);
@@ -123,12 +130,13 @@ export function crearArbol(zona, archivos, pedir) {
 
   /** El árbol o un nodo. Con un nodo, las pestañas de Ajustar se esconden (css/app.css): hace falta el sitio. */
   function ver(unNodo) {
-    buscador.hidden = lista.hidden = unNodo;
+    arriba.hidden = lista.hidden = unNodo;
     cabecera.hidden = deNodo.hidden = !unNodo;
+    alVer();
   }
 
   /** Enseña un nodo. Si ya no está, lo dice. */
-  function abrir(id) {
+  function abrir(id, enElArbol = false) {
     if (!ficha) altura = lista.scrollTop;
     const suya = pedir("ficha", id);
     if (!suya) {
@@ -137,6 +145,7 @@ export function crearArbol(zona, archivos, pedir) {
     }
     ficha = suya;
     elegido = id;
+    porOtroLado = !enElArbol;
     const seVen = new Set(suya.propiedades);
     const secciones = [
       // Con el nombre tal como está escrito en el script.
@@ -149,7 +158,7 @@ export function crearArbol(zona, archivos, pedir) {
     const donde = suya.ruta.split("/").slice(0, -1).slice(-3).join(" / ");
     cabecera.replaceChildren(
       botonIcono("Back", "Volver al árbol", volver),
-      elemento("div", { className: "nombre" }, icono(suya.clase), elemento("span", {}, suya.nombre, elemento("small", { textContent: donde ? `En ${donde}` : suya.clase }))));
+      elemento("div", { className: "nombre" }, icono(suya.clase), elemento("span", {}, suya.nombre, elemento("small", { textContent: donde ? `En ${donde}` : suya.clase }))), tocarOtro);
     deNodo.replaceChildren(...apartados.map((a) => a.detalles),
       elemento("p", { textContent: "Lo que cambies aquí vale para este nodo y hasta que pares el juego." }));
     deNodo.classList.remove("se-fue");
@@ -163,8 +172,14 @@ export function crearArbol(zona, archivos, pedir) {
     apartados = [];
     ver(false);
     leerArbol();
+    if (porOtroLado) {
+      buscador.value = "";
+      for (let n = nodos.find((n) => n.id === elegido)?.padre; n; n = n.padre) plegados.set(n.id, false);
+    }
     pintar();
     lista.scrollTop = altura;
+    const suya = filas.get(elegido);
+    if (porOtroLado && suya?.isConnected) lista.scrollTop += suya.getBoundingClientRect().top - lista.getBoundingClientRect().top - lista.clientHeight / 2;
   }
 
   function crearApartado({ titulo, dibujo, props }, { clase }) {
@@ -253,6 +268,11 @@ export function crearArbol(zona, archivos, pedir) {
   }
 
   return {
+    abrir,
+    /** El id del nodo que se ve, o null si se ve el árbol. */
+    get visto() { return ficha && elegido; },
+    /** Si se está eligiendo un nodo en el juego. */
+    marcarTocar(si) { for (const b of [tocar, tocarOtro]) b.setAttribute("aria-pressed", String(si)); },
     /** Lo llama Ajustar cada poco, mientras se ve y no hay un dedo encima. */
     refrescar() {
       if (ficha) leerValores();
