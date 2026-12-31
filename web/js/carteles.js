@@ -1,12 +1,12 @@
 // Los carteles de Vista: el nombre de un nodo y lo que valen sus variables @export con #vista detrás.
 // Para Godot es un comentario: ni se ve en el juego ni molesta en el PC. Los dibuja datos/visor.gd.
 import { abrirEscena } from "./archivos.js";
-import { exportadas } from "./exportadas.js";
+import { exportadas, leerLista } from "./exportadas.js";
 import { opciones } from "./campos.js";
 import { MARCA, marcaEn } from "./gdscript.js";
 import { esModelo } from "./modelos.js";
 import { PISTA } from "./propiedades.js";
-import { leerValor, T } from "./valores.js";
+import { leerPares, leerValor, T } from "./valores.js";
 
 const LARGO = 24; // Letras de un valor.
 const PUNTOS = { Marker2D: true, Marker3D: true }; // No se ven y solo señalan un sitio: su nombre sale siempre.
@@ -27,7 +27,15 @@ const redondo = (n) => String(Number(n.toFixed(2)));
 function enCorto(p, valor) {
   if (valor === undefined || valor === "null") return p.nota ? cortar(p.nota.replace("Por defecto: ", "")) : "vacío";
   if (typeof valor === "object" && !Array.isArray(valor)) return valor.ruta ? cortar(valor.ruta.replace(/^.*\/|\.\w+$/g, "")) : valor.tipo;
-  if (p.lista || p.diccionario) return "…";
+  if (p.lista) {
+    const dentro = leerLista(valor, p.lista);
+    return dentro ? cortar(`[${dentro.map((e) => enCorto(p.lista.elemento, e)).join(", ")}]`) : "…";
+  }
+  if (p.diccionario) {
+    const pares = leerPares(valor);
+    return pares ? cortar(`{${pares.map(([c, v]) => `${enCorto(p.diccionario.clave, c)}: ${enCorto(p.diccionario.valor, v)}`).join(", ")}}`) : "…";
+  }
+  if (p.nodo) return cortar(String(valor).match(/^NodePath\("(.*)"\)$/)?.[1].replace(/^.*\//, "") || "vacío");
   const v = leerValor(p.tipo, valor);
   if (v === undefined) return cortar(String(valor));
   if (p.pista === PISTA.OPCIONES && p.tipo === T.INT) return opciones(p.texto).find(([, n]) => n === v)?.[0] ?? String(v);

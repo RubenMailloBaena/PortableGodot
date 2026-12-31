@@ -343,7 +343,7 @@ textarea:focus { outline: 2px solid var(--acento); outline-offset: -2px; }
 /* Los colores del editor de Godot. */
 .g-comentario { color: #cdcfd280; }
 .g-doc { color: #99b3cccc; }
-.g-vista { color: #16202b; background: #ffd95a; border-radius: 4px; }
+.g-vista { color: #c58af0; }
 .g-texto { color: #ffeda1; }
 .g-nombre-texto { color: #ffc2a6; }
 .g-ruta { color: #b8c47d; }

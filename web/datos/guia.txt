@@ -305,10 +305,12 @@ Escribe `#vista`, todo junto, detrás de una variable con `@export`. En Vista, c
 ```
 - Puedes ponerlo en todas las que quieras: sale una en cada línea.
 - Un `Vector2` en 2D, o un `Vector3` en 3D, sale además como una flecha. Dice hacia dónde apunta, según los ejes de la escena, no cuánto mide.
+- Vale con cualquier variable que lleve `@export`: números, textos, `bool`, enum, colores, vectores, escenas, imágenes, nodos, recursos, listas y diccionarios. Lo muy largo sale cortado.
+- Sin `@export` no sale nada, porque su valor solo existe con el juego en marcha. Para esas, usa el árbol del juego en [HSlider|Ajustar].
 - Un `Marker2D` o `Marker3D` enseña su nombre sin código. Sirve para marcar dónde aparece el jugador.
 - También salen los nodos que van dentro de una copia de otra escena.
 - [GuiVisibilityVisible|Carteles] los esconde cuando molesten.
-> Al escribir `#` detrás de la variable, la app te lo sugiere, y sale en amarillo si vale. Con un espacio, `# vista`, es un comentario normal.
+> Al escribir `#` detrás de la variable, la app te lo sugiere, y sale en morado si vale. Con un espacio, `# vista`, es un comentario normal.
 > Solo se ve en Vista: ni en el juego ni en Godot en el PC, donde es un comentario.
 ## Path3D | Caminos, líneas y polígonos | Puntos que se ponen con el dedo
 Cinco nodos están hechos de puntos: `Path2D` y `Path3D` (caminos), `Line2D` (una línea), `Polygon2D` (una figura con color o imagen) y `CollisionPolygon2D` (una colisión con la forma que quieras).
